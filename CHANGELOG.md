@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.10.14] — 2026-12-02
+
 ### Added
 - **Sources can describe an encrypted API, and Habeas speaks it like the site does.** Some web apps encrypt
   their API calls (compact JWE). A source can now declare `api.jose`:
