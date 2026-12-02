@@ -15,7 +15,7 @@
   },
   "domain": "wizink.es",
   "country": "ES",
-  "version": "2026-12-02",
+  "version": "2026-12-02.1",
   "currency": "EUR",
   "categories": [
     "card",
@@ -196,6 +196,13 @@
   ],
   "changelog": [
     {
+      "version": "2026-12-02.1",
+      "changes": {
+        "en": "Needs Habeas 0.10.13.5 or newer, which recognises the movements and statements you already have even though the new site names them differently, so they are not saved or sent again.",
+        "es": "Requiere Habeas 0.10.13.5 o posterior, que reconoce los movimientos y extractos que ya tienes aunque la web nueva los nombre de otra forma, así que no se guardan ni se envían otra vez."
+      }
+    },
+    {
       "version": "2026-12-02",
       "changes": {
         "en": "Works with WiZink's new website. The old one no longer exists, so syncing had stopped. Movements (this period and the last 90 days) and statements (PDF and Excel) are read again, speaking to the new site exactly as its own pages do. Your account selection is kept. Each card's identity on the site has changed, so a destination that maps accounts by identifier may need to be pointed at the cards once more. Needs Habeas 0.10.13.3 or newer.",
@@ -245,7 +252,7 @@
       }
     }
   ],
-  "minVersion": "0.10.13.3",
+  "minVersion": "0.10.13.5",
   "content": {
     "en": {
       "slug": "wizink-statements",
