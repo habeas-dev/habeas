@@ -4,6 +4,7 @@
 // with no saved allow-list, a `pickGroup` callback (the account picker). It never touches the DOM itself.
 import { listInventory } from './inventory.js';
 import { withBrandHost } from '../lib/pagefetch.js';
+import { adoptStoredIdentities, naturalKeyFields } from '../lib/identity.js';
 import { storeIdOf } from '../lib/instances.js';
 import { resolveOutput, storeKeyOf, outputsOf } from '../lib/outputs.js';
 import { putItems, getRecords } from '../lib/store.js';
@@ -45,7 +46,8 @@ export async function listSourceInto(adapter, opts = {}) {
     const prog = opts.onProgress ? (p) => opts.onProgress(sid, eff, sk, p) : undefined;
     if (prog) prog({ phase: 'list' }); // so the UI shows "listing…" immediately, before the (possibly slow) call
     const groupId = filter ? undefined : (opts.pickGroup ? await opts.pickGroup(eff, auth, net) : undefined);
-    const known = (await getRecords(sk).catch(() => [])).map((r) => r.internalId).filter((x) => x != null);
+    const stored = await getRecords(sk).catch(() => []);
+    const known = stored.map((r) => r.internalId).filter((x) => x != null);
     const knownSet = new Set(known.map(String));
     const fresh = await listInventory(eff, auth, net, {
       groupId, groups: filter, groupLabels: filter ? ds.groupLabels : undefined, signal: opts.signal,
@@ -53,6 +55,8 @@ export async function listSourceInto(adapter, opts = {}) {
       onProgress: prog,
     });
     if (brandCountry) for (const d of fresh) if (d.record) d.record.country = brandCountry; // tag which country each record came from
+    // The site may have re-identified records the archive already holds: those inherit the stored id (lib/identity.js).
+    adoptStoredIdentities(fresh, stored, naturalKeyFields(eff));
     if (opts.onFresh) opts.onFresh(sid, eff, sk, fresh);
     const items = fresh.filter((d) => d.internalId != null);
     // Synthetic docs are OPTIMISTIC (every month in the window) — many don't exist yet (before the account
@@ -63,7 +67,7 @@ export async function listSourceInto(adapter, opts = {}) {
       try { await putItems(sk, items.map((d) => ({ internalId: d.internalId, record: d.record })), { source: adapter.id, schema: eff.schema, srcVersion: adapter.version }); } catch (e) { /* store best-effort */ }
     }
     listed += items.length;
-    added += opts.mode === 'full' ? items.filter((d) => !knownSet.has(String(d.internalId))).length : items.length;
+    added += items.filter((d) => !knownSet.has(String(d.internalId))).length; // inherited identities are not new
   }
   return { listed, new: added };
 }

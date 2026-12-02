@@ -231,6 +231,8 @@ export function validateAdapter(adapter) {
       const ck = (jose && jose.contentKey) || {};
       req(Array.isArray(ck.xor) ? ck.xor.length > 0 && ck.xor.every((n) => names.includes(n)) : names.includes(ck.key), 'api.jose.contentKey must be {key: <declared key>} or {xor: [<declared keys>]}');
     }
+    // identity: false, or { naturalKey: [record field paths] } — see lib/identity.js.
+    if (adapter.identity != null) req(adapter.identity === false || (adapter.identity && Array.isArray(adapter.identity.naturalKey) && adapter.identity.naturalKey.length >= 2 && adapter.identity.naturalKey.every((f) => typeof f === 'string' && f)), 'identity must be false or { naturalKey: [at least two record fields] }');
     if (auth.tokenFromStorage != null) req(auth.tokenFromStorage && typeof auth.tokenFromStorage.key === 'string' && auth.tokenFromStorage.key, 'auth.tokenFromStorage requires a localStorage key');
     if (auth.tokenFromStorage && auth.tokenFromStorage.storage != null) req(['local', 'session'].includes(auth.tokenFromStorage.storage), 'auth.tokenFromStorage.storage must be "local" or "session"');
     // Optional anti-fingerprinting throttle between API calls.

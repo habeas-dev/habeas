@@ -22,6 +22,13 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - **A source can read its access token from `sessionStorage`** (`auth.tokenFromStorage.storage: "session"`).
 - **Paged filter views.** A list split into fixed views (`paramSets`) can now page each view with a cursor.
 
+- **The same record is never stored or delivered twice because a site changed how it identifies it.** If a site
+  starts naming the same movement, statement or receipt with new identifiers, Habeas now recognises it: the
+  account, date, amount, currency and description are the same as something it already holds. The record keeps
+  the identity it already has, so the archive does not duplicate it and destinations do not receive it again.
+  Two identical charges on the same day stay two. A source can declare which fields identify its records, or
+  turn this off.
+
 ### Changed
 - **Habeas no longer contains any site's own protocol. Every source describes its own.** Over time the engine
   had picked up mechanisms written for a single service. Each one is now a generic building block, configured by

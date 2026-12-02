@@ -26,3 +26,13 @@ test('runRoute reads a document back from another destination before fetching it
   assert.ok(kept < fetched, 'retrieval comes before the source fetch');
   assert.match(body, /storeRetriever\(adapter, sink, opts\)/, 'built from the shared retriever (force → no retrieval)');
 });
+
+// A site that re-identifies its records must not make a route deliver them again: before the ledger filter,
+// records under an unknown id inherit the stored identity (lib/identity.js, tested there with real data).
+test('runRoute reconciles re-identified records BEFORE filtering by its delivery ledger', () => {
+  const adopt = body.indexOf('await adoptForDelivery(all,');
+  const filter = body.indexOf('const fresh = opts.force ? all : all.filter((d) => !delivered[d.internalId])');
+  assert.ok(adopt > 0, 'runRoute must call adoptForDelivery on the listing');
+  assert.ok(adopt < filter, 'identities are adopted before deciding what is new for this destination');
+  assert.match(body, /adoptForDelivery\(all, \(id\) => !!delivered\[id\], \(\) => getRecords\(sk\), naturalKeyFields\(eff\)\)/);
+});

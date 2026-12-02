@@ -227,6 +227,13 @@ surrounding text (interpolated to a string, `{group.*}` supported) — a lone `{
 Which other fields you set depends on the **schema** (§3.5). Set `keepRaw:true` to carry every unmapped
 raw field into `record.extra` (nothing captured is lost).
 
+**Identity continuity.** If the site starts identifying the same data differently (a redesign, a new API,
+an account re-issued under a new id), a record under an unknown id that matches a stored record of the same
+stream by **natural key** inherits the stored id, so nothing is stored or delivered twice. Defaults per
+record shape: transaction = `group, date, amount, currency, description`; invoice = `group, date, number,
+total, currency, description`; receipt = `group, date, total, currency, store.name`. Declare your own with
+`identity: { naturalKey: [...] }`, or `identity: false` to turn it off.
+
 ### 3.5 `schema` — the record shape
 
 `schema` is `name@version` (`^[a-z_]+@\d+$`). Implemented shapes and the `fields.*` they read

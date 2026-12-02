@@ -1937,6 +1937,31 @@
     "notes": {
       "type": "string",
       "description": "Maintainer-facing prose about this source: what is known to be wrong with it and was deliberately left alone, what a reader should not waste time re-investigating, and where the thread is if they decide to. Not shown to users — the guide page copy lives in `content`."
+    },
+    "identity": {
+      "oneOf": [
+        {
+          "type": "boolean",
+          "enum": [
+            false
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "naturalKey": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "description": "Record fields (dotted paths) that identify the same record when the site changes its ids."
+            }
+          }
+        }
+      ],
+      "description": "Identity continuity: when a listed record's id is unknown but matches a stored record by natural key, it inherits the stored id (no duplicates when a site re-identifies its data). Defaults per record shape; false turns it off."
     }
   },
   "$defs": {
