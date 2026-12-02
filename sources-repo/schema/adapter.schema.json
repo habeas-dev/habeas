@@ -1242,6 +1242,13 @@
             "referer": {
               "type": "string",
               "description": "Referer header to send (templated with {internalId}/{field.path}) — for services that gate the PDF behind its detail page. Set via declarativeNetRequest."
+            },
+            "unavailableOn": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "HTTP statuses with which the site says it no longer keeps a document (e.g. [406] for old tickets)."
             }
           }
         },
