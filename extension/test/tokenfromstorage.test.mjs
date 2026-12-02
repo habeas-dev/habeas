@@ -69,3 +69,21 @@ test('auto-detect: a non-JWT token object adds no header (never sends a non-toke
   await pf('https://x.test/a', { headers: { accept: 'z' } });
   assert.equal(lastFetch.init.headers.authorization, undefined);
 });
+
+test('storage:"session" reads the bearer from sessionStorage, not localStorage', async () => {
+  // Some SPAs keep a short-lived access token in sessionStorage (WiZink's new site: a plain opaque value that
+  // lives two minutes and that the app replaces on every refresh). The fresh value must come from THERE.
+  globalThis.sessionStorage = { _v: {}, getItem(k) { return k in this._v ? this._v[k] : null; }, setItem(k, v) { this._v[k] = v; } };
+  globalThis.sessionStorage.setItem('access_token', '00000000-aaaa-bbbb-cccc-000000000001');
+  globalThis.localStorage.setItem('access_token', 'WRONG-LOCAL-VALUE');
+  const pf = makePageFetch(1, { auth: { tokenFromStorage: { key: 'access_token', storage: 'session', scheme: 'Bearer' } } });
+  await pf('https://x.test/app/me/cards/details', { headers: { accept: 'application/json' } });
+  assert.equal(lastFetch.init.headers.authorization, 'Bearer 00000000-aaaa-bbbb-cccc-000000000001');
+});
+
+test('storage defaults to localStorage', async () => {
+  globalThis.localStorage.setItem('tok_default', 'LOCAL-ONE');
+  const pf = makePageFetch(1, { auth: { tokenFromStorage: { key: 'tok_default', scheme: 'Bearer' } } });
+  await pf('https://x.test/a', { headers: {} });
+  assert.equal(lastFetch.init.headers.authorization, 'Bearer LOCAL-ONE');
+});

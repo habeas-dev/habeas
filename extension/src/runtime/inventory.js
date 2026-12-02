@@ -5,7 +5,7 @@
 // The pager is declarative — an adapter picks a `paging` strategy and the field mapping; the
 // runtime stays source-agnostic. Carrefour uses `offsets` paging; other sources use
 // `page` / `cursor` / `none`.
-import { buildRecord } from '../sinks/format.js';
+import { buildRecord, groupLabelOf } from '../sinks/format.js';
 import { applyNormalize } from '../lib/normalize.js';
 import { chrome } from '../lib/ext.js';
 import { registrableDomain, hostOf } from '../adapters/validate.js';
@@ -113,6 +113,9 @@ async function withReferer(targetUrl, referer, fn) {
 // record carries its group (doc._group). Without groups, it's a single flat listing.
 // True if an ISO/parseable date is no older than `days` days from now. Unparseable → kept (don't drop
 // on a formatting quirk). Used by maxAgeDays to avoid a bank's older-than-N-days extra-auth wall.
+// api.csrf.renewOn: the HTTP statuses with which the SITE says "that token is no longer valid" — declared by
+// the source; without it a refusal is reported, never retried on a guess.
+const renewsCsrf = (adapter, status) => !!(adapter.api && adapter.api.csrf && Array.isArray(adapter.api.csrf.renewOn) && adapter.api.csrf.renewOn.map(Number).includes(Number(status)));
 function withinAgeDays(dateStr, days) {
   const t = Date.parse(dateStr);
   if (isNaN(t)) return true;
@@ -122,12 +125,13 @@ function withinAgeDays(dateStr, days) {
 export async function listInventory(adapter, auth, net, opts) {
   // A CSRF source starts from the run's kept token (see fetchCsrf) — one sync lists several outputs, and each
   // used to load the token page again. A kept token can have died since (a new login): if the site refuses the
-  // listing with a 400, load a fresh one and list once more.
+  // listing with a status the source declares as "token expired" (csrf.renewOn), load a fresh one and list once more.
   if (!(adapter.api && adapter.api.csrf) || (auth && auth.__csrf)) return listInventoryOnce(adapter, auth, net, opts);
   const kept = await fetchCsrf(adapter, auth, net, { cached: true });
   try { return await listInventoryOnce(adapter, { ...(auth || {}), __csrf: kept }, net, opts); }
   catch (e) {
-    if (!/\b400\b/.test((e && e.message) || '')) throw e;
+    const st = ((e && e.message) || '').match(/\b([1-5]\d\d)\b/);
+    if (!st || !renewsCsrf(adapter, st[1])) throw e;
     csrfCache.delete(csrfKey(adapter)); groupsCache.delete(groupsKey(adapter)); // both came from the dead session
     return listInventoryOnce(adapter, { ...(auth || {}), __csrf: await fetchCsrf(adapter, auth, net) }, net, opts);
   }
@@ -171,14 +175,16 @@ async function listInventoryOnce(adapter, auth, net, opts) {
     all.sort(byDate);
     return capAge(all);
   }
-  // mtop-API source (AliExpress…): the page-context executor returns each page's raw response; extract the
-  // component-keyed items (itemsFromKeys) from every page and map each like a list row.
-  if (adapter.api && adapter.api.mtop) {
-    const mtopFn = net && net.mtop;
-    if (!mtopFn) throw new Error('list mtop — no mtop transport (open the site tab first)');
-    const res = await mtopFn({ ...adapter.api.mtop });
-    if (res && res.error) throw new Error('list mtop — ' + res.error);
-    const listCfg = { itemsFromKeys: adapter.api.itemsFromKeys };
+  // api.pageCall source: the list comes through the page's own SDK (see lib/pagefetch.js#makePageCall, which
+  // knows no SDK — the source describes the call). Each page's raw response yields items by the source's
+  // itemsFromKeys or itemsPath, mapped like any list row.
+  if (adapter.api && adapter.api.mtop && !adapter.api.pageCall) throw new Error('list — this source was written for an older Habeas (api.mtop); update it from the catalog');
+  if (adapter.api && adapter.api.pageCall) {
+    const callFn = net && net.pageCall;
+    if (!callFn) throw new Error('list pageCall — needs the site open in a tab');
+    const res = await callFn({ ...adapter.api.pageCall });
+    if (res && res.error) throw new Error('list pageCall — ' + res.error);
+    const listCfg = adapter.api.itemsFromKeys ? { itemsFromKeys: adapter.api.itemsFromKeys } : { itemsPath: adapter.api.pageCall.itemsPath };
     const seen = new Set(opts && opts.knownIds ? opts.knownIds : []), all = [];
   // Counted, not silent: a movement dropped for having no amount must be visible somewhere, or the fix
   // for one bug (records arriving at 0) becomes the cause of another (records quietly vanishing).
@@ -209,7 +215,17 @@ async function listInventoryOnce(adapter, auth, net, opts) {
     if (opts && opts.groupId != null) groups = groups.filter((g) => String(g.id) === String(opts.groupId));
     // opts.groups: a persisted per-datasource allow-list — only these accounts are offered/listed. Absent
     // or empty → all accounts (backward-compatible). Ids compared as strings.
-    else if (opts && opts.groups && opts.groups.length) { const allow = new Set(opts.groups.map(String)); groups = groups.filter((g) => allow.has(String(g.id))); }
+    // When NONE of the saved ids exists any more (the site re-issued its account ids — WiZink's new site did),
+    // the saved LABELS decide instead, so the user's selection survives the change rather than silently
+    // listing nothing. Never widened blindly: no label match → nothing, as before.
+    else if (opts && opts.groups && opts.groups.length) {
+      const allow = new Set(opts.groups.map(String));
+      const byId = groups.filter((g) => allow.has(String(g.id)));
+      if (!byId.length && Array.isArray(opts.groupLabels) && opts.groupLabels.length) {
+        const labels = new Set(opts.groupLabels.map(String));
+        groups = groups.filter((g) => labels.has(groupLabelOf(g)));
+      } else groups = byId;
+    }
     const all = [];
     let errs = 0, lastErr;
     // Tolerate a single account failing (e.g. a product with no transactions endpoint → 404): don't let it
@@ -448,12 +464,23 @@ async function pageList(adapter, auth, net, group, opts) {
   // paramSets: some UIs split "all" into a FIXED set of disjoint filter-views rather than pages (FECI's
   // movements arrive as monthFilter=N/A/S tabs). Replay each set the SPA uses and UNION them, deduped by
   // internalId. Derived straight from the recording (the exact param sets the app fetched).
+  // With `nextPath`, a set is itself paged by an opaque cursor (WiZink's PREVIOUS view returns `nextPageId`,
+  // sent back as `pageId`): follow each set to its last page; a cursor never carries over to the next set.
   if (Array.isArray(list.paramSets)) {
+    let page = 0;
     for (let i = 0; i < list.paramSets.length; i++) {
+      let cursor = null;
+      for (let g = 0; g < (list.nextPath ? maxPages : 1); g++) {
+        if (stop()) break;
+        const params = { ...range, ...baseParams, ...list.paramSets[i] };
+        if (cursor) params[list.cursorParam || 'cursor'] = cursor;
+        const data = await call(params);
+        const added = collect(adapter, data, seen, all, group, stats);
+        report({ page: ++page });
+        cursor = list.nextPath ? get(data, list.nextPath) : null;
+        if (!cursor || !added) break;
+      }
       if (stop()) break;
-      const data = await call({ ...range, ...baseParams, ...list.paramSets[i] });
-      collect(adapter, data, seen, all, group, stats);
-      report({ page: i + 1 });
     }
     return all.sort((x, y) => ((x.date || '') < (y.date || '') ? 1 : -1));
   }
@@ -570,7 +597,7 @@ function synthItems(list, group) {
   const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   if (s.each === 'months') {
     const out = [];
-    const cutoff = Date.now() - (list.maxAgeDays || 90) * 86400000;
+    const cutoff = Date.now() - Number(list.maxAgeDays) * 86400000; // declared by the source (validated)
     let y = now.getUTCFullYear(), m = now.getUTCMonth() + 1; // 1-12
     for (let i = 0; i < 36; i++) {
       const first = new Date(Date.UTC(y, m - 1, 1)), last = new Date(Date.UTC(y, m, 0)); // first/last day of month y-m
@@ -595,7 +622,7 @@ function synthItems(list, group) {
   if (s.each === 'group-months') {
     if (!group) return [];
     const out = [];
-    const cutoff = Date.now() - (list.maxAgeDays || 90) * 86400000;
+    const cutoff = Date.now() - Number(list.maxAgeDays) * 86400000; // declared by the source (validated)
     let y = now.getUTCFullYear(), m = now.getUTCMonth() + 1;
     for (let i = 0; i < 36; i++) {
       const first = new Date(Date.UTC(y, m - 1, 1)), last = new Date(Date.UTC(y, m, 0));
@@ -615,16 +642,16 @@ function synthItems(list, group) {
 }
 
 // Year-partitioned pager. Some services (Amazon /your-orders) only expose orders one year at a time
-// via a `timeFilter=year-YYYY` param, with `startIndex` sub-paging inside each year. `list.years`:
-//   { param:"timeFilter", format:"year-{y}", back:6, startParam?:"startIndex", startStep?:10 }
+// via a declared year parameter, with optional sub-paging inside each year. `list.years`:
+//   { param, format (with {y}), back, startParam?, startStep? } — e.g. param "period", format "y{y}".
 // Scans from the current year back `back` years (bounded); dedupes across years by internalId; caps
 // total fetched pages at list.maxPages. Sub-paging within a year stops on an empty / all-seen page.
 async function pageListYears(adapter, auth, net, group, opts) {
   const list = adapter.api.list;
   const stop = () => !!(opts && opts.signal && opts.signal.aborted);
   const y = list.years || {};
-  const param = y.param || 'timeFilter';
-  const format = y.format || 'year-{y}';
+  const param = y.param;   // both declared by the source (validated)
+  const format = y.format;
   const back = y.back != null ? y.back : 25;               // safety cap on how far back to look
   const stopEmpty = y.stopAfterEmpty != null ? y.stopAfterEmpty : 2; // stop after N consecutive empty years
   const startParam = y.startParam;          // optional within-year offset param (e.g. startIndex)
@@ -688,15 +715,16 @@ async function pageListPeriods(adapter, auth, net, group, opts) {
   const rows = list.rows;                           // shared movement-row parser (current + past)
   const maxPeriods = list.maxPeriods || 24;
   const log = (opts && typeof opts.log === 'function') ? opts.log : () => {};
-  const gname = (group && (group.accountNumber != null ? group.accountNumber : group.id)) || '';
-  // One CSRF token for the whole walk (the prelude's), renewed only when the site refuses it with a 400 — see
-  // fetchCsrf. Refetching it before every period used to cost a full page load (~1 s on WiZink) per request.
+  const gname = (group && (groupLabelOf(group) || group.id)) || '';
+  // One CSRF token for the whole walk (the prelude's), renewed only when the site refuses it with a status the
+  // source declares (csrf.renewOn) — see fetchCsrf. Refetching it before every period costs a page load each.
   let a = auth || {};
   if (adapter.api.csrf && !a.__csrf) a = { ...a, __csrf: await fetchCsrf(adapter, auth, net) };
   const fetchPeriod = async (cfg, extra) => {
     try { return await fetchPeriodHtml(adapter, a, net, group, cfg, extra); }
     catch (e) {
-      if (!adapter.api.csrf || !/^period 400\b/.test(e.message)) throw e;
+      const st = (e.message || '').match(/^period (\d{3})\b/);
+      if (!st || !renewsCsrf(adapter, st[1])) throw e;
       a = { ...a, __csrf: await fetchCsrf(adapter, auth, net) };
       return await fetchPeriodHtml(adapter, a, net, group, cfg, extra);
     }
@@ -721,39 +749,38 @@ async function pageListPeriods(adapter, auth, net, group, opts) {
   if (P.current) {
     try {
       let html = await fetchPeriod(P.current);
-      // `after`: drop everything before this marker so a section that PRECEDES the confirmed movements is never
-      // parsed — WiZink's current view lists "Operaciones por confirmar" (provisional pre-authorisations, which
-      // change or vanish once they settle) above "Movimientos a día de hoy". Excluding them by design keeps a
-      // volatile charge out of the store instead of relying on it happening to lack the row markup. No match →
-      // parse the whole response (safe: nothing is dropped by mistake).
+      // `after`: drop everything before this marker so a section that PRECEDES the wanted rows is never parsed
+      // (e.g. provisional, still-changing entries listed above the settled ones). No match → parse the whole
+      // response (safe: nothing is dropped by mistake).
       if (P.current.after) { const mk = html.search(new RegExp(P.current.after)); if (mk > 0) html = html.slice(mk); }
       take(parseHtmlItems(html, rows), 'current');
     }
     catch (e) { log(`${adapter.service || 'source'} ${gname}: current-month movements failed — ${e.message}`); }
   }
-  // 2. past statement dates (each a callOperations('YYYY-MM-DD') on the card page).
+  // 2. past periods: the list of their keys, read from the field the source names (periods.dates.field).
   let dates = [];
   if (P.dates) {
-    try { dates = parseHtmlItems(await fetchPeriod(P.dates), P.dates.rows || rows).map((r) => r.statementDate).filter(Boolean); }
-    catch (e) { log(`${adapter.service || 'source'} ${gname}: statement-date list failed — ${e.message}`); }
+    try { dates = parseHtmlItems(await fetchPeriod(P.dates), P.dates.rows || rows).map((r) => r[P.dates.field]).filter(Boolean); }
+    catch (e) { log(`${adapter.service || 'source'} ${gname}: period list failed — ${e.message}`); }
   }
   dates = [...new Set(dates)].slice(0, maxPeriods); // newest-first as the site returns them; cap fan-out
-  if (list.maxAgeDays) { // proactively drop statements past the extra-auth wall — requesting them is what triggers the SMS
+  if (list.maxAgeDays) { // never even request a period older than the source allows (some sites challenge for it)
     const before = dates.length;
     dates = dates.filter((d) => withinAgeDays(d, list.maxAgeDays));
-    if (dates.length < before) log(`${adapter.service || 'source'} ${gname}: skipping ${before - dates.length} statement(s) older than ${list.maxAgeDays}d (avoids extra-auth SMS)`);
+    if (dates.length < before) log(`${adapter.service || 'source'} ${gname}: skipping ${before - dates.length} period(s) older than ${list.maxAgeDays}d`);
   }
-  // 3. one fetch per past statement, newest first. Stop after 2 consecutive empty/failed fetches — the ~90-day
-  //    extra-auth wall makes older statements unreachable; skip gracefully rather than abort the list.
-  //    Incremental (knownIds): a closed statement never changes, so the first one that brings nothing new means
+  // 3. one fetch per past period, newest first. `list.stopAfterMisses` (the source's): end the walk after that
+  //    many empty/failed periods in a row — a site whose older periods are unreachable. Not declared → no limit.
+  //    Incremental (knownIds): a closed period never changes, so the first one that brings nothing new means
   //    every older one was read by an earlier sync too — stop there instead of re-reading them all each time.
   let misses = 0;
+  const stopAfter = Number(list.stopAfterMisses) || 0;
   for (const d of dates) {
-    if (misses >= 2) { log(`${adapter.service || 'source'} ${gname}: stopping past statements at ${d} (hit the ~90-day auth wall)`); break; }
+    if (stopAfter && misses >= stopAfter) { log(`${adapter.service || 'source'} ${gname}: stopping at period ${d} after ${misses} empty in a row`); break; }
     let items = null;
     try { items = parseHtmlItems(await fetchPeriod(P.past, { period: d }), rows); }
-    catch (e) { log(`${adapter.service || 'source'} ${gname}: statement ${d} skipped — ${e.message}`); }
-    if (!items || !items.length) { if (items) log(`${adapter.service || 'source'} ${gname}: statement ${d} had no movements — skipped`); misses++; continue; }
+    catch (e) { log(`${adapter.service || 'source'} ${gname}: period ${d} skipped — ${e.message}`); }
+    if (!items || !items.length) { if (items) log(`${adapter.service || 'source'} ${gname}: period ${d} had no items — skipped`); misses++; continue; }
     misses = 0;
     if (!take(items, d) && opts && opts.knownIds) break; // fully known → so are the older ones
   }
@@ -1220,7 +1247,7 @@ export async function fetchPdf(adapter, auth, docOrId, net) {
       const res = await NET(host + pollPath, { method: 'GET', headers: { accept: 'application/json', ...(pl.headers || {}), ...headersFor(auth, pollPath.split('?')[0]) }, credentials: credOf(adapter) });
       if (!res.ok) throw new Error('statement ' + res.status + ' ' + (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120));
       const j = JSON.parse(await res.text());
-      if (String(get(j, pl.statePath || 'state')) === String(pl.readyValue ?? 'READY')) { url = get(j, pl.urlField || 'url'); break; }
+      if (String(get(j, pl.statePath)) === String(pl.readyValue)) { url = get(j, pl.urlField); break; }
       if (i < (pl.tries || 8) - 1) await new Promise((r) => setTimeout(r, pl.delayMs || 1200)); // still generating → wait, poll again
     }
     if (url == null || url === '') throw new Error('statement not ready (still generating)');
@@ -1240,14 +1267,14 @@ export async function fetchPdf(adapter, auth, docOrId, net) {
     if (startBody != null) { sInit.body = startBody; sInit.headers['content-type'] = jb.start.contentType || 'application/json'; }
     const sRes = await NET(host + startPath, sInit);
     if (!sRes.ok) throw new Error('export ' + sRes.status + ' ' + (await sRes.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120));
-    const jobId = get(JSON.parse(await sRes.text()), jb.start.idField || 'jobId');
+    const jobId = get(JSON.parse(await sRes.text()), jb.start.idField);
     if (jobId == null || jobId === '') throw new Error('export: no job id');
     const fill = (p) => String(p).split('{jobId}').join(encodeURIComponent(String(jobId)));
     let ready = false;
     for (let i = 0; i < (jb.status.tries || 10); i++) {
       const stRes = await NET(host + fill(jb.status.path), { method: 'GET', headers: { accept: 'application/json', ...headersFor(auth, fill(jb.status.path).split('?')[0]) }, credentials: credOf(adapter) });
       if (!stRes.ok) throw new Error('export status ' + stRes.status);
-      if (String(get(JSON.parse(await stRes.text()), jb.status.statePath || 'status')) === String(jb.status.readyValue ?? 'COMPLETED')) { ready = true; break; }
+      if (String(get(JSON.parse(await stRes.text()), jb.status.statePath)) === String(jb.status.readyValue)) { ready = true; break; }
       if (i < (jb.status.tries || 10) - 1) await new Promise((r) => setTimeout(r, jb.status.delayMs || 1000));
     }
     if (!ready) throw new Error('export not ready (still generating)');
@@ -1314,12 +1341,13 @@ export async function fetchPdf(adapter, auth, docOrId, net) {
   }
   const referer = pdf.referer ? fillDocTmpl(pdf.referer, doc, internalId, csrf, auth) : null;
   const res = await withReferer(url, referer, () => NET(url, init));
-  if (res.status === 400 && adapter.api.csrf && !(auth && auth.__csrfRetried)) {
+  if (renewsCsrf(adapter, res.status) && !(auth && auth.__csrfRetried)) {
     let fresh; try { fresh = await fetchCsrf(adapter, auth, net); } catch (e) {}
     if (fresh) return fetchPdf(adapter, { ...(auth || {}), __csrf: fresh, __csrfRetried: true }, docOrId, net);
   }
   if (!res.ok) {
-    const hint = res.status === 406 ? ' (sin PDF disponible — típico en tickets antiguos)' : '';
+    // pdf.unavailableOn: the statuses with which the site says it no longer keeps a document (declared by the source).
+    const hint = Array.isArray(pdf.unavailableOn) && pdf.unavailableOn.map(Number).includes(res.status) ? ' (no longer available from the site)' : '';
     throw new Error('pdf ' + res.status + hint + ' ' + (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120));
   }
   if (pdf.base64Field) {
@@ -1487,18 +1515,18 @@ export async function fetchDetail(adapter, auth, docOrId, net) {
   const internalId = doc ? doc.internalId : docOrId;
   const d = adapter.api.detail;
   if (!d) throw new Error('no detail for this source');
-  // mtop detail (AliExpress receipt): a single component call with a KNOWN flat payload built from the
-  // doc — no captured seed needed (unlike the list). The page's lib.mtop signs it.
-  if (d.mtop) {
-    const mtopFn = net && net.mtop;
-    if (!mtopFn) throw new Error('detail mtop — no mtop transport (open the site tab first)');
+  // A detail through the page's own SDK: one call whose payload is built from the item (`params`), no seed.
+  if (d.mtop && !d.pageCall) throw new Error('detail — this source was written for an older Habeas (api.detail.mtop); update it from the catalog');
+  if (d.pageCall) {
+    const callFn = net && net.pageCall;
+    if (!callFn) throw new Error('detail pageCall — needs the site open in a tab');
     const params = {};
     for (const k of Object.keys(d.params || {})) params[k] = applyTmpl(String(d.params[k]), doc, internalId);
-    const res = await mtopFn({ ...d.mtop, data: params });
-    if (res && res.error) throw new Error('detail mtop — ' + res.error);
+    const res = await callFn({ ...d.pageCall, data: params });
+    if (res && res.error) throw new Error('detail pageCall — ' + res.error);
     const page = (res && res.pages && res.pages[0]) || {};
     const data = d.dataPath ? get(page, d.dataPath) : page;
-    return { blob: new Blob([JSON.stringify(data == null ? {} : data)], { type: 'application/json' }), via: 'mtop' };
+    return { blob: new Blob([JSON.stringify(data == null ? {} : data)], { type: 'application/json' }), via: 'pageCall' };
   }
   const host = d.host ? absHost(d.host) : adapter.api.host;
   const path = applyTmpl(d.path, doc, internalId); // {internalId} + {field.path} from the list item
@@ -1923,7 +1951,7 @@ export function normalizeDate(v) {
     const day = a > 12 ? a : (b > 12 ? b : a), mon = a > 12 ? b : (b > 12 ? a : b); // D/M unless clearly M/D
     return `${y}-${pad2(mon)}-${pad2(day)}`;
   }
-  m = low.match(/^(\d{1,2})\s+(?:de\s+)?([a-záéíóúñ]{3,})\.?$/); // DD MON (no year) — WiZink movements; infer year
+  m = low.match(/^(\d{1,2})\s+(?:de\s+)?([a-záéíóúñ]{3,})\.?$/); // DD MON (no year) — infer the year: a date more than a week ahead is last year's
   if (m && MONTHS[m[2]]) {
     const now = new Date(), mon = MONTHS[m[2]];
     let y = now.getFullYear();
@@ -1933,7 +1961,7 @@ export function normalizeDate(v) {
   const d = new Date(s); return isNaN(+d) ? s : d.toISOString().slice(0, 10);
 }
 
-// Spanish/EUR amount text → number. "21,00 €" → 21 · "1.234,56 €" → 1234.56 · "-5,00"/"5,00-" → -5.
+// Amount text → number, locale-agnostic. "21,00 €" → 21 · "1.234,56 €" → 1234.56 · "1,234.56" → 1234.56 · "-5,00"/"5,00-" → -5.
 // ISO 4217 minor-unit exponent for a currency — how many decimals it has. Default 2; the exceptions are
 // the zero-decimal currencies (JPY, KRW, HUF-as-traded, …) and the three-decimal ones (BHD, KWD, …). Used
 // to turn an integer minor-unit amount into a real value per the transaction's OWN currency.
@@ -2022,7 +2050,7 @@ function mapDoc(adapter, p, group) {
   // fields.internalId didn't resolve to one, synthesize a STABLE composite from the group + period +
   // per-period index + raw date + raw amount, so re-runs dedupe (same input → same id).
   if ((doc.internalId == null || doc.internalId === '') && adapter.api && adapter.api.list && adapter.api.list.periods)
-    doc.internalId = [group && (group.accountNumber != null ? group.accountNumber : group.id), p._period, p._idx, p.date, p.amount].filter((x) => x != null && x !== '').join('|');
+    doc.internalId = [group && group.id, p._period, p._idx, p.date, p.amount].filter((x) => x != null && x !== '').join('|');
   // `list.idOverride`: replace the internalId with a STABLE natural key for the items matching `when`, when the
   // source's own id is NOT stable across syncs. ING re-lists a still-pending CARD charge with a fresh
   // transactionLocalUUID every sync → duplicates; keying those by {date|amount|productId} instead makes re-runs

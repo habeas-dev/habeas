@@ -56,6 +56,10 @@ function hostFrom(s) {
 export function needsPageContext(adapter) {
   const au = (adapter && adapter.auth) || {};
   if (au.pageOnly) return true;
+  // api.jose: the transport keys live in the page's Web Storage — no other context can make these requests
+  // at all, let alone look like the page making them. (tokenFromStorage alone does NOT imply it: those
+  // sources also replay a captured token from the background, and that path keeps working as it was.)
+  if (adapter && adapter.api && adapter.api.jose) return true;
   if (au.swFetchOk) return false;
   const apiHost = hostFrom(adapter && adapter.api && adapter.api.host);
   if (!apiHost) return false;

@@ -11,7 +11,7 @@ import { deliveredSet, markDelivered, appendLog, rememberDocMeta } from './lib/s
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
 import { syncVaultIfUnlocked } from './lib/secretsync.js';
 import { listInventory, listGroups, artifactKinds, fetchArtifact, documentExt } from './runtime/inventory.js';
-import { resolveSiteFetch, ensureSiteFetch, recoverSession, clearSiteCookies, withBrandHost, findSiteTab, foregroundTab } from './lib/pagefetch.js';
+import { resolveSiteFetch, ensureSiteFetch, recoverSession, clearSiteCookies, siteOrigins, withBrandHost, findSiteTab, foregroundTab } from './lib/pagefetch.js';
 import { retrieveDelivered, isRetrievable } from './lib/retrieve.js';
 import { driveCache } from './sinks/drive.js';
 import { dropboxCache } from './sinks/dropbox.js';
@@ -295,7 +295,7 @@ async function onLoginErrorResponse(details) {
     for (const d of (cfg.datasources || []).filter((x) => x.enabled)) {
       const a = adapters[d.adapter];
       if (!loginErrorNeedsCookieReset(a, details.url, details.statusCode)) continue;
-      const cleared = await clearSiteCookies(a.domain || hostOf(a));
+      const cleared = await clearSiteCookies(a.domain || hostOf(a), siteOrigins(a));
       if (cleared > 0) {
         loginResetAt.set(details.tabId, Date.now());
         try { await chrome.tabs.reload(details.tabId); } catch (e) {}
@@ -1119,7 +1119,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
       // onProgress → live per-page status (visible in an open popup during a Sync-all sweep). signal → stop.
       // ds.groups = the user's saved account allow-list (grouped sources): auto/sweep only ever touch those.
       // knownIds = this sink's ledger → the lister stops at the first page/statement with nothing new for it.
-      const all = await listInventory(eff, auth, net, { groupId: opts.groupId, groups: (ds.groups && ds.groups.length) ? ds.groups : undefined, signal: opts.signal, knownIds: opts.force ? null : Object.keys(delivered), onProgress: (p) => { keepAlive(); markPhase('listing ' + name + ' page ' + (p.page || '')); setStatus(t('status_listing_page', [name, String(p.page || ''), String((p.docs && p.docs.length) || '')])); } }); // opts.groupId → one account; opts.groups → allow-list
+      const all = await listInventory(eff, auth, net, { groupId: opts.groupId, groups: (ds.groups && ds.groups.length) ? ds.groups : undefined, groupLabels: (ds.groups && ds.groups.length) ? ds.groupLabels : undefined, signal: opts.signal, knownIds: opts.force ? null : Object.keys(delivered), onProgress: (p) => { keepAlive(); markPhase('listing ' + name + ' page ' + (p.page || '')); setStatus(t('status_listing_page', [name, String(p.page || ''), String((p.docs && p.docs.length) || '')])); } }); // opts.groupId → one account; opts.groups → allow-list
       if (brandCountry) for (const d of all) if (d.record) d.record.country = brandCountry; // which country each record came from (mixed multi-country store)
       const fresh = opts.force ? all : all.filter((d) => !delivered[d.internalId]); // force → re-deliver everything
       // Deliver oldest → newest (the list comes newest-first) — files written + manifest appended + store

@@ -19,7 +19,7 @@
     "banking",
     "investment"
   ],
-  "version": "2026-11-26.1",
+  "version": "2026-12-02",
   "minVersion": "0.10.13.1",
   "keepRaw": true,
   "match": [
@@ -99,6 +99,38 @@
             "exclude": [
               "IPO_SUBSCRIPTION_CREATED"
             ]
+          },
+          "protocol": {
+            "connect": "connect {connectVersion} {connect}",
+            "ready": {
+              "firstFrame": true
+            },
+            "subscribe": "sub {id} {payload}",
+            "unsubscribe": "unsub {id}",
+            "frame": {
+              "re": "^(\\d+) ([A-Z])(?: ([\\s\\S]*))?$",
+              "id": 1,
+              "kind": 2,
+              "body": 3
+            },
+            "kinds": {
+              "data": [
+                "A"
+              ],
+              "error": [
+                "E"
+              ]
+            },
+            "skip": {
+              "has": [
+                "status"
+              ],
+              "lacks": [
+                "items",
+                "sections",
+                "cursors"
+              ]
+            }
           }
         }
       },
@@ -195,6 +227,13 @@
     }
   ],
   "changelog": [
+    {
+      "version": "2026-12-02",
+      "changes": {
+        "en": "Nothing changes in what this source collects. It now describes the way Trade Republic's servers talk, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.",
+        "es": "No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo hablan los servidores de Trade Republic, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas."
+      }
+    },
     {
       "version": "2026-11-26.1",
       "changes": {

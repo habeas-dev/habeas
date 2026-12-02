@@ -32,7 +32,9 @@ test('the exchange itself runs anywhere there is a WebSocket — page or backgro
   // The point of the refactor: one implementation, used in both contexts. If it needed anything from the
   // page it could not run in the background, and the fallback would be impossible.
   installFakeWs(['{"items":[{"id":"a"},{"id":"b"}]}']);
-  const out = await wsSession({ url: 'wss://x.test', sub: { type: 'timelineTransactions' }, itemsPath: 'items' });
+  const protocol = { connect: 'connect 1 {connect}', ready: { firstFrame: true }, subscribe: 'sub {id} {payload}', unsubscribe: 'unsub {id}',
+    frame: { re: '^(\\d+) ([A-Z])(?: ([\\s\\S]*))?$', id: 1, kind: 2, body: 3 }, kinds: { data: ['A'], error: ['E'] } }; // described by the source
+  const out = await wsSession({ url: 'wss://x.test', protocol, sub: { type: 'timelineTransactions' }, itemsPath: 'items' });
   assert.deepEqual(out.items.map((i) => i.id), ['a', 'b']);
 });
 

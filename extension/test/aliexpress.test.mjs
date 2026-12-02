@@ -23,16 +23,19 @@ const pageResp = (orders, hasMore) => ({ api: 'mtop.aliexpress.trade.buyer.order
 
 test('AliExpress adapter validates', () => { assert.ok(validateAdapter(ADP).ok, JSON.stringify(validateAdapter(ADP).errors)); });
 
-test('mtop transport: extracts component-keyed orders across pages, maps to receipts', async () => {
+test('page-SDK transport (pageCall): extracts component-keyed orders across pages, maps to receipts', async () => {
   let cfg = null;
   const net = async () => ({ ok: false });
-  net.mtop = async (c) => { cfg = c; return { pages: [
+  net.pageCall = async (c) => { cfg = c; return { pages: [
     pageResp([order('A1', '05 may, 2020', '9,99€', 'Demo Store'), order('A2', '11 jun, 2020', '12,50€', 'Sample Store')], true),
     pageResp([order('A3', '07 jun, 2020', '4,00€', 'Test Store')], false),
   ] }; };
   const docs = await listInventory(EFF, { merged: {}, byPath: {}, ctx: {} }, net, {});
-  // the runtime hands the executor the mtop api + pagination config
-  assert.equal(cfg.api, 'mtop.aliexpress.trade.buyer.order.list');
+  // the runtime hands the executor the call the SOURCE describes: page function, arguments, seed, paging
+  assert.deepEqual(cfg.fn, ['lib.mtop.request', 'mtop.request']);
+  assert.equal(cfg.args.api, 'mtop.aliexpress.trade.buyer.order.list');
+  assert.equal(cfg.args.data, '{payload}');
+  assert.equal(cfg.seed.key, 'mtop.aliexpress.trade.buyer.order.list');
   assert.equal(cfg.pagePath, 'params~.data~.pc_om_list_body_*.fields.pageIndex');
   assert.equal(docs.length, 3);
   const byId = Object.fromEntries(docs.map((d) => [d.internalId, d.record]));
@@ -45,7 +48,7 @@ test('mtop transport: extracts component-keyed orders across pages, maps to rece
   assert.ok(byId.A1.extra, 'keepRaw kept the full order fields');
 });
 
-test('receipt: mtop detail → self-contained HTML invoice from the declarative template', async () => {
+test('receipt: page-SDK detail → self-contained HTML invoice from the declarative template', async () => {
   // Fictional receipt (NO real data) mirroring queryorderreceiptinfo's shape: labels under mcms, values alongside.
   const receipt = {
     mcms: { mainTitle: 'Receipt', orderSummary: 'Order summary', orderIdTitle: 'Order ID', orderTimeTitle: 'Order date',
@@ -59,14 +62,14 @@ test('receipt: mtop detail → self-contained HTML invoice from the declarative 
   };
   let cfg = null;
   const net = async () => ({ ok: false });
-  net.mtop = async (c) => { cfg = c; return { pages: [{ api: 'mtop.global.finance.taxation.invoice.queryorderreceiptinfo', data: { data: receipt } }] }; };
+  net.pageCall = async (c) => { cfg = c; return { pages: [{ api: 'mtop.global.finance.taxation.invoice.queryorderreceiptinfo', data: { data: receipt } }] }; };
   const doc = { internalId: 'A1', record: { internalId: 'A1', total: 9.99, currency: 'EUR' } };
 
   const kinds = artifactKinds(EFF, doc);
   assert.ok(kinds.some((k) => k.kind === 'document' && k.ext === 'html'), 'produces an html document artifact');
 
   const art = await fetchArtifact(EFF, {}, doc, net, null, 'document');
-  assert.equal(cfg.api, 'mtop.global.finance.taxation.invoice.queryorderreceiptinfo');
+  assert.equal(cfg.args.api, 'mtop.global.finance.taxation.invoice.queryorderreceiptinfo');
   assert.equal(cfg.data.orderId, 'A1');                        // params.orderId built from {internalId}
   assert.equal(cfg.data.shipToCountry, '@seed:shipToCountry'); // in-session directive (resolved in-page, not hardcoded)
   assert.equal(cfg.data._lang, '@seed:_lang');                 // global: locale comes from the user's own session
@@ -80,10 +83,16 @@ test('receipt: mtop detail → self-contained HTML invoice from the declarative 
   assert.doesNotMatch(html, /mainTitle|deliveryAddress/); // raw keys never leak (template, not flatten)
 });
 
-test('mtop transport: surfaces an executor error, dedupes by orderId', async () => {
-  const errNet = async () => ({ ok: false }); errNet.mtop = async () => ({ pages: [], error: 'no seed request captured' });
-  await assert.rejects(listInventory(EFF, { merged: {}, byPath: {}, ctx: {} }, errNet, {}), /list mtop/);
-  const dupNet = async () => ({ ok: false }); dupNet.mtop = async () => ({ pages: [pageResp([order('A1', '05 may, 2020', '1€', 'S')], true), pageResp([order('A1', '05 may, 2020', '1€', 'S')], false)] });
+test('page-SDK transport: surfaces an executor error, dedupes by orderId', async () => {
+  const errNet = async () => ({ ok: false }); errNet.pageCall = async () => ({ pages: [], error: 'no seed request captured' });
+  await assert.rejects(listInventory(EFF, { merged: {}, byPath: {}, ctx: {} }, errNet, {}), /list pageCall/);
+  const dupNet = async () => ({ ok: false }); dupNet.pageCall = async () => ({ pages: [pageResp([order('A1', '05 may, 2020', '1€', 'S')], true), pageResp([order('A1', '05 may, 2020', '1€', 'S')], false)] });
   const docs = await listInventory(EFF, { merged: {}, byPath: {}, ctx: {} }, dupNet, {});
   assert.equal(docs.length, 1);
+});
+
+test('the same source on the old api.mtop form alone asks to be updated, instead of guessing an SDK', async () => {
+  const old = JSON.parse(JSON.stringify(EFF)); delete old.api.pageCall;
+  const net = async () => ({ ok: false }); net.pageCall = async () => ({ pages: [] });
+  await assert.rejects(listInventory(old, { merged: {}, byPath: {}, ctx: {} }, net, {}), /older Habeas.*update it/);
 });

@@ -69,7 +69,10 @@
       }
     },
     "pdf": {
-      "path": "/md-ticketsAccount-v1/tickets/{internalId}/pdf"
+      "path": "/md-ticketsAccount-v1/tickets/{internalId}/pdf",
+      "unavailableOn": [
+        406
+      ]
     }
   },
   "fields": {
@@ -82,8 +85,15 @@
     "source": "orderSource"
   },
   "schema": "receipt@1",
-  "version": "2026-08-26",
+  "version": "2026-12-02",
   "changelog": [
+    {
+      "version": "2026-12-02",
+      "changes": {
+        "en": "Nothing changes in what this source collects. An old ticket whose PDF Carrefour no longer keeps is now reported as such.",
+        "es": "No cambia nada de lo que recoge esta fuente. Un ticket antiguo cuyo PDF Carrefour ya no conserva se indica como tal."
+      }
+    },
     {
       "version": "2026-08-26",
       "changes": {

@@ -29,13 +29,13 @@
   //          crossDomainHosts). context: [{name, from:'url', match}] values to capture from a request
   //          URL (e.g. a DNI). tokenMatch: regexes (one per source) the Authorization must match on the page's
   //          own domain and those hosts (a non-JWT opaque bearer token won't match the default 'eyJ').
-  let CAP = { hosts: [], context: [], tokenMatch: [], replay: [] };
+  let CAP = { hosts: [], context: [], tokenMatch: [], replay: [], seeds: [] };
 
   // Arm/disarm learn mode + receive the capture config (bridge relays chrome.storage signals in).
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || !ev.data.__habeas) return;
     if (ev.data.type === 'arm') LEARN = !!ev.data.on;
-    else if (ev.data.type === 'config') CAP = { hosts: ev.data.hosts || [], context: ev.data.context || [], tokenMatch: [].concat(ev.data.tokenMatch || []), replay: [].concat(ev.data.replay || []) };
+    else if (ev.data.type === 'config') CAP = { hosts: ev.data.hosts || [], context: ev.data.context || [], tokenMatch: [].concat(ev.data.tokenMatch || []), replay: [].concat(ev.data.replay || []), seeds: [].concat(ev.data.seeds || []) };
   });
 
   function hostOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
@@ -153,24 +153,31 @@
   // adapter then declares it via crossDomainHosts + off-site consent).
   const cap = (url) => sameDomain(url) || LEARN || hostAllowed(url);
 
-  // mtop (Alibaba's gateway — Taobao/Tmall/AliExpress/Lazada/1688…): stash the page's OWN request per api on
-  // a page global, so Habeas's same-world (MAIN) executor can reuse the live, correctly-built payload (no
-  // hardcoded blob) + let the page re-sign for pagination. The POST pager body is the preferred seed; the
-  // init GET's query `data` is kept as a single-page fallback (accounts with one page never fire a POST).
-  function stashMtop(url, method, body) {
+  // Seed stash for api.pageCall: a source whose API is called through the page's OWN SDK (requests signed
+  // inside the page) declares which of the page's requests carry the payload it re-uses — `seed.capture
+  // {url, bodyParam?, queryParam?}` — and the hook keeps the latest one per key (the URL pattern's first
+  // group) for the in-page executor. A POST body is preferred to a GET query (a pager body over an initial
+  // load), and a GET never replaces a POST already kept. Pure: rules and store are arguments.
+  function stashSeed(rules, url, method, body, store) {
     try {
-      const m = String(url).match(/\/h5\/(mtop\.[^/]+)\//i);
-      if (!m) return;
-      const key = m[1].toLowerCase();
-      const store = (window.__habeas_mtop = window.__habeas_mtop || {});
-      if (String(method || 'GET').toUpperCase() === 'POST' && typeof body === 'string' && body) {
-        store[key] = body; store['post:' + key] = 1; return; // pager seed (preferred) — form-encoded data=…
+      for (const r of rules || []) {
+        const m = String(url).match(new RegExp(r.url, 'i'));
+        if (!m) continue;
+        const key = String(m[1] || r.key || '').toLowerCase();
+        if (!key) continue;
+        const isPost = String(method || 'GET').toUpperCase() === 'POST';
+        if (isPost && typeof body === 'string' && body) {
+          const v = r.bodyParam ? new URLSearchParams(body).get(r.bodyParam) : body;
+          if (v != null) { store[key] = v; store['post:' + key] = 1; }
+          return;
+        }
+        if (store['post:' + key]) return;
+        if (r.queryParam) { const q = new URL(url, 'https://x.invalid/').searchParams.get(r.queryParam); if (q != null) store[key] = q; }
+        return;
       }
-      if (store['post:' + key]) return; // keep a POST seed; don't let the init GET clobber it
-      const qd = new URL(url, location.href).searchParams.get('data'); // GET: reuse the query payload
-      if (qd != null) store[key] = 'data=' + encodeURIComponent(qd);
     } catch (e) {}
   }
+  const seedStore = () => (window.__habeas_seeds = window.__habeas_seeds || {});
 
   const of = window.fetch;
   window.fetch = function (input, init) {
@@ -182,7 +189,7 @@
       if (url && cap(url)) { postAuth(url, headers); postContext(url); }
       if (url) postSeen(url);
       maybeSnapshot();
-      stashMtop(url, method, init && init.body);
+      if (CAP.seeds && CAP.seeds.length) stashSeed(CAP.seeds, url, method, init && init.body, seedStore());
     } catch (e) {}
     const p = of.apply(this, arguments);
     if (url && LEARN) {
@@ -223,7 +230,7 @@
     } catch (e) {}
     return os.apply(this, arguments);
   };
-  XP.send = function (b) { try { if (typeof b === 'string') this.__body = b; stashMtop(this.__u, this.__m, b); } catch (e) {} return osend.apply(this, arguments); };
+  XP.send = function (b) { try { if (typeof b === 'string') this.__body = b; if (CAP.seeds && CAP.seeds.length) stashSeed(CAP.seeds, this.__u, this.__m, b, seedStore()); } catch (e) {} return osend.apply(this, arguments); };
 
   // WebSocket / EventSource (Trade Republic-style wss:// + SSE sources) are invisible to fetch/XHR. In
   // LEARN mode, wrap them and record the connect URL + a CAPPED sample of sent (subscription) and

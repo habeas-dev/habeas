@@ -19,7 +19,7 @@
     "marketplace",
     "retail"
   ],
-  "version": "2026-08-26",
+  "version": "2026-12-02",
   "minVersion": "0.3.0",
   "keepRaw": true,
   "schema": "receipt@1",
@@ -50,6 +50,42 @@
       "startPage": 1,
       "maxPages": 100
     },
+    "pageCall": {
+      "fn": [
+        "lib.mtop.request",
+        "mtop.request"
+      ],
+      "args": {
+        "api": "mtop.aliexpress.trade.buyer.order.list",
+        "v": "1.0",
+        "data": "{payload}",
+        "H5Request": true,
+        "type": "post",
+        "dataType": "originaljson",
+        "ecode": 1,
+        "isSec": 1,
+        "needLogin": true,
+        "timeout": 15000
+      },
+      "seed": {
+        "capture": {
+          "url": "/h5/(mtop\\.[^/]+)/",
+          "bodyParam": "data",
+          "queryParam": "data"
+        },
+        "key": "mtop.aliexpress.trade.buyer.order.list",
+        "timeoutMs": 20000
+      },
+      "nudge": {
+        "scroll": true,
+        "click": "ver m[aá]s|cargar m[aá]s|load more|show more|see more|more orders"
+      },
+      "pagePath": "params~.data~.pc_om_list_body_*.fields.pageIndex",
+      "morePath": "data.data.pc_om_list_body_*.fields.hasMore",
+      "moreValue": "true",
+      "startPage": 1,
+      "maxPages": 100
+    },
     "itemsFromKeys": {
       "at": "data.data",
       "prefix": "pc_om_list_order_",
@@ -61,6 +97,24 @@
         "api": "mtop.global.finance.taxation.invoice.queryorderreceiptinfo",
         "v": "1.0",
         "request": {
+          "H5Request": true,
+          "type": "post",
+          "dataType": "originaljson",
+          "ecode": 1,
+          "isSec": 1,
+          "needLogin": true,
+          "timeout": 15000
+        }
+      },
+      "pageCall": {
+        "fn": [
+          "lib.mtop.request",
+          "mtop.request"
+        ],
+        "args": {
+          "api": "mtop.global.finance.taxation.invoice.queryorderreceiptinfo",
+          "v": "1.0",
+          "data": "{payload}",
           "H5Request": true,
           "type": "post",
           "dataType": "originaljson",
@@ -152,6 +206,13 @@
     "type": "statusText"
   },
   "changelog": [
+    {
+      "version": "2026-12-02",
+      "changes": {
+        "en": "Nothing changes in what this source collects. It now describes how AliExpress's own page asks for your orders, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.",
+        "es": "No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo pide tus pedidos la propia página de AliExpress, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas."
+      }
+    },
     {
       "version": "2026-08-26",
       "changes": {

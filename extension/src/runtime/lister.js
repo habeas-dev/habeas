@@ -48,7 +48,7 @@ export async function listSourceInto(adapter, opts = {}) {
     const known = (await getRecords(sk).catch(() => [])).map((r) => r.internalId).filter((x) => x != null);
     const knownSet = new Set(known.map(String));
     const fresh = await listInventory(eff, auth, net, {
-      groupId, groups: filter, signal: opts.signal,
+      groupId, groups: filter, groupLabels: filter ? ds.groupLabels : undefined, signal: opts.signal,
       knownIds: opts.mode === 'full' ? null : known, // incremental early-stop unless a full re-scan
       onProgress: prog,
     });

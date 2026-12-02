@@ -40,7 +40,7 @@ export default {
       window: '3y',
       params: { count: 50 },
     },
-    pdf: { path: '/md-ticketsAccount-v1/tickets/{internalId}/pdf' },
+    pdf: { path: '/md-ticketsAccount-v1/tickets/{internalId}/pdf', unavailableOn: [406] }, // old tickets: no PDF any more
   },
   fields: {
     internalId: 'purchaseId',

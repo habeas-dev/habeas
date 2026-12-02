@@ -11,9 +11,9 @@ globalThis.chrome = {
     getAll: async ({ domain, partitionKey }) => {
       if (domain !== 'wizink.es') return [];
       if (partitionKey) {
-        return partitionKey.topLevelSite === 'https://www.wizink.es'
-          ? [{ name: 'sess', domain: 'www.wizink.es', path: '/', secure: true, partitionKey }]
-          : [];
+        if (partitionKey.topLevelSite === 'https://www.wizink.es') return [{ name: 'sess', domain: 'www.wizink.es', path: '/', secure: true, partitionKey }];
+        if (partitionKey.topLevelSite === 'https://clientes.wizink.es') return [{ name: 'sess2', domain: 'clientes.wizink.es', path: '/', secure: true, partitionKey }];
+        return [];
       }
       return [{ name: 'a', domain: '.wizink.es', path: '/', secure: true }, { name: 'b', domain: 'www.wizink.es', path: '/x', secure: false }];
     },
@@ -46,4 +46,17 @@ test('clearSiteCookies removes every cookie for the domain (subdomains + http/ht
 
 test('clearSiteCookies returns 0 for an unknown domain', async () => {
   assert.equal(await clearSiteCookies('example.com'), 0);
+});
+
+test('clearSiteCookies also wipes the partitions of the sites the SOURCE runs on (its match hosts), not only apex/www', async () => {
+  removed.length = 0;
+  const n = await clearSiteCookies('wizink.es', ['https://clientes.wizink.es']);
+  assert.ok(removed.some((r) => r.name === 'sess2' && r.partitionKey.topLevelSite === 'https://clientes.wizink.es'));
+  assert.equal(n, 4);
+});
+
+test('siteOrigins: the origins a source runs on, from its match patterns', async () => {
+  const { siteOrigins } = await import('../src/lib/pagefetch.js');
+  assert.deepEqual(siteOrigins({ match: ['https://clientes.example.com/*', 'https://www.example.com/app/*'] }), ['https://clientes.example.com', 'https://www.example.com']);
+  assert.deepEqual(siteOrigins({}), []);
 });

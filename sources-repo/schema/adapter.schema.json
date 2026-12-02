@@ -428,7 +428,7 @@
           "properties": {
             "key": {
               "type": "string",
-              "description": "localStorage key holding the token (or a token object)."
+              "description": "Storage key holding the token (or a token object)."
             },
             "field": {
               "type": "string",
@@ -441,9 +441,17 @@
             "header": {
               "type": "string",
               "description": "Request header to send the token in (default authorization)."
+            },
+            "storage": {
+              "type": "string",
+              "enum": [
+                "local",
+                "session"
+              ],
+              "description": "Which Web Storage holds it: \"local\" (default) or \"session\" (an SPA that keeps a short-lived access token in sessionStorage)."
             }
           },
-          "description": "Read the bearer FRESH from localStorage on every request (for rotating/short-lived tokens): {key, field?, scheme?, header?}."
+          "description": "Read the bearer FRESH from the page's localStorage (or sessionStorage) on every request (for rotating/short-lived tokens): {key, storage?, field?, scheme?, header?}."
         },
         "pageOnly": {
           "type": "boolean",
@@ -532,6 +540,108 @@
                   "minItems": 1
                 }
               ]
+            },
+            "protocol": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "subscribe",
+                "frame",
+                "kinds"
+              ],
+              "description": "The WebSocket wire protocol, described rather than built into Habeas. Templates fill {id}, {payload} (JSON) and, in `connect`, {connect} (JSON) and any scalar of the ws configuration.",
+              "properties": {
+                "connect": {
+                  "type": "string",
+                  "description": "Frame sent on open, e.g. \"connect {connectVersion} {connect}\"."
+                },
+                "ready": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "firstFrame": {
+                      "type": "boolean",
+                      "description": "Start subscribing only after the server's first frame (a connect acknowledgement)."
+                    }
+                  }
+                },
+                "subscribe": {
+                  "type": "string",
+                  "description": "Subscription frame, e.g. \"sub {id} {payload}\"."
+                },
+                "unsubscribe": {
+                  "type": "string",
+                  "description": "Frame closing an answered subscription, e.g. \"unsub {id}\"."
+                },
+                "frame": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "How an incoming frame splits into subscription id, kind and body: a regex with group numbers, or a JSON envelope with field paths.",
+                  "properties": {
+                    "re": {
+                      "type": "string"
+                    },
+                    "json": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
+                    },
+                    "kind": {
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
+                    },
+                    "body": {
+                      "type": [
+                        "integer",
+                        "string"
+                      ]
+                    }
+                  }
+                },
+                "kinds": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "skip": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Answers that are only status noise: they have all of `has` and none of `lacks`.",
+                  "properties": {
+                    "has": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "lacks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         },
@@ -1259,6 +1369,34 @@
             "referer": {
               "type": "string",
               "description": "Referer header to send (templated with {internalId}) — for endpoints that validate it. Set via declarativeNetRequest."
+            },
+            "pageCall": {
+              "type": "object",
+              "required": [
+                "fn",
+                "args"
+              ],
+              "properties": {
+                "fn": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "Global function path(s) in the page to call; the first that exists is used."
+                },
+                "args": {
+                  "type": "object",
+                  "description": "The call's argument object, passed as is; the string \"{payload}\" stands for the payload."
+                }
+              },
+              "description": "A detail fetched through the page's own SDK; the payload is `params`."
             }
           }
         },
@@ -1306,6 +1444,352 @@
             "referer": {
               "type": "string",
               "description": "Referer (templated with {internalId})."
+            }
+          }
+        },
+        "jose": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keys",
+            "contentKey"
+          ],
+          "description": "The site's web app encrypts its API traffic as compact JWE (alg \"dir\", AES-GCM). Describes the scheme so Habeas's requests are indistinguishable from the page's: which keys, how they combine, what each request carries. Runs in the site's tab only.",
+          "properties": {
+            "enc": {
+              "type": "string",
+              "enum": [
+                "A128GCM",
+                "A192GCM",
+                "A256GCM"
+              ]
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "storage": {
+                        "type": "string",
+                        "enum": [
+                          "local",
+                          "session"
+                        ],
+                        "description": "Web Storage holding the key (with `key`)."
+                      },
+                      "key": {
+                        "type": "string",
+                        "description": "Storage key holding the value (or an object holding it)."
+                      },
+                      "decode": {
+                        "type": "string",
+                        "enum": [
+                          "base64json",
+                          "json",
+                          "raw"
+                        ],
+                        "description": "How the stored value is unwrapped before `field` is read."
+                      },
+                      "field": {
+                        "type": "string",
+                        "description": "Dotted path to the key inside the decoded value."
+                      },
+                      "header": {
+                        "type": "string",
+                        "description": "Request header the page's app sends this key in (captured with its replayHeaders)."
+                      },
+                      "encoding": {
+                        "type": "string",
+                        "enum": [
+                          "base64",
+                          "hex",
+                          "utf8"
+                        ],
+                        "description": "Encoding of the key's value (default base64)."
+                      },
+                      "generate": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "random": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Random bytes."
+                          },
+                          "uuid": {
+                            "type": "integer",
+                            "enum": [
+                              4
+                            ],
+                            "description": "Set the version/variant bits of a v4 UUID on those bytes."
+                          },
+                          "padTo": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "description": "Zero-pad to this many bytes."
+                          }
+                        },
+                        "description": "Mint the key when it was not captured — once per run, as the app keeps one per page load."
+                      },
+                      "request": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "field"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "Path on api.host that returns the key (as the app asks for it when it has none cached)."
+                          },
+                          "field": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "description": "One named key: from Web Storage {storage,key,decode?,field?} or a request header {header}, optionally minted when absent."
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "storage": {
+                          "type": "string",
+                          "enum": [
+                            "local",
+                            "session"
+                          ],
+                          "description": "Web Storage holding the key (with `key`)."
+                        },
+                        "key": {
+                          "type": "string",
+                          "description": "Storage key holding the value (or an object holding it)."
+                        },
+                        "decode": {
+                          "type": "string",
+                          "enum": [
+                            "base64json",
+                            "json",
+                            "raw"
+                          ],
+                          "description": "How the stored value is unwrapped before `field` is read."
+                        },
+                        "field": {
+                          "type": "string",
+                          "description": "Dotted path to the key inside the decoded value."
+                        },
+                        "header": {
+                          "type": "string",
+                          "description": "Request header the page's app sends this key in (captured with its replayHeaders)."
+                        },
+                        "encoding": {
+                          "type": "string",
+                          "enum": [
+                            "base64",
+                            "hex",
+                            "utf8"
+                          ],
+                          "description": "Encoding of the key's value (default base64)."
+                        },
+                        "generate": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "random": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "description": "Random bytes."
+                            },
+                            "uuid": {
+                              "type": "integer",
+                              "enum": [
+                                4
+                              ],
+                              "description": "Set the version/variant bits of a v4 UUID on those bytes."
+                            },
+                            "padTo": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "description": "Zero-pad to this many bytes."
+                            }
+                          },
+                          "description": "Mint the key when it was not captured — once per run, as the app keeps one per page load."
+                        },
+                        "request": {
+                          "type": "object",
+                          "required": [
+                            "path",
+                            "field"
+                          ],
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "description": "Path on api.host that returns the key (as the app asks for it when it has none cached)."
+                            },
+                            "field": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "description": "One named key: from Web Storage {storage,key,decode?,field?} or a request header {header}, optionally minted when absent."
+                    },
+                    "description": "Alternatives, tried in order."
+                  }
+                ]
+              },
+              "description": "Named keys."
+            },
+            "contentKey": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Use this declared key as is."
+                },
+                "xor": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "XOR these declared keys byte by byte (each repeated cyclically)."
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "description": "Length of the combined key in bytes."
+                }
+              },
+              "description": "The AES key: {key} or {xor:[…], length}."
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "description": "Headers every request carries, as templates: {key.<name>}, {original.<header>}, {x|default}. An array is joined with \", \" skipping empty parts."
+            },
+            "bodyHeader": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "JWE protected header of an encrypted request body, in member order (templates allowed)."
+            }
+          }
+        },
+        "pageCall": {
+          "type": "object",
+          "required": [
+            "fn",
+            "args",
+            "seed"
+          ],
+          "description": "Call the page's OWN SDK function (sites that sign every API call inside their own JavaScript), described entirely here. Runs in the site's tab.",
+          "properties": {
+            "fn": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Global function path(s) in the page to call; the first that exists is used."
+            },
+            "args": {
+              "type": "object",
+              "description": "The call's argument object, passed as is; the string \"{payload}\" stands for the payload."
+            },
+            "seed": {
+              "type": "object",
+              "required": [
+                "key",
+                "capture"
+              ],
+              "properties": {
+                "capture": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "description": "Regex over the page's request URLs; group 1 is the stash key."
+                    },
+                    "bodyParam": {
+                      "type": "string",
+                      "description": "Form field of a POST body holding the payload (else the whole body)."
+                    },
+                    "queryParam": {
+                      "type": "string",
+                      "description": "Query parameter of a GET holding the payload."
+                    }
+                  }
+                },
+                "key": {
+                  "type": "string",
+                  "description": "Which stashed request is the payload."
+                },
+                "timeoutMs": {
+                  "type": "integer"
+                }
+              },
+              "description": "The payload is a request the page itself made."
+            },
+            "nudge": {
+              "type": "object",
+              "properties": {
+                "scroll": {
+                  "type": "boolean"
+                },
+                "click": {
+                  "type": "string",
+                  "description": "Regex over the visible text of a control to click."
+                }
+              },
+              "description": "How to make the page fetch when it has not yet."
+            },
+            "itemsPath": {
+              "type": "string"
+            },
+            "pagePath": {
+              "type": "string",
+              "description": "Page field inside the payload; `~` marks a stringified-JSON layer, a trailing `*` a key prefix."
+            },
+            "morePath": {
+              "type": "string"
+            },
+            "moreValue": {
+              "type": "string"
+            },
+            "startPage": {
+              "type": "integer"
+            },
+            "maxPages": {
+              "type": "integer"
             }
           }
         }

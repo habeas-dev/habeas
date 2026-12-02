@@ -137,7 +137,7 @@ this document are the authority.**
 | **`auth.replayHeaders[]`** | headers to replay alongside the token (may be `[]` for cookie auth). |
 | `auth.capturePaths[]` | only capture the token from requests to these path prefixes (keeps capture off the login flow). |
 | `auth.ignorePaths[]` | never capture from these paths. |
-| `auth.tokenFromStorage` | `{ key, field?, scheme?, header? }` — read the bearer FRESH from `localStorage[key]` on every request (with no `field`, auto-detects the access token in a token object). |
+| `auth.tokenFromStorage` | `{ key, storage?, field?, scheme?, header? }` — read the bearer FRESH from `localStorage[key]` (or `sessionStorage` with `storage:"session"`) on every request (with no `field`, auto-detects the access token in a token object). |
 | `auth.context[]` | `[{ name, from:'url', match:'regex-with-one-(group)' }]` — capture a value (a DNI, a customerId) from observed URLs → usable as `{ctx.name}`. |
 | `auth.cookies` | `false` to send the bearer WITHOUT cookies (some gateways reject a bearer + a stale session cookie). |
 
@@ -155,9 +155,9 @@ optional `api.groups` (accounts) and `api.pdf`/`api.document`/`api.detail` (docu
 | `paging` | `offsets` \| `offset` \| `page` \| `cursor` \| `none` \| `years` \| `synthetic` (see §3.6). |
 | **`itemsPath`** | where the item array is in the response: a dotted path (`data.results`), `"$"` (the response IS the array), an **array selector** `key[field=value].sub`, or an array of candidate paths (first non-empty wins). |
 | `keep` | `{ field, values[] \| exclude[] \| present:true \| prefix }` — keep only matching items (whitelist / blacklist / has-field / id-prefix routing). Also accepts an **array of rules**, applied in turn, for a list needing two unrelated filters: Revolut drops card verifications (a flag) *and* anything whose state is not `COMPLETED`, and neither discriminator subsumes the other. |
-| `paramSets[]` | replay several disjoint filter-views and union them (e.g. status tabs). |
+| `paramSets[]` | replay several disjoint filter-views and union them (e.g. status tabs). With `nextPath` + `cursorParam`, each view is itself paged by its cursor. |
 | `window` / `range` | `{ from, to, format }` — a date window stamped into params/body. |
-| `maxAgeDays` | drop items older than N days. |
+| `maxAgeDays` | drop items older than N days (required for `synthetic` periods). |
 | `headers` / `body` / `contentType` / `method` / `referer` | for POST lists / per-request headers (values may template `{group.*}`). |
 | paging knobs | `offsetsPath, offsetParam, offsetStep, pageParam, pageStart, nextPath, cursorFromItem, cursorParam, nextIsUrl, maxPages, initialOffsets, stopPath/stopValue` — as the strategy needs (§3.6). |
 
@@ -181,13 +181,42 @@ The current group is available in the list path/params/headers as `{group.field}
 | `urlField` | the raw item already carries an **absolute** URL to the file (guarded by the same-domain check). |
 | `base64Field` | the PDF is base64 **inside** a JSON response field; `mime` sets the type. |
 | `resolve` | `{ path, linkMatch, headers }` — two-step: fetch a page, extract the real link. |
-| `poll` | `{ path, statePath, readyValue, urlField, tries, delayMs }` — async signed-URL generation. |
-| `job` | `{ start:{path,body,idField}, status:{path,statePath,readyValue,tries}, download:{path} }` — async export by job id (CSV/Excel). |
+| `poll` | `{ path, statePath, readyValue, urlField, tries, delayMs }` — async signed-URL generation. `statePath`, `readyValue` and `urlField` are required. |
+| `job` | `{ start:{path,body,idField}, status:{path,statePath,readyValue,tries}, download:{path} }` — async export by job id (CSV/Excel). `idField`, `statePath` and `readyValue` are required. |
+| `unavailableOn` | statuses with which the site says it no longer keeps a document (e.g. `[406]` for old tickets) — reported as such, not as a failure. |
 | `headers` / `method` / `body` / `referer` / `ext` / `host` | per-document specifics. |
 
 `api.detail` fetches richer per-item data (`detail.as = render|html|invoice`, `detail.from:'list'` for
-no extra request, `detail.fields`/`detail.template` for HTML). `api.csrf` `{path,match,host,…}` grabs a
-CSRF token first. Exotic transports: `api.ws` (WebSocket, Trade Republic) and `api.mtop` (Alibaba).
+no extra request, `detail.fields`/`detail.template` for HTML). `api.csrf` `{path,match,host,renewOn?,…}` grabs a
+CSRF token first; `renewOn` lists the statuses with which the site says the token died (e.g. `[400]`) — only
+then is a fresh one loaded and the request repeated.
+
+**Habeas knows no site's protocol.** Whatever is particular to a site is described in its source; the engine
+only interprets the description. Three transports work that way:
+
+- **`api.ws`** — a WebSocket API. Besides `url`, `sub`, `itemsPath`, paging (`cursorPath` + `cursorParam`)
+  and `detail`, the source describes the wire protocol in `api.ws.protocol`:
+  `connect` (frame sent on open; `{connect}` = the JSON of `ws.connect`, any scalar of the ws config can be
+  templated), `ready.firstFrame` (wait for the server's first frame), `subscribe` / `unsubscribe` (templates
+  with `{id}`, `{payload}`), `frame` (how an incoming frame splits into id, kind and body: `{re, id, kind, body}`
+  with group numbers, or `{json:true, id, kind, body}` with field paths), `kinds` (`{data:[…], error:[…]}`) and
+  `skip` (`{has:[…], lacks:[…]}` — answers that are only status noise). See `traderepublic.json`.
+- **`api.pageCall`** — call the page's **own** SDK function, for sites that sign every API call inside
+  their JavaScript. `fn` (global function path or paths), `args` (the argument object; `"{payload}"` stands
+  for the payload), `seed` (`{capture:{url, bodyParam?, queryParam?}, key}` — which of the page's own
+  requests carries the payload; the URL regex's first group is the key), `nudge` (`{scroll, click}` — how to
+  make the page fetch if it has not), and paging (`pagePath` into the payload — `~` marks a stringified-JSON
+  layer, a trailing `*` a key prefix — `morePath` = `moreValue`). `api.detail.pageCall` makes a one-off call
+  whose payload is `detail.params` (directives `@seed:FIELD` and `@tz` resolve from the user's session).
+  See `aliexpress.json`.
+- **`api.jose`** — the site's app encrypts its API traffic as compact JWE (`dir`, AES-GCM). The source names
+  its `keys` (each from Web Storage `{storage, key, decode?, field?}`, from a header the app sends
+  `{header}`, or asked from the site `{request:{path, field}}` once per run — a key may list such
+  alternatives in an array, tried in order — optionally minted `{generate:{random, uuid?, padTo?}}` when not
+  found), how they combine
+  (`contentKey: {key} | {xor:[…], length}`), the `headers` every request carries (templates `{key.<name>}`,
+  `{original.<header>}`; an array is joined with `", "`) and the `bodyHeader` of an encrypted body. Requests
+  then look exactly like the page's own. See `wizink-es.json`.
 
 ### 3.4 `fields` — mapping a raw item to a record
 
@@ -224,11 +253,11 @@ finance field semantics.
 | `offsets` | cursor-map: seed `initialOffsets`, merge `get(resp, offsetsPath)` each page. |
 | `page` | `pageParam` from `pageStart`, `stopAfterEmpty` tolerance, `maxPages`. |
 | `cursor` | `cursorParam` + `nextPath` or `cursorFromItem` (time-windowed); `stopPath/stopValue` marks an SCA/OTP boundary (keep the page, stop). |
-| `years` | scan a bounded window of years (`years:{param,format:"year-{y}",back,…}`). |
+| `years` | scan a bounded window of years (`years:{param,format,back,…}` — `param` and `format` (with `{y}`) are required, e.g. `param:"period", format:"y{y}"`). |
 | `synthetic` | documents that aren't listed by an API — they exist once per period/account: `synthetic.each = months \| group \| group-months`; the document comes from `api.pdf`. |
 | (`paths[]`) | not a pager: merge several endpoints (any base paging). |
 | (`paramSets[]`) | not a pager: union disjoint filter-views. |
-| (`periods`) | WiZink-style: assemble from several period fetches sharing an HTML parser. |
+| (`periods`) | assemble from several period fetches sharing an HTML parser: `current`, `dates` (the list of past periods; `dates.field` names the row field holding each period key) and `past`. `stopAfterMisses` ends the walk after N empty periods in a row (a site whose older periods are unreachable). |
 
 ### 3.7 Categories
 

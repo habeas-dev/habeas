@@ -22,37 +22,53 @@ import { chrome } from './ext.js';
 export function wsSession(c) {
   return new Promise((resolve) => {
   const get = (o, p) => (p ? String(p).split('.').reduce((x, k) => (x == null ? x : x[k]), o) : o);
-  const items = []; let subId = 1, connected = false, done = false;
+  const P = c.protocol;
+  if (!P || !P.subscribe || !P.frame || !P.kinds) return resolve({ items: [], error: 'api.ws.protocol is not described by this source (update the source)' });
+  const fill = (t, v) => String(t).replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : String(v[k])));
+  const isKind = (list, k) => Array.isArray(list) && list.map(String).includes(String(k));
+  const skip = (d) => !!P.skip && d && typeof d === 'object' && (P.skip.has || []).every((k) => k in d) && !(P.skip.lacks || []).some((k) => k in d);
+  const parse = (s) => {
+    const F = P.frame;
+    if (F.json) { let o; try { o = JSON.parse(s); } catch (e) { return null; } return o && typeof o === 'object' ? { id: get(o, F.id), kind: get(o, F.kind), body: get(o, F.body) } : null; }
+    const m = s.match(new RegExp(F.re));
+    if (!m) return null;
+    let body = m[F.body];
+    if (body != null && body !== '') { try { body = JSON.parse(body); } catch (e) { return null; } } else body = null;
+    return { id: m[F.id], kind: m[F.kind], body };
+  };
+  const items = []; let subId = 1, ready = false, done = false;
   const pending = new Map(); // subId → callback(dataObj)
   let ws; try { ws = new WebSocket(c.url); } catch (e) { return resolve({ items: [], error: String(e) }); }
   const finish = (extra) => { if (done) return; done = true; clearTimeout(to); try { ws.close(); } catch (e) {} resolve({ items, ...(extra || {}) }); };
   const to = setTimeout(() => finish({ timeout: true }), c.timeoutMs || 60000);
-  const isHeartbeat = (d) => d && typeof d === 'object' && ('status' in d) && !('items' in d) && !('sections' in d) && !('cursors' in d);
-  const send = (payload, cb) => { const id = ++subId; pending.set(id, cb); try { ws.send('sub ' + id + ' ' + JSON.stringify(payload)); } catch (e) { finish({ error: 'send' }); } };
-  ws.onopen = () => { try { ws.send('connect ' + (c.connectVersion || 31) + ' ' + JSON.stringify(c.connect || {})); } catch (e) { finish({ error: 'send connect' }); } };
+  const send = (payload, cb) => { const id = ++subId; pending.set(id, cb); try { ws.send(fill(P.subscribe, { id, payload: JSON.stringify(payload) })); } catch (e) { finish({ error: 'send' }); } };
+  const start = () => { if (ready) return; ready = true; listPage(); };
+  ws.onopen = () => {
+    if (P.connect) { try { ws.send(fill(P.connect, { ...c, connect: JSON.stringify(c.connect || {}) })); } catch (e) { return finish({ error: 'send connect' }); } }
+    if (!P.ready || !P.ready.firstFrame) start();
+  };
   ws.onmessage = (ev) => {
     const s = String(ev.data);
-    if (!connected) { connected = true; timelinePage(); return; } // first frame after connect = "connected" ack
-    const m = s.match(/^(\d+) ([A-Z])(?: ([\s\S]*))?$/);
-    if (!m) return;
-    const id = +m[1], code = m[2], body = m[3];
-    if (code === 'A' && body) {
-      let d; try { d = JSON.parse(body); } catch (e) { return; }
-      if (isHeartbeat(d)) return;              // subscription-active heartbeat, keep waiting for data
+    if (!ready) { start(); return; } // the protocol's readiness signal: its first frame (a connect ack)
+    const f = parse(s);
+    if (!f || f.id == null) return;
+    const id = +f.id;
+    if (isKind(P.kinds.data, f.kind) && f.body != null) {
+      if (skip(f.body)) return;              // status noise the protocol declares, keep waiting for data
       const cb = pending.get(id); if (!cb) return;
-      pending.delete(id); try { ws.send('unsub ' + id); } catch (e) {}
-      cb(d);
-    } else if (code === 'E') { const cb = pending.get(id); pending.delete(id); if (cb) cb(null); }
+      pending.delete(id); if (P.unsubscribe) { try { ws.send(fill(P.unsubscribe, { id })); } catch (e) {} }
+      cb(f.body);
+    } else if (isKind(P.kinds.error, f.kind)) { const cb = pending.get(id); pending.delete(id); if (cb) cb(null); }
   };
   ws.onerror = () => finish({ error: 'ws error' });
   ws.onclose = () => finish({ closed: true });
-  // Phase 1: paginate the list by the `after` cursor.
+  // Phase 1: page the list by its cursor (the parameter it is sent back in is the source's).
   let pages = 0;
-  const timelinePage = (after) => send({ type: c.sub.type, ...(c.sub.extra || {}), ...(after ? { [c.cursorParam || 'after']: after } : {}) }, (d) => {
+  const listPage = (after) => send({ type: c.sub.type, ...(c.sub.extra || {}), ...(after && c.cursorParam ? { [c.cursorParam]: after } : {}) }, (d) => {
     if (!d) return finish({ error: 'sub failed' });
     for (const it of (get(d, c.itemsPath) || [])) items.push(it);
-    const next = c.cursorPath ? get(d, c.cursorPath) : null;
-    if (next && ++pages < (c.maxPages || 100)) timelinePage(next);
+    const next = c.cursorPath && c.cursorParam ? get(d, c.cursorPath) : null;
+    if (next && ++pages < (c.maxPages || 100)) listPage(next);
     else phase2();
   });
   // Phase 2: enrich each item with its detail subscription (optional).
@@ -110,37 +126,53 @@ export function makePageWs(tabId) {
         target: { tabId }, world: 'MAIN', args: [cfg],
         func: (c) => new Promise((resolve) => {
           const get = (o, p) => (p ? String(p).split('.').reduce((x, k) => (x == null ? x : x[k]), o) : o);
-          const items = []; let subId = 1, connected = false, done = false;
+          const P = c.protocol;
+          if (!P || !P.subscribe || !P.frame || !P.kinds) return resolve({ items: [], error: 'api.ws.protocol is not described by this source (update the source)' });
+          const fill = (t, v) => String(t).replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : String(v[k])));
+          const isKind = (list, k) => Array.isArray(list) && list.map(String).includes(String(k));
+          const skip = (d) => !!P.skip && d && typeof d === 'object' && (P.skip.has || []).every((k) => k in d) && !(P.skip.lacks || []).some((k) => k in d);
+          const parse = (s) => {
+            const F = P.frame;
+            if (F.json) { let o; try { o = JSON.parse(s); } catch (e) { return null; } return o && typeof o === 'object' ? { id: get(o, F.id), kind: get(o, F.kind), body: get(o, F.body) } : null; }
+            const m = s.match(new RegExp(F.re));
+            if (!m) return null;
+            let body = m[F.body];
+            if (body != null && body !== '') { try { body = JSON.parse(body); } catch (e) { return null; } } else body = null;
+            return { id: m[F.id], kind: m[F.kind], body };
+          };
+          const items = []; let subId = 1, ready = false, done = false;
           const pending = new Map(); // subId → callback(dataObj)
           let ws; try { ws = new WebSocket(c.url); } catch (e) { return resolve({ items: [], error: String(e) }); }
           const finish = (extra) => { if (done) return; done = true; clearTimeout(to); try { ws.close(); } catch (e) {} resolve({ items, ...(extra || {}) }); };
           const to = setTimeout(() => finish({ timeout: true }), c.timeoutMs || 60000);
-          const isHeartbeat = (d) => d && typeof d === 'object' && ('status' in d) && !('items' in d) && !('sections' in d) && !('cursors' in d);
-          const send = (payload, cb) => { const id = ++subId; pending.set(id, cb); try { ws.send('sub ' + id + ' ' + JSON.stringify(payload)); } catch (e) { finish({ error: 'send' }); } };
-          ws.onopen = () => { try { ws.send('connect ' + (c.connectVersion || 31) + ' ' + JSON.stringify(c.connect || {})); } catch (e) { finish({ error: 'send connect' }); } };
+          const send = (payload, cb) => { const id = ++subId; pending.set(id, cb); try { ws.send(fill(P.subscribe, { id, payload: JSON.stringify(payload) })); } catch (e) { finish({ error: 'send' }); } };
+          const start = () => { if (ready) return; ready = true; listPage(); };
+          ws.onopen = () => {
+            if (P.connect) { try { ws.send(fill(P.connect, { ...c, connect: JSON.stringify(c.connect || {}) })); } catch (e) { return finish({ error: 'send connect' }); } }
+            if (!P.ready || !P.ready.firstFrame) start();
+          };
           ws.onmessage = (ev) => {
             const s = String(ev.data);
-            if (!connected) { connected = true; timelinePage(); return; } // first frame after connect = "connected" ack
-            const m = s.match(/^(\d+) ([A-Z])(?: ([\s\S]*))?$/);
-            if (!m) return;
-            const id = +m[1], code = m[2], body = m[3];
-            if (code === 'A' && body) {
-              let d; try { d = JSON.parse(body); } catch (e) { return; }
-              if (isHeartbeat(d)) return;              // subscription-active heartbeat, keep waiting for data
+            if (!ready) { start(); return; } // the protocol's readiness signal: its first frame (a connect ack)
+            const f = parse(s);
+            if (!f || f.id == null) return;
+            const id = +f.id;
+            if (isKind(P.kinds.data, f.kind) && f.body != null) {
+              if (skip(f.body)) return;              // status noise the protocol declares, keep waiting for data
               const cb = pending.get(id); if (!cb) return;
-              pending.delete(id); try { ws.send('unsub ' + id); } catch (e) {}
-              cb(d);
-            } else if (code === 'E') { const cb = pending.get(id); pending.delete(id); if (cb) cb(null); }
+              pending.delete(id); if (P.unsubscribe) { try { ws.send(fill(P.unsubscribe, { id })); } catch (e) {} }
+              cb(f.body);
+            } else if (isKind(P.kinds.error, f.kind)) { const cb = pending.get(id); pending.delete(id); if (cb) cb(null); }
           };
           ws.onerror = () => finish({ error: 'ws error' });
           ws.onclose = () => finish({ closed: true });
-          // Phase 1: paginate the list by the `after` cursor.
+          // Phase 1: page the list by its cursor (the parameter it is sent back in is the source's).
           let pages = 0;
-          const timelinePage = (after) => send({ type: c.sub.type, ...(c.sub.extra || {}), ...(after ? { [c.cursorParam || 'after']: after } : {}) }, (d) => {
+          const listPage = (after) => send({ type: c.sub.type, ...(c.sub.extra || {}), ...(after && c.cursorParam ? { [c.cursorParam]: after } : {}) }, (d) => {
             if (!d) return finish({ error: 'sub failed' });
             for (const it of (get(d, c.itemsPath) || [])) items.push(it);
-            const next = c.cursorPath ? get(d, c.cursorPath) : null;
-            if (next && ++pages < (c.maxPages || 100)) timelinePage(next);
+            const next = c.cursorPath && c.cursorParam ? get(d, c.cursorPath) : null;
+            if (next && ++pages < (c.maxPages || 100)) listPage(next);
             else phase2();
           });
           // Phase 2: enrich each item with its detail subscription (optional).
@@ -173,26 +205,23 @@ export function makeBackgroundWs() {
   };
 }
 
-// A page-context mtop lister (Alibaba's gateway — AliExpress/Taobao/Tmall/Lazada/1688…). mtop requests are
-// signed (`sign` from the `_m_h5_tk` cookie) — anti-bot. Instead of replaying/forging the signature or the
-// framework payload, we run in the site tab (MAIN world) and reuse the PAGE's own machinery: hook.js has
-// stashed the SPA's live request body on `window.__habeas_mtop[api]`, and the page's `lib.mtop.request`
-// re-signs each call. Pagination bumps a page field inside the (stringified) payload. Returns each page's
-// raw response; the runtime extracts items (itemsFromKeys) from them.
-export function makePageMtop(tabId) {
+// api.pageCall — call the page's OWN SDK function (for sites that sign every API call inside their own
+// JavaScript), described entirely by the source: `fn` (global function path or paths), `args` (the argument
+// object; the string "{payload}" stands for the payload), `seed` (the payload is a request the page itself
+// made, stashed by hook.js under `seed.key` by the source's capture rule) or `data` (a one-off payload whose
+// "@seed:FIELD" / "@tz" directives resolve from the user's own session), `nudge` (how to make the page fetch:
+// scroll, and click a control whose text matches), and paging (`pagePath` into the payload — `~` marks a
+// stringified-JSON layer, a trailing `*` a key prefix — with `morePath` = `moreValue` meaning another page).
+// Runs in the site's tab (MAIN world). Returns each page's raw response.
+export function makePageCall(tabId) {
   return async (cfg) => {
     let out;
     try {
       const [res] = await chrome.scripting.executeScript({
         target: { tabId }, world: 'MAIN', args: [cfg],
         func: async (c) => {
-          // dotted get with a trailing-`*` wildcard segment (component keys like pc_om_list_body_109702).
           const wildKey = (obj, seg) => seg.endsWith('*') ? Object.keys(obj || {}).find((k) => k.startsWith(seg.slice(0, -1))) : seg;
           const get = (o, p) => { let c2 = o; for (const s of String(p).split('.')) { if (c2 == null) return undefined; c2 = c2[wildKey(c2, s)]; } return c2; };
-          // Deep-set through STRINGIFIED-JSON layers: a segment ending in `~` means that key's value is a
-          // JSON string (parse before descending, re-stringify on unwind). mtop/DIDA nests the page field
-          // several strings deep: payload.params (string) → .data (string) → pc_om_list_body_*.fields.pageIndex.
-          // Returns true iff the page field was found & set (a paginable seed); false for a flat/init seed.
           const setDeep = (node, segs, v) => {
             if (node == null || !segs.length) return false;
             let seg = segs[0]; const str = seg.endsWith('~'); if (str) seg = seg.slice(0, -1);
@@ -204,68 +233,61 @@ export function makePageMtop(tabId) {
             if (parse && ok) node[k] = JSON.stringify(child);
             return ok;
           };
-          // Automate the seed: run in the source tab and provoke the SPA to fetch, instead of asking the
-          // user to scroll. hook.js stashes the app's own signed request (POST pager body preferred; the
-          // init GET query as a single-page fallback). We nudge the page (scroll to the sentinel + click any
-          // "load more") until that stash appears — the app does the fetch + signing, we never forge one.
-          const scrollers = () => {
-            const out = [document.scrollingElement || document.documentElement]; let n = 0;
-            try { for (const el of document.querySelectorAll('div,main,section,ul')) { if (n >= 3) break; if (el.scrollHeight > el.clientHeight + 300 && el.clientHeight > 300) { out.push(el); n++; } } } catch (e) {}
-            return out;
-          };
-          const loadMoreRe = /ver m[aá]s|cargar m[aá]s|load more|show more|see more|more orders/i;
-          let dir = 1;
-          const nudge = () => { try {
-            for (const el of scrollers()) { const max = el.scrollHeight - el.clientHeight; el.scrollTop = dir > 0 ? max : Math.max(0, max - el.clientHeight); }
-            window.scrollTo(0, dir > 0 ? document.documentElement.scrollHeight : 0);
-            window.dispatchEvent(new Event('scroll')); dir = -dir;
-            for (const b of document.querySelectorAll('button,a,[role=button]')) { if (b.offsetParent !== null && loadMoreRe.test((b.textContent || '').trim())) { b.click(); break; } }
-          } catch (e) {} };
-          const key = String(c.api).toLowerCase();
-          const mtop = (window.lib && window.lib.mtop) || window.mtop;
-          if (!mtop || !mtop.request) return { pages: [], error: 'mtop lib not found on the page' };
+          const fns = [].concat(c.fn || []);
+          let fn = null, self = null;
+          for (const path of fns) {
+            const parts = String(path).split('.'); const name = parts.pop();
+            const owner = parts.reduce((x, k) => (x == null ? x : x[k]), window);
+            if (owner && typeof owner[name] === 'function') { fn = owner[name]; self = owner; break; }
+          }
+          if (!fn) return { pages: [], error: 'page function not found: ' + fns.join(' | ') };
+          const seeds = () => window.__habeas_seeds || {};
           let payload;
           if (c.data && typeof c.data === 'object') {
-            // Explicit payload (a detail call, e.g. a receipt) — no seed/scroll needed. Resolve in-session
-            // directives so the call is GLOBAL (locale from the user's own session, not hardcoded):
-            //   @seed:FIELD → a top-level field of any stashed request payload (the app's own shipToCountry/
-            //                 _lang, whatever the account is); @tz → the browser's GMT±HHMM offset.
-            // Unresolved directives are dropped so the server falls back to the account default.
-            const resolveDirective = (d) => {
+            const resolve = (d) => {
               try {
-                if (d === '@tz') { const o = -new Date().getTimezoneOffset(), s = o >= 0 ? '+' : '-', a = Math.abs(o); return 'GMT' + s + String(Math.floor(a / 60)).padStart(2, '0') + String(a % 60).padStart(2, '0'); }
+                if (d === '@tz') { const o = -new Date().getTimezoneOffset(), sg = o >= 0 ? '+' : '-', ab = Math.abs(o); return 'GMT' + sg + String(Math.floor(ab / 60)).padStart(2, '0') + String(ab % 60).padStart(2, '0'); }
                 const m = /^@seed:(.+)$/.exec(d);
-                if (m) { const store = window.__habeas_mtop || {}; for (const key of Object.keys(store)) { if (key.indexOf('post:') === 0) continue; let pl; try { pl = JSON.parse(new URLSearchParams(store[key]).get('data')); } catch (e) { continue; } if (pl && pl[m[1]] != null) return pl[m[1]]; } return ''; }
+                if (m) { const st = seeds(); for (const key of Object.keys(st)) { if (key.indexOf('post:') === 0) continue; let pl; try { pl = JSON.parse(st[key]); } catch (e) { continue; } if (pl && pl[m[1]] != null) return pl[m[1]]; } return ''; }
                 return d;
               } catch (e) { return ''; }
             };
             payload = {};
-            for (const k of Object.keys(c.data)) { let v = c.data[k]; if (typeof v === 'string' && v[0] === '@') v = resolveDirective(v); if (v != null && v !== '') payload[k] = v; }
+            for (const k of Object.keys(c.data)) { let v = c.data[k]; if (typeof v === 'string' && v[0] === '@') v = resolve(v); if (v != null && v !== '') payload[k] = v; }
           } else {
+            const key = String((c.seed && c.seed.key) || '').toLowerCase();
+            const n = c.nudge || {};
+            const clickRe = n.click ? new RegExp(n.click, 'i') : null;
+            let dir = 1;
+            const nudge = () => { try {
+              if (n.scroll) {
+                const els = [document.scrollingElement || document.documentElement]; let k = 0;
+                try { for (const el of document.querySelectorAll('div,main,section,ul')) { if (k >= 3) break; if (el.scrollHeight > el.clientHeight + 300 && el.clientHeight > 300) { els.push(el); k++; } } } catch (e) {}
+                for (const el of els) { const max = el.scrollHeight - el.clientHeight; el.scrollTop = dir > 0 ? max : Math.max(0, max - el.clientHeight); }
+                window.scrollTo(0, dir > 0 ? document.documentElement.scrollHeight : 0);
+                window.dispatchEvent(new Event('scroll')); dir = -dir;
+              }
+              if (clickRe) for (const b of document.querySelectorAll('button,a,[role=button]')) { if (b.offsetParent !== null && clickRe.test((b.textContent || '').trim())) { b.click(); break; } }
+            } catch (e) {} };
             const t0 = Date.now(); let raw = null;
-            while (Date.now() - t0 < (c.seedTimeoutMs || 20000)) {
-              raw = window.__habeas_mtop && window.__habeas_mtop[key];
+            while (Date.now() - t0 < ((c.seed && c.seed.timeoutMs) || 20000)) {
+              raw = seeds()[key];
               if (raw) break;
               nudge();
               await new Promise((r) => setTimeout(r, 400));
             }
-            if (!raw) return { pages: [], error: 'no seed request captured — open the orders page (the app must fetch at least once)' };
-            try { payload = JSON.parse(new URLSearchParams(raw).get('data')); } catch (e) { return { pages: [], error: 'seed payload parse failed' }; }
+            if (!raw) return { pages: [], error: 'no seed request captured — open the page that lists them (it must fetch at least once)' };
+            try { payload = JSON.parse(raw); } catch (e) { return { pages: [], error: 'seed payload parse failed' }; }
           }
-          // The page field lives several stringified layers deep (c.pagePath uses `~` to mark each one).
-          const bump = (n) => { try { return setDeep(payload, String(c.pagePath).split('.'), n); } catch (e) { return false; } };
-          // mtop rejects with its response object ({ret:['FAIL_…'], …}) — surface the ret code, not [object Object].
+          const argsFor = () => { const a = {}; for (const [k, v] of Object.entries(c.args || {})) a[k] = v === '{payload}' ? payload : v; return a; };
           const errStr = (e) => { if (typeof e === 'string') return e; if (e && e.ret) return [].concat(e.ret).join(','); if (e && e.message) return e.message; try { return JSON.stringify(e).slice(0, 300); } catch (_) { return String(e); } };
           const pages = [];
           let page = c.startPage || 1;
           for (let i = 0; i < (c.maxPages || 100); i++) {
-            const bumped = c.pagePath ? bump(page) : false; // false = flat/init seed → one page only
-            // lib-mtop derives its transport from `type`+`dataType`: type:'post' → postJSON, and the H5/XHR
-            // path needs H5Request:true. (An input type of 'originaljson' matches neither get nor post and
-            // throws UNEXCEPT_REQUEST — that value is the SERIALIZED query type, not a valid input.)
-            let resp; try { resp = await mtop.request({ api: c.api, v: c.v || '1.0', data: payload, H5Request: true, type: 'post', dataType: 'originaljson', ecode: 1, ...(c.request || {}) }); } catch (e) { if (!pages.length) return { pages: [], error: 'mtop.request rejected: ' + errStr(e) }; break; }
+            const bumped = c.pagePath ? (() => { try { return setDeep(payload, String(c.pagePath).split('.'), page); } catch (e) { return false; } })() : false;
+            let resp; try { resp = await fn.call(self, argsFor()); } catch (e) { if (!pages.length) return { pages: [], error: 'page call rejected: ' + errStr(e) }; break; }
             pages.push(resp);
-            const more = c.morePath ? String(get(resp, c.morePath)) === 'true' : false;
+            const more = c.morePath ? String(get(resp, c.morePath)) === String(c.moreValue ?? 'true') : false;
             if (!bumped || !more) break;
             page++;
           }
@@ -284,6 +306,31 @@ export function makePageFetch(tabId, adapter) {
   // SPA made an authed call). `auth.tokenFromStorage {key,field,scheme,header}` reads it FRESH from localStorage
   // in the page on every request — the reliable path. Read here (background can't see the page's localStorage).
   const tfs = adapter && adapter.auth && adapter.auth.tokenFromStorage;
+  // api.jose: the site's web app encrypts its API traffic as compact JWE (alg "dir", AES-GCM), and Habeas
+  // speaks it the same way so its requests cannot be told apart from the page's. The engine only knows the
+  // generic pieces; the SOURCE describes the scheme (see docs/AUTHORING-SOURCES.md → api.jose):
+  //   keys        — named byte strings, each read from Web Storage {storage,key,decode?,field?}, from a
+  //                 request header {header} the app sends (captured with its other headers), or asked from
+  //                 the site {request:{path, field}} (relative to api.host — fetched ONCE per page-fetch, as
+  //                 the app does when it has none cached), with an optional `generate {random, uuid?, padTo?}`
+  //                 when not found — minted ONCE per page-fetch, as an app holds one per page load. A key may
+  //                 be an ARRAY of such alternatives, tried in order;
+  //   contentKey  — the AES key: {key: name} or {xor: [names…], length};
+  //   headers     — what every request carries, as templates ({key.<name>}, {original.<header>}; an array is
+  //                 joined with ", " skipping empty parts); bodyHeader — the JWE protected header of a body.
+  const jose = adapter && adapter.api && adapter.api.jose;
+  const minted = {}, fetchedKeys = {};
+  if (jose && jose.keys) {
+    for (const [name, spec] of Object.entries(jose.keys)) {
+      const g = ([].concat(spec || []).find((k) => k && k.generate) || {}).generate;
+      if (!g) continue;
+      const u = new Uint8Array(g.padTo || g.random || 32);
+      (globalThis.crypto || {}).getRandomValues(u.subarray(0, g.random || u.length));
+      if (g.uuid === 4) { u[6] = (u[6] & 0x0f) | 0x40; u[8] = (u[8] & 0x3f) | 0x80; }
+      let bin = ''; for (const x of u) bin += String.fromCharCode(x);
+      minted[name] = btoa(bin);
+    }
+  }
   const pf = async (url, init = {}) => {
     const arg = {
       url: String(url),
@@ -293,7 +340,8 @@ export function makePageFetch(tabId, adapter) {
       wantBlob: !!init.wantBlob,
       referrer: init.referrer || null, // set from the tab (same-origin) — the reliable way to spoof Referer
       credentials: init.credentials || 'include', // honor a source's cookie opt-out (auth.cookies:false → 'omit')
-      tfs: tfs && tfs.key ? { key: String(tfs.key), field: tfs.field ? String(tfs.field) : '', scheme: tfs.scheme || '', header: (tfs.header || 'authorization').toLowerCase() } : null,
+      jose: jose ? { spec: jose, minted, fetched: fetchedKeys, base: String((adapter.api && adapter.api.host) || '') } : null,
+      tfs: tfs && tfs.key ? { key: String(tfs.key), storage: tfs.storage === 'session' ? 'session' : 'local', field: tfs.field ? String(tfs.field) : '', scheme: tfs.scheme || '', header: (tfs.header || 'authorization').toLowerCase() } : null,
     };
     let out;
     try {
@@ -306,7 +354,7 @@ export function makePageFetch(tabId, adapter) {
             const headers = { ...(o.headers || {}) };
             if (o.tfs) {
               try {
-                const raw = localStorage.getItem(o.tfs.key);
+                const raw = (o.tfs.storage === 'session' ? sessionStorage : localStorage).getItem(o.tfs.key);
                 let val = raw;
                 if (raw != null) {
                   let obj = null; try { obj = JSON.parse(raw); } catch (e) {}
@@ -326,8 +374,77 @@ export function makePageFetch(tabId, adapter) {
                 if (val) headers[o.tfs.header] = (o.tfs.scheme ? o.tfs.scheme + ' ' : '') + val; // fresh token wins over any captured one
               } catch (e) {}
             }
-            const r = await fetch(o.url, { method: o.method, headers, body: o.body || undefined, credentials: o.credentials || 'include', ...(o.referrer ? { referrer: o.referrer, referrerPolicy: 'unsafe-url' } : {}) });
-            const d = { ok: r.ok, status: r.status, contentType: r.headers.get('content-type') || '', sentHeaders: Object.keys(headers) }; // real headers (incl. a tokenFromStorage-injected one) for accurate diagnostics
+            let body = o.body || undefined, joseKey = null, keysFetched = null;
+            if (o.jose) {
+              const spec = o.jose.spec;
+              const bin = (u8) => { let x = ''; for (const c of u8) x += String.fromCharCode(c); return x; };
+              const fromB64 = (v) => Uint8Array.from(atob(String(v).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(v).length + 3) % 4)), (c) => c.charCodeAt(0));
+              const fromHex = (v) => Uint8Array.from(String(v).match(/../g) || [], (h) => parseInt(h, 16));
+              const decodeAs = (v, enc) => (enc === 'hex' ? fromHex(v) : enc === 'utf8' ? new TextEncoder().encode(String(v)) : fromB64(v));
+              const b64u = (u8) => btoa(bin(u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+              const original = {};
+              for (const k of Object.keys(headers)) { original[k.toLowerCase()] = headers[k]; }
+              const keyB64 = {}, keyBytes = {};
+              const pick = (obj, field) => (field ? String(field).split('.').reduce((x, f) => (x == null ? x : x[f]), obj) : obj);
+              for (const [name, kspec] of Object.entries(spec.keys || {})) {
+                let bytes = null, enc = 'base64';
+                for (const k of [].concat(kspec || [])) {
+                  let v;
+                  try {
+                    if (k.header) v = original[String(k.header).toLowerCase()];
+                    else if (k.key) {
+                      const raw = (k.storage === 'session' ? sessionStorage : localStorage).getItem(k.key);
+                      let obj = raw;
+                      if (raw != null && k.decode === 'base64json') obj = JSON.parse(atob(raw));
+                      else if (raw != null && k.decode === 'json') obj = JSON.parse(raw);
+                      v = pick(obj, k.field);
+                    } else if (k.request && k.request.path) {
+                      v = o.jose.fetched[name];
+                      if (!v) {
+                        const kr = await fetch(o.jose.base + k.request.path, { headers: { accept: 'application/json, text/plain, */*' }, credentials: o.credentials || 'include' });
+                        if (kr.ok) { v = pick(JSON.parse(await kr.text()), k.request.field); if (v) (keysFetched = keysFetched || {})[name] = v; }
+                      }
+                    }
+                  } catch (e) { v = null; }
+                  if (v) { bytes = decodeAs(v, k.encoding); enc = k.encoding || 'base64'; break; }
+                }
+                if (!bytes && o.jose.minted[name]) bytes = fromB64(o.jose.minted[name]);
+                if (!bytes) throw new Error('api.jose: key "' + name + '" not found');
+                keyBytes[name] = bytes;
+                keyB64[name] = enc === 'hex' ? Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('') : btoa(bin(bytes));
+              }
+              const ck = spec.contentKey || {};
+              let kb;
+              if (Array.isArray(ck.xor)) {
+                const parts = ck.xor.map((n) => keyBytes[n]);
+                kb = new Uint8Array(ck.length || parts[0].length);
+                for (let i = 0; i < kb.length; i++) { let x = 0; for (const p of parts) x ^= p[i % p.length]; kb[i] = x; }
+              } else kb = keyBytes[ck.key];
+              joseKey = await crypto.subtle.importKey('raw', kb, 'AES-GCM', false, ['encrypt', 'decrypt']);
+              const fill = (t) => {
+                const one = (str) => String(str).replace(/\{([^}|]+)(?:\|([^}]*))?\}/g, (_, path, dflt) => {
+                  const [ns, ...rest] = path.split('.'); const nm = rest.join('.');
+                  const val = ns === 'key' ? keyB64[nm] : ns === 'original' ? original[nm.toLowerCase()] : undefined;
+                  return val != null && val !== '' ? String(val) : (dflt || '');
+                });
+                return Array.isArray(t) ? t.map(one).filter((x) => x !== '').join(', ') : one(t);
+              };
+              for (const [name, t] of Object.entries(spec.headers || {})) {
+                for (const k of Object.keys(headers)) if (k.toLowerCase() === name.toLowerCase()) delete headers[k];
+                const v = fill(t);
+                if (v !== '') headers[name.toLowerCase()] = v;
+              }
+              if (body != null && body !== '') {
+                const hdr = {};
+                for (const [k, t] of Object.entries(spec.bodyHeader || { alg: 'dir', enc: spec.enc || 'A256GCM' })) { const v = fill(t); if (v !== '') hdr[k] = v; }
+                const ph = b64u(new TextEncoder().encode(JSON.stringify(hdr)));
+                const iv = crypto.getRandomValues(new Uint8Array(12));
+                const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(ph) }, joseKey, new TextEncoder().encode(body)));
+                body = [ph, '', b64u(iv), b64u(ct.subarray(0, ct.length - 16)), b64u(ct.subarray(ct.length - 16))].join('.');
+              }
+            }
+            const r = await fetch(o.url, { method: o.method, headers, body, credentials: o.credentials || 'include', ...(o.referrer ? { referrer: o.referrer, referrerPolicy: 'unsafe-url' } : {}) });
+            const d = { ok: r.ok, status: r.status, contentType: r.headers.get('content-type') || '', sentHeaders: Object.keys(headers), joseFetched: keysFetched }; // real headers (incl. a tokenFromStorage-injected one) for accurate diagnostics
             // Decode the SENT bearer's claims (exp / iss / aud only — NEVER the raw token) so a failed auth
             // request can say in the diagnostic whether the token was expired or fresh, without DevTools.
             try {
@@ -339,12 +456,25 @@ export function makePageFetch(tabId, adapter) {
               const m = av.match(/eyJ[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\./);
               if (m) { const b = m[1].replace(/-/g, '+').replace(/_/g, '/'); const p = JSON.parse(atob(b + '==='.slice((b.length + 3) % 4))); d.sentToken = { exp: p.exp, iss: p.iss, aud: p.aud, now: Math.floor(Date.now() / 1000) }; }
             } catch (e) {}
+            // A JWE answer (data, file or error alike) is decrypted here, in the page, under the same key.
+            let joseBytes = null;
+            if (joseKey) {
+              const t = await r.text();
+              const parts = t.split('.');
+              if (parts.length === 5 && /^eyJ/.test(parts[0])) {
+                const un = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+                const ct = un(parts[3]), tag = un(parts[4]), data = new Uint8Array(ct.length + tag.length);
+                data.set(ct); data.set(tag, ct.length);
+                joseBytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un(parts[2]), additionalData: new TextEncoder().encode(parts[0]) }, joseKey, data));
+              } else joseBytes = new TextEncoder().encode(t);
+              d.contentType = o.wantBlob ? 'application/octet-stream' : 'application/json';
+            }
             if (o.wantBlob) {
-              const bytes = new Uint8Array(await r.arrayBuffer());
+              const bytes = joseBytes || new Uint8Array(await r.arrayBuffer());
               let s = ''; const chunk = 0x8000;
               for (let i = 0; i < bytes.length; i += chunk) s += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
               d.b64 = btoa(s);
-            } else { d.text = await r.text(); }
+            } else { d.text = joseBytes ? new TextDecoder().decode(joseBytes) : await r.text(); }
             return d;
           } catch (e) { return { ok: false, status: 0, error: String(e && e.message || e) }; }
         },
@@ -352,6 +482,7 @@ export function makePageFetch(tabId, adapter) {
       out = res && res.result;
     } catch (e) { out = { ok: false, status: 0, error: String(e && e.message || e) }; }
     out = out || { ok: false, status: 0, error: 'no result' };
+    if (out.joseFetched) Object.assign(fetchedKeys, out.joseFetched); // a key asked from the site: once per run
     return {
       ok: out.ok, status: out.status, sentHeaders: out.sentHeaders, sentToken: out.sentToken, authForm: out.authForm,
       text: async () => out.text || out.error || '',
@@ -368,7 +499,7 @@ export function makePageFetch(tabId, adapter) {
   // Chrome keeps the path it has always used. Only Firefox, where the page's CSP refuses the socket, gets
   // the fallback — a browser-specific problem must not change the browser that has no problem.
   pf.ws = isFirefox() ? wsWithFallback(makePageWs(tabId), makeBackgroundWs()) : makePageWs(tabId);
-  pf.mtop = makePageMtop(tabId); // Alibaba mtop-API sources (AliExpress…) list through this same tab
+  pf.pageCall = makePageCall(tabId); // api.pageCall sources list through the page's own SDK, in this same tab
   pf.tabId = tabId; // so a user-initiated op that FAILS on auth can surface THIS tab for re-login
   return pf;
 }
@@ -394,9 +525,17 @@ export async function resolveSiteFetch(adapter, ds) {
 // ALWAYS uses that country: its store, ledger and session are that country's, so the tab must not override it.
 // An UNPINNED source follows the domain of the tab the user is on (the in-page fetch runs in THAT tab, so cookies
 // match). A single-domain source is returned unchanged.
+// A country's host follows the shape of the source's own api.host: the same subdomain in front of the brand
+// domain (https://shop.example.com → https://shop.example.de; https://example.com → https://example.fr).
+export function brandHostFor(adapter, brandDomain) {
+  let h = ''; try { h = new URL((adapter.api && adapter.api.host) || '').host; } catch (e) {}
+  const own = (adapter.domains || []).find((d) => h === d || h.endsWith('.' + d));
+  const sub = own ? h.slice(0, h.length - own.length) : '';
+  return 'https://' + sub + brandDomain;
+}
 export function withBrandHost(adapter, net, ds) {
   if (!adapter || !Array.isArray(adapter.domains) || !adapter.domains.length) return adapter;
-  const pinned = ds && ds.brandDomain && adapter.domains.includes(ds.brandDomain) ? 'https://www.' + ds.brandDomain : null;
+  const pinned = ds && ds.brandDomain && adapter.domains.includes(ds.brandDomain) ? brandHostFor(adapter, ds.brandDomain) : null;
   const host = pinned || (net && net.origin) || null;
   return host ? { ...adapter, api: { ...adapter.api, host } } : adapter;
 }
@@ -430,7 +569,7 @@ export function siteBaseUrl(adapter, ds) {
   // orders page leaves the SPA/locale context unestablished, which can make the list fetch come back empty
   // (e.g. a Spanish-language amazon.com redirects order pages to /-/es/). Falls back to the root.
   if (Array.isArray(adapter.domains) && adapter.domains.length && ds && ds.brandDomain && adapter.domains.includes(ds.brandDomain)) {
-    const base = 'https://www.' + ds.brandDomain;
+    const base = brandHostFor(adapter, ds.brandDomain);
     if (adapter.openUrl && /^https:\/\//.test(adapter.openUrl)) { try { const u = new URL(adapter.openUrl); return base + u.pathname + u.search; } catch (e) {} }
     return base + '/';
   }
@@ -474,7 +613,7 @@ const cookieDomain = (adapter) => (adapter.domain || ((adapter.api && adapter.ap
 // login — this fires even when a stale tab is already open. Returns how many cookies were cleared.
 export async function recoverSession(adapter) {
   let cleared = 0;
-  if (adapter.auth && adapter.auth.resetCookies) { try { cleared = await clearSiteCookies(cookieDomain(adapter)); } catch (e) {} }
+  if (adapter.auth && adapter.auth.resetCookies) { try { cleared = await clearSiteCookies(cookieDomain(adapter), siteOrigins(adapter)); } catch (e) {} }
   // Point the site tab at the sign-in page (auth.loginUrl, else the site root) so the user re-logs in —
   // that fresh login is what re-triggers the SPA's auth/context requests (token + e.g. a DNI). Navigating
   // an already-open tab there beats reloading its current URL (which may be a stale/errored data page).
@@ -493,7 +632,13 @@ export async function recoverSession(adapter) {
 // only unpartitioned cookies, and remove needs the matching partitionKey — so a site that moved its session
 // cookie to a `Partitioned`/`__Host-` form (WiZink) would leave the wipe removing nothing. We enumerate the
 // site's own partitions (the top-level site is the source's own origin variants) and remove those too.
-export async function clearSiteCookies(domain) {
+// The origins a source runs on (from its `match` patterns) — the top-level sites its CHIPS partitions are keyed by.
+export function siteOrigins(adapter) {
+  const out = [];
+  for (const m of (adapter && adapter.match) || []) { const o = String(m).match(/^(https?:\/\/[^/*]+)/i); if (o && !out.includes(o[1])) out.push(o[1]); }
+  return out;
+}
+export async function clearSiteCookies(domain, sites = []) {
   if (!(chrome.cookies && domain)) return 0;
   const bare = domain.replace(/^\./, '');
   const collected = [];
@@ -501,7 +646,7 @@ export async function clearSiteCookies(domain) {
     try { const cs = await chrome.cookies.getAll(filter); if (Array.isArray(cs)) collected.push(...cs); } catch (e) {}
   };
   await gather({ domain });                                                   // unpartitioned (+ subdomains)
-  for (const site of new Set([`https://${bare}`, `https://www.${bare}`])) {   // this site's own CHIPS partitions
+  for (const site of new Set([`https://${bare}`, `https://www.${bare}`, ...sites])) { // this site's own CHIPS partitions: apex, www, and the source's match origins
     await gather({ domain, partitionKey: { topLevelSite: site } });
   }
   const seen = new Set();

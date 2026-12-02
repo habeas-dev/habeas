@@ -192,3 +192,11 @@ test('orderedSweepSources: only opted-in enabled sources, ordered by sweepOrder 
   // default (no sweep field) = included
   assert.deepEqual(orderedSweepSources([{ id: 'x', enabled: true }]).map((d) => d.id), ['x']);
 });
+
+test('needsPageContext: a source whose transport keys live in the page (api.jose) always needs it; tokenFromStorage alone does not change', async () => {
+  const { needsPageContext } = await import('../src/lib/autosync.js');
+  const same = { match: ['https://www.example.test/*'], api: { host: 'https://www.example.test' } };
+  assert.equal(needsPageContext(same), false);
+  assert.equal(needsPageContext({ ...same, api: { ...same.api, jose: { serverKey: { key: 'k' } } } }), true);
+  assert.equal(needsPageContext({ ...same, auth: { tokenFromStorage: { key: 'k' } } }), false);
+});

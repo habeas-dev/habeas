@@ -23,7 +23,7 @@
       const sources = o['habeas:sources'] || [];
       const cfg = o['habeas:config'] || {};
       const enabled = new Set((cfg.datasources || []).filter((d) => d.enabled).map((d) => d.id));
-      const hosts = [], context = [], tokenMatch = [], replay = [];
+      const hosts = [], context = [], tokenMatch = [], replay = [], seeds = [];
       for (const a of sources) {
         if (!enabled.has(a.id)) continue;
         const matchesPage = regDomain(a.domain || '') === PAGE_DOMAIN
@@ -36,9 +36,14 @@
         // Companion headers the source replays with its token (Stripe's stripe-account / stripe-livemode): the
         // hook copies them from the same request, so a capture does not depend on the webRequest observer.
         if (Array.isArray(au.replayHeaders)) for (const h of au.replayHeaders) replay.push(String(h).toLowerCase());
+        // api.pageCall seeds: which of the page's own requests to keep as payloads (base + every stream).
+        for (const api of [a.api || {}, ...((a.streams || []).map((st) => st.api || {}))]) {
+          const sc = api.pageCall && api.pageCall.seed && api.pageCall.seed.capture;
+          if (sc && sc.url) seeds.push(sc);
+        }
       }
-      if (hosts.length || context.length || tokenMatch.length || replay.length) {
-        window.postMessage({ __habeas: true, type: 'config', hosts, context, tokenMatch, replay }, '*');
+      if (hosts.length || context.length || tokenMatch.length || replay.length || seeds.length) {
+        window.postMessage({ __habeas: true, type: 'config', hosts, context, tokenMatch, replay, seeds }, '*');
       }
     }).catch(() => {});
   }

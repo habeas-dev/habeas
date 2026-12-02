@@ -10,7 +10,43 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **Sources can describe an encrypted API, and Habeas speaks it like the site does.** Some web apps encrypt
+  their API calls (compact JWE). A source can now declare `api.jose`:
+  - which keys it uses, read from the page's storage or from a header the app sends;
+  - how the keys combine;
+  - what each request carries.
+
+  Habeas's requests then look exactly like the page's own. The scheme lives in the source, not in Habeas; Habeas
+  provides only the standard building blocks.
+- **A source can read its access token from `sessionStorage`** (`auth.tokenFromStorage.storage: "session"`).
+- **Paged filter views.** A list split into fixed views (`paramSets`) can now page each view with a cursor.
+
+### Changed
+- **Habeas no longer contains any site's own protocol. Every source describes its own.** Over time the engine
+  had picked up mechanisms written for a single service. Each one is now a generic building block, configured by
+  the source:
+  - **WebSocket listing.** Trade Republic's frame format is described in its source (`api.ws.protocol`).
+  - **Calling the page's own SDK.** The engine used to carry Alibaba's request format for AliExpress. It now has a
+    generic page-SDK call, described in the source (`api.pageCall`).
+  - **The CSRF prelude and period-by-period listing.** They no longer assume the old WiZink site. The source
+    declares when a token is renewed (`csrf.renewOn`), which field holds each period, and when to stop walking
+    back (`stopAfterMisses`).
+  - **A document the site no longer keeps.** Carrefour's 406 for old tickets is now declared in its source
+    (`pdf.unavailableOn`).
+  - **No borrowed defaults.** Amazon's year parameter, Revolut's and Trade Republic's "ready" values and a 90-day
+    window are no longer engine defaults. A source states them.
+  - **Country sites.** A country's site follows the shape of the source's own host, instead of an assumed `www.`.
+
+  Updated Trade Republic, AliExpress and Carrefour sources are in the catalog and work with this version and with
+  the previous one. If you run an older installed copy of the Trade Republic or AliExpress source on this version,
+  it asks you to update it.
+
 ### Fixed
+- **WiZink works again, on its new website.** WiZink replaced its customer area and the old pages no longer exist,
+  so nothing was being synced. Card movements and statements (PDF and Excel) are read from the new site again.
+- **A saved account selection survives a site renaming its accounts.** When none of the saved account identifiers
+  exists any more, the saved account names decide which accounts to list. Before, it listed nothing.
 - **Trade Republic buy and sell orders and IPO allocations reach your finance app.** Only savings plans were
   delivered as trades: a one-off order or an IPO allocation arrived without saying whether it was a buy or a sell,
   so an app such as Cuéntamo could not book it and turned it down. They now arrive as buys or sells with their

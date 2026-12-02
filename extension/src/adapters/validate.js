@@ -104,26 +104,54 @@ function checkExtraction(a, req, label) {
   req(typeof a.schema === 'string' && SCHEMA_RE.test(a.schema), p + 'schema like "receipt@1" required');
   const list = (a.api && a.api.list) || {};
   const ws = a.api && a.api.ws;
-  const mtop = a.api && a.api.mtop;
-  if (mtop) {
-    // Alibaba mtop-API source (AliExpress…): no HTTP list — declares the mtop api + a component-key extractor.
-    req(typeof mtop.api === 'string' && mtop.api, p + 'api.mtop.api required');
-    req(a.api.itemsFromKeys && typeof a.api.itemsFromKeys.prefix === 'string' && a.api.itemsFromKeys.prefix, p + 'api.itemsFromKeys.prefix required for an mtop source');
+  const mtop = a.api && a.api.mtop; // legacy form of pageCall (see below)
+  const pc = a.api && a.api.pageCall;
+  if (pc || mtop) {
+    // api.pageCall: the list comes through the page's own SDK, the call described by the source. (`api.mtop`
+    // is the form sources had before; such a source still loads and, when run, asks to be updated.)
+    if (pc) {
+      req(typeof pc.fn === 'string' || (Array.isArray(pc.fn) && pc.fn.length && pc.fn.every((f) => typeof f === 'string')), p + 'api.pageCall.fn must name the page function(s) to call');
+      req(pc.args && typeof pc.args === 'object' && Object.values(pc.args).includes('{payload}'), p + 'api.pageCall.args must place "{payload}"');
+      req(pc.seed && typeof pc.seed.key === 'string' && pc.seed.key && pc.seed.capture && typeof pc.seed.capture.url === 'string', p + 'api.pageCall.seed needs a key and a capture.url rule');
+      if (pc.seed && pc.seed.capture && typeof pc.seed.capture.url === 'string') { try { new RegExp(pc.seed.capture.url); } catch (e) { req(false, p + 'api.pageCall.seed.capture.url is not a valid regex'); } }
+      if (pc.nudge && pc.nudge.click != null) { try { new RegExp(pc.nudge.click); } catch (e) { req(false, p + 'api.pageCall.nudge.click is not a valid regex'); } }
+    }
+    req((a.api.itemsFromKeys && typeof a.api.itemsFromKeys.prefix === 'string' && a.api.itemsFromKeys.prefix) || (pc && typeof pc.itemsPath === 'string'), p + 'api.itemsFromKeys.prefix or api.pageCall.itemsPath required');
   } else if (ws) {
     // WebSocket-API source (Trade Republic): no HTTP list — declares a ws(s):// endpoint + a subscription.
     req(typeof ws.url === 'string' && /^wss?:\/\//.test(ws.url), p + 'api.ws.url must be a ws:// or wss:// URL');
     req(ws.sub && typeof ws.sub.type === 'string' && ws.sub.type, p + 'api.ws.sub.type required');
     req(typeof ws.itemsPath === 'string' && ws.itemsPath.length > 0, p + 'api.ws.itemsPath required');
+    // ws.protocol: the wire format is the SOURCE's description (lib/pagefetch.js#wsSession knows none). Not
+    // required here — a source installed before it existed must stay loaded and say "update me" when run,
+    // not vanish from the list — but when present it must be complete.
+    const pr = ws.protocol;
+    if (pr != null) {
+      req(pr && typeof pr.subscribe === 'string' && pr.subscribe.includes('{id}'), p + 'api.ws.protocol.subscribe must be a template with {id}');
+      req(pr && pr.frame && (pr.frame.json === true || typeof pr.frame.re === 'string'), p + 'api.ws.protocol.frame needs a regex (re) or json:true');
+      if (pr && pr.frame && typeof pr.frame.re === 'string') { try { new RegExp(pr.frame.re); } catch (e) { req(false, p + 'api.ws.protocol.frame.re is not a valid regex'); } }
+      req(pr && pr.kinds && Array.isArray(pr.kinds.data) && pr.kinds.data.length, p + 'api.ws.protocol.kinds.data must list the data kinds');
+    }
   } else if (list.paging === 'synthetic') {
     // Synthetic list: documents aren't enumerated from an API list — they exist once per period/account
     // (a monthly or per-account statement). No path/itemsPath; the document itself comes from api.pdf.
     req(list.synthetic && ['months', 'group', 'group-months'].includes(list.synthetic.each), p + 'api.list.synthetic.each must be months|group|group-months');
+    if (list.synthetic && list.synthetic.each !== 'group') req(Number(list.maxAgeDays) > 0, p + 'api.list.maxAgeDays required for synthetic periods (how far back the documents go)');
   } else {
     // A list reads from a single `path`, OR from several `paths[]` merged (e.g. deposits from active + inactive).
     req((typeof list.path === 'string' && list.path.startsWith('/')) || (Array.isArray(list.paths) && list.paths.length > 0 && list.paths.every((x) => typeof x === 'string' && x.startsWith('/'))), p + 'api.list.path (or api.list.paths[]) required');
     req(list.from === 'html' || (typeof list.itemsPath === 'string' && list.itemsPath.length > 0) || (Array.isArray(list.itemsPath) && list.itemsPath.length > 0 && list.itemsPath.every((x) => typeof x === 'string' && x)), p + 'api.list.itemsPath required — a dotted path, or an array of candidate paths (unless list.from is "html")');
     req(!list.paging || PAGING.has(list.paging), p + 'api.list.paging must be offsets|offset|page|cursor|none|years');
+    if (list.paging === 'years' || list.years) {
+      const y = list.years || {};
+      req(typeof y.param === 'string' && y.param && typeof y.format === 'string' && y.format.includes('{y}'), p + 'api.list.years.param and years.format (with {y}) must be declared');
+    }
   }
+  // Document fetches that take several steps: the source says where the state is, what "ready" reads and
+  // where the result is — the engine assumes no service's field names.
+  const pdf = (a.api && a.api.pdf) || {};
+  if (pdf.poll) req(['statePath', 'readyValue', 'urlField'].every((k) => pdf.poll[k] != null && pdf.poll[k] !== ''), p + 'api.pdf.poll needs statePath, readyValue and urlField');
+  if (pdf.job) req(pdf.job.start && pdf.job.start.idField && pdf.job.status && pdf.job.status.statePath && pdf.job.status.readyValue != null && pdf.job.download, p + 'api.pdf.job needs start.idField, status.statePath, status.readyValue and download');
   const fields = a.fields || {};
   req(typeof fields.internalId === 'string', p + 'fields.internalId required');
   req(typeof fields.date === 'string', p + 'fields.date required');
@@ -184,7 +212,27 @@ export function validateAdapter(adapter) {
     req(Array.isArray(auth.replayHeaders), 'auth.replayHeaders must be an array (may be empty for cookie auth)');
     // tokenFromStorage: read the bearer FRESH from the page's localStorage each request (SPAs that keep + rotate
     // it there — WSO2/Akamai-fronted). Read in the site tab; guarded to the source's own origin like all else.
+    // api.jose: a source-described JWE transport (see lib/pagefetch.js). The engine implements compact JWE
+    // "dir" with AES-GCM only; everything else — keys, their combination, headers — is the source's data.
+    const jose = adapter.api && adapter.api.jose;
+    if (jose != null) {
+      const keys = (jose && jose.keys) || {};
+      const names = Object.keys(keys);
+      req(names.length > 0, 'api.jose.keys must declare at least one key');
+      req(!jose.enc || ['A128GCM', 'A192GCM', 'A256GCM'].includes(jose.enc), 'api.jose.enc must be A128GCM, A192GCM or A256GCM');
+      for (const [n, alts] of Object.entries(keys)) for (const k of [].concat(alts || [])) {
+        req(k && (typeof k.header === 'string' || typeof k.key === 'string' || (k.request && typeof k.request.path === 'string')), `api.jose.keys.${n} needs a header, a storage key or a request`);
+        // A key asked from the site stays on the source's own API host: a path, never an absolute URL.
+        if (k && k.request) req(typeof k.request.path === 'string' && k.request.path.startsWith('/') && !k.request.path.startsWith('//'), `api.jose.keys.${n}.request.path must be a path on api.host`);
+        if (k && k.storage != null) req(['local', 'session'].includes(k.storage), `api.jose.keys.${n}.storage must be "local" or "session"`);
+        if (k && k.decode != null) req(['base64json', 'json', 'raw'].includes(k.decode), `api.jose.keys.${n}.decode must be base64json, json or raw`);
+        if (k && k.encoding != null) req(['base64', 'hex', 'utf8'].includes(k.encoding), `api.jose.keys.${n}.encoding must be base64, hex or utf8`);
+      }
+      const ck = (jose && jose.contentKey) || {};
+      req(Array.isArray(ck.xor) ? ck.xor.length > 0 && ck.xor.every((n) => names.includes(n)) : names.includes(ck.key), 'api.jose.contentKey must be {key: <declared key>} or {xor: [<declared keys>]}');
+    }
     if (auth.tokenFromStorage != null) req(auth.tokenFromStorage && typeof auth.tokenFromStorage.key === 'string' && auth.tokenFromStorage.key, 'auth.tokenFromStorage requires a localStorage key');
+    if (auth.tokenFromStorage && auth.tokenFromStorage.storage != null) req(['local', 'session'].includes(auth.tokenFromStorage.storage), 'auth.tokenFromStorage.storage must be "local" or "session"');
     // Optional anti-fingerprinting throttle between API calls.
     if (adapter.throttle != null) {
       const th = adapter.throttle;

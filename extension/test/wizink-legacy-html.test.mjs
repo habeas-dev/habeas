@@ -8,9 +8,11 @@ import { validateAdapter } from '../src/adapters/validate.js';
 import { resolveOutput } from '../src/lib/outputs.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
-// WiZink is now ONE source with several outputs (streams×formats); the movements come from the
-// `movimientos` stream. Validate the whole source, but list against the resolved stream adapter.
-const FULL = JSON.parse(readFileSync(join(here, '../../sources-repo/sources/wizink-es.json'), 'utf8'));
+// WiZink's OLD website (until 2026-12): server-rendered HTML pages, a securityToken per page and one
+// statement page per period. WiZink replaced it with a JSON API (see wizink-es.test.mjs), but the runtime
+// features this definition exercised — html rows, `periods`, the CSRF prelude, idOverride ordinals — remain
+// for other sources, so the last definition of that site is kept here as a fixture and tested as it was.
+const FULL = JSON.parse(readFileSync(join(here, 'fixtures/wizink-legacy-html.json'), 'utf8'));
 const SRC = resolveOutput(FULL, 'movimientos');
 
 // The token and the card list are kept in memory for the run (see fetchCsrf); start every test without them.
