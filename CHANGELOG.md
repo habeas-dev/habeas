@@ -10,6 +10,18 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **An options menu ("⋯") on every document in the Archive.** It gathers what you can do with that one
+  document:
+  - view its file in each destination that holds it;
+  - send it to any of your destinations, even if it was already sent there;
+  - select several documents, to act on them together;
+  - see its details.
+
+  Sending a document on its own, or selecting several, used to need a long-press that was easy to miss. The
+  same menu, without the options that make no sense there, is also in the document's detail panel and in
+  the file preview.
+
 ## [0.10.14] — 2026-12-02
 
 ### Added

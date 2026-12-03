@@ -192,6 +192,16 @@
     .selecting .dcard .chk{display:grid}
     .dcard.picked .chk{background:var(--brand-600);border-color:var(--brand-600)}
     .dmeta{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+    /* one document's options ("⋯"): always visible, quiet until the card is hovered or it is focused */
+    .dcard .kebab{flex:none;align-self:center;width:28px;height:28px;margin:-4px -6px -4px -4px;border-radius:8px;display:grid;place-items:center;font-size:18px;line-height:1;color:var(--muted);opacity:.55;transition:opacity .12s,background .12s}
+    .dcard:hover .kebab,.dcard .kebab:focus-visible{opacity:1}
+    .dcard .kebab:hover{background:var(--surface-2);color:var(--ink)}
+    .dcard .kebab:focus-visible{outline:2px solid var(--brand-500);outline-offset:1px}
+    @media (hover:none){.dcard .kebab{opacity:1}}
+    .selecting .dcard .kebab{display:none}
+    .refmenu.cardmenu{position:fixed;top:0;left:0;right:auto;z-index:1000}
+    .kebabbtn{font-size:18px;line-height:1}
+    .refmenu .menusep{height:1px;background:var(--line);margin:4px 6px}
     .dtitle{font-family:var(--font-head);font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .dsub{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
     .dsub .fmt{font-size:10px;font-weight:600;letter-spacing:.04em;padding:1px 6px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
@@ -278,6 +288,7 @@
     .dwh h3{font-family:var(--font-head);font-size:17px;margin:0}
     .dwh .sub{font-size:13px;color:var(--muted);margin-top:2px}
     .dwh .x{margin-left:auto;align-self:flex-start;border:1px solid var(--line);background:var(--surface);border-radius:8px;cursor:pointer;padding:5px 9px;color:var(--ink)}
+    .dwh .x + .x{margin-left:6px}
     .dwb{padding:18px 20px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:16px}
     .kvx{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13.5px}
     .kvx dt{color:var(--muted)} .kvx dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;overflow-wrap:anywhere}
@@ -324,6 +335,7 @@
     <div class="dwh">
       <div class="tile other" id="dw-tile">📄</div>
       <div style="min-width:0"><h3 id="dw-title"></h3><div class="sub" id="dw-sub"></div></div>
+      <button class="x kebabbtn" id="dw-more" aria-haspopup="menu" data-i18n-aria-label="archive_doc_options">⋯</button>
       <button class="x" id="dw-close" aria-label="Close">✕</button>
     </div>
     <div class="dwb" id="dw-body"></div>
@@ -333,6 +345,7 @@
     <div class="pv-bar">
       <b id="pv-title"></b>
       <span style="flex:1"></span>
+      <button id="pv-more" class="kebabbtn" aria-haspopup="menu" data-i18n-aria-label="archive_doc_options">⋯</button>
       <button id="pv-tab" data-i18n="archive_preview_tab"></button>
       <button id="pv-close" aria-label="Close">✕</button>
     </div>

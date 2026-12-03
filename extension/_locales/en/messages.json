@@ -3957,5 +3957,14 @@
   },
   "query_error": {
     "message": "Couldn't send. Please try again."
+  },
+  "archive_doc_options": {
+    "message": "Options for this document"
+  },
+  "archive_select_several": {
+    "message": "Select several…"
+  },
+  "archive_details": {
+    "message": "Details"
   }
 }

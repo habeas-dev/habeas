@@ -35,6 +35,7 @@ import { recordsToCsv, csvFileName } from '../lib/csv.js';
 import { recordsToQif, qifFileName } from '../lib/qif.js';
 import { applyI18n, t } from '../lib/i18n.js';
 import { esc } from '../lib/esc.js';
+import { cardClickAction, docMenuItems } from './cardclick.js';
 
 const $ = (s) => document.querySelector(s);
 let ADAPTERS = {}, CFG = {}, RETRIEVABLE = [];
@@ -715,7 +716,8 @@ function cardHtml(r) {
     <span class="tile ${c.f}">${c.i}</span>
     <span class="dmeta"><span class="dtitle">${esc(titleOf(r.record))}</span>
       <span class="dsub">${esc(sub)} ${fmts}</span></span>
-    <span class="damt"><span class="v ${mv.cls} tnum">${esc(mv.txt)}</span>${st}</span></button>`;
+    <span class="damt"><span class="v ${mv.cls} tnum">${esc(mv.txt)}</span>${st}</span>
+    <span class="kebab" role="button" tabindex="0" aria-haspopup="menu" aria-label="${esc(t('archive_doc_options'))}" title="${esc(t('archive_doc_options'))}">⋯</span></button>`;
 }
 
 // ---- drawer ----
@@ -777,6 +779,7 @@ function openDrawer(r) {
     if (sink && PREVIEWABLE.has((ext || '').toLowerCase())) previewFile(r, sink, ext); // inline preview in the Archive
     else openFile(r, sinkId, ext);                                                     // other types → the full-tab viewer
   }; });
+  { const dm = $('#dw-more'); if (dm) dm.onclick = (e) => { e.stopPropagation(); openDocMenu($('#dw-more'), r, 'drawer'); }; }
   $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false');
   // Lazy format scan: the FIRST time a delivered doc's detail opens, probe which file formats it actually has and
   // record them — so a format it lacks (e.g. a missing invoice PDF) stops offering its button. Runs in the
@@ -1120,12 +1123,16 @@ async function onManageAccounts(opts = {}) {
 // Send the HAND-PICKED documents (selection mode) to a destination, from the store. Delivers each record's
 // manifest and re-fetches its file when the source can still produce it (background sendStoredDocs).
 async function sendSelected(sinkId, opts = {}) {
+  return sendDocs(sinkId, CURDOCS.filter((r) => PICKED.has(r.internalId)), opts);
+}
+// Send the given documents (a multi-selection, or the one whose "⋯" menu was used) to one destination.
+async function sendDocs(sinkId, picked, opts = {}) {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) return;
   const sink = (CFG.sinks || []).find((s) => s.id === sinkId); if (!sink) return;
   // Pass the picked docs' RECORDS (which THIS page already read from the archive) to the background — so it
   // doesn't have to re-read the store, which the service worker can't always do (a Dropbox/folder-backed archive
   // isn't readable from the background the way it is from a page). The background just fetches files + delivers.
-  const docs = CURDOCS.filter((r) => PICKED.has(r.internalId)).map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '' }));
+  const docs = picked.map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '' }));
   if (!docs.length) { $('#astatus').textContent = t('nothing_selected'); return; }
   beginOp(() => chrome.runtime.sendMessage({ type: 'habeas:stop' })); // Stop → abort the background op
   $('#astatus').textContent = t('archive_sending_n', [String(docs.length)]);
@@ -1151,6 +1158,58 @@ async function sendSelected(sinkId, opts = {}) {
     if (PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }
 }
+
+// ---- one document's options menu ("⋯") ----
+// A single floating menu, built on demand next to the "⋯" that was clicked. The same menu is offered on the
+// document's card, in its detail panel and in its file preview (docMenuItems trims what is pointless in each):
+// view a file a destination holds, send the document to a destination, start a multi-selection with it, details.
+// It is also the discoverable door to batch actions, which otherwise hide behind a long-press.
+function closeCardMenu() { const m = document.getElementById('cardmenu'); if (m) m.remove(); }
+// Each file of this document a destination holds — what the detail panel offers to open.
+function heldFiles(r) {
+  const out = [];
+  if (r.formats && r.formats.length) for (const sink of r.delivered || []) for (const f of r.formats) out.push({ sink: sink.id, ext: f.ext, name: f.name });
+  return out;
+}
+function openDocMenu(anchor, r, where, card) {
+  const had = document.getElementById('cardmenu'); closeCardMenu();
+  if (had && had.dataset.for === r.internalId + '|' + where) return; // a second click on the same "⋯" closes it
+  const items = docMenuItems({ sinks: compatibleSinks(r.adapter), files: heldFiles(r), where });
+  if (!items.length) return;
+  const sinkOf = (id) => (CFG.sinks || []).find((s) => s.id === id) || { id, type: '' };
+  const multiFmt = (r.formats || []).length > 1;
+  const label = (it) => {
+    if (it.act === 'view') {
+      const pv = PREVIEWABLE.has((it.ext || '').toLowerCase());
+      const f = (r.formats || []).find((x) => x.ext === it.ext);
+      const what = multiFmt && f && f.name ? f.name : String(it.ext || '').toUpperCase();
+      return `<span class="ic">${pv ? '👁' : '⬇'}</span> ${esc(t(pv ? 'archive_preview_from' : 'open_from', [sinkLabel(sinkOf(it.sink))]))} · ${esc(what)}`;
+    }
+    if (it.act === 'send') return `<span class="ic">${sinkIcon(sinkOf(it.sink))}</span> ${esc(t('archive_send_to', [sinkLabel(sinkOf(it.sink))]))}`;
+    if (it.act === 'select') return `<span class="ic">☑</span> ${esc(t('archive_select_several'))}`;
+    return `<span class="ic">ⓘ</span> ${esc(t('archive_details'))}`;
+  };
+  const m = document.createElement('div');
+  m.id = 'cardmenu'; m.className = 'refmenu cardmenu'; m.setAttribute('role', 'menu'); m.dataset.for = r.internalId + '|' + where;
+  // A thin rule between groups (files · sending · selection/details), so the menu reads as sections.
+  const grp = (it) => (it.act === 'view' ? 0 : it.act === 'send' ? 1 : 2);
+  m.innerHTML = items.map((it, i) => (i > 0 && grp(it) !== grp(items[i - 1]) ? '<div class="menusep"></div>' : '') + `<button role="menuitem" data-ci="${i}">${label(it)}</button>`).join('');
+  document.body.appendChild(m);
+  const a = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(8, Math.min(a.right - w, window.innerWidth - w - 8)) + 'px';
+  m.style.top = (a.bottom + 4 + h > window.innerHeight ? Math.max(8, a.top - h - 4) : a.bottom + 4) + 'px';
+  m.onclick = (ev) => {
+    const b = ev.target.closest('[data-ci]'); if (!b) return;
+    const it = items[+b.dataset.ci]; closeCardMenu();
+    if (it.act === 'send') sendDocs(it.sink, [r]);
+    else if (it.act === 'view') { const sink = sinkOf(it.sink); if (PREVIEWABLE.has((it.ext || '').toLowerCase())) previewFile(r, sink, it.ext); else openFile(r, it.sink, it.ext); }
+    else if (it.act === 'select') { if (card) enterSelectingWith(card); }
+    else openDrawer(r);
+  };
+  const first = m.querySelector('button'); if (first) first.focus();
+}
+function openCardMenu(card, r, anchor) { openDocMenu(anchor || card, r, 'card', card); }
 
 // ---- selection (batch) ----
 function updateSelCount() { const el = $('#selcount'); if (el) el.textContent = String(PICKED.size); }
@@ -1222,6 +1281,7 @@ function wire() {
   // Live per-document progress from the background (Save/Send) → patch cards as they download.
   chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch['habeas:doc-progress']) applyDocProgress(ch['habeas:doc-progress'].newValue); });
   { const c = $('#pv-close'); if (c) c.onclick = closePreview; }
+  { const pm = $('#pv-more'); if (pm) pm.onclick = (e) => { e.stopPropagation(); if (PV_CTX) openDocMenu($('#pv-more'), PV_CTX.r, 'preview'); }; }
   { const tb = $('#pv-tab'); if (tb) tb.onclick = () => { if (PV_CTX) openFile(PV_CTX.r, PV_CTX.sink.id, PV_CTX.ext); }; }
   $('#dw-close').onclick = closeDrawer;
   $('#scrim').onclick = closeDrawer;
@@ -1287,14 +1347,22 @@ function wire() {
     }
     const card = ev.target.closest('.dcard'); if (card) {
       const r = CURDOCS[+card.dataset.i]; if (!r) return;
-      if (SELECTING) { if (PICKED.has(r.internalId)) PICKED.delete(r.internalId); else PICKED.add(r.internalId); card.classList.toggle('picked'); updateSelCount(); refreshGroupChk(card.closest('.mgroup')); }
+      const act = cardClickAction({ selecting: SELECTING, onMenu: !!ev.target.closest('.kebab') });
+      if (act === 'toggle') { if (PICKED.has(r.internalId)) PICKED.delete(r.internalId); else PICKED.add(r.internalId); card.classList.toggle('picked'); updateSelCount(); refreshGroupChk(card.closest('.mgroup')); }
+      else if (act === 'menu') openCardMenu(card, r, ev.target.closest('.kebab'));
       else openDrawer(r);
     }
   };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#preview') && !$('#preview').hidden) { closePreview(); return; } closeDrawer(); closeMenus(); } });
+  // The "⋯" is a span inside the card's <button> (a button cannot nest another), so give it keyboard activation.
+  $('#main').addEventListener('keydown', (e) => {
+    const k = e.target.closest && e.target.closest('.kebab'); if (!k || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault(); e.stopPropagation();
+    const card = k.closest('.dcard'); const r = card && CURDOCS[+card.dataset.i]; if (r && !SELECTING) openCardMenu(card, r, k);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCardMenu(); if ($('#preview') && !$('#preview').hidden) { closePreview(); return; } closeDrawer(); closeMenus(); } });
   // Dismiss any open dropdown (Refresh modes, Save re-download) on a click outside a split button (the #main
   // handler keeps the just-clicked one open; this catches everything else).
-  document.addEventListener('click', (e) => { if (!e.target.closest('.refwrap')) closeMenus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.refwrap')) closeMenus(); if (!e.target.closest('#cardmenu') && !e.target.closest('.kebab')) closeCardMenu(); });
   // A source was (re)installed → drop our cached adapters and re-read, so the Archive reflects the NEW
   // definition instead of the copy loaded when this tab opened.
   chrome.storage.onChanged.addListener((ch, area) => {
