@@ -204,7 +204,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/download/carrefour-receipts.html"
   },
-  "dateModified": "2026-08-26",
+  "dateModified": "2026-12-02",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -270,7 +270,7 @@
       <div class="card">
         <h2>About this source</h2>
         <dl>
-          <dt>Version</dt><dd>2026-08-26</dd>
+          <dt>Version</dt><dd>2026-12-02</dd>
           <dt>Trust</dt><dd>first-party</dd>
           <dt>Coverage</dt><dd>ES</dd>
           <dt>Licence</dt><dd>CC0-1.0</dd>
@@ -363,7 +363,10 @@
       }
     },
     &quot;pdf&quot;: {
-      &quot;path&quot;: &quot;/md-ticketsAccount-v1/tickets/{internalId}/pdf&quot;
+      &quot;path&quot;: &quot;/md-ticketsAccount-v1/tickets/{internalId}/pdf&quot;,
+      &quot;unavailableOn&quot;: [
+        406
+      ]
     }
   },
   &quot;fields&quot;: {
@@ -376,8 +379,15 @@
     &quot;source&quot;: &quot;orderSource&quot;
   },
   &quot;schema&quot;: &quot;receipt@1&quot;,
-  &quot;version&quot;: &quot;2026-08-26&quot;,
+  &quot;version&quot;: &quot;2026-12-02&quot;,
   &quot;changelog&quot;: [
+    {
+      &quot;version&quot;: &quot;2026-12-02&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Nothing changes in what this source collects. An old ticket whose PDF Carrefour no longer keeps is now reported as such.&quot;,
+        &quot;es&quot;: &quot;No cambia nada de lo que recoge esta fuente. Un ticket antiguo cuyo PDF Carrefour ya no conserva se indica como tal.&quot;
+      }
+    },
     {
       &quot;version&quot;: &quot;2026-08-26&quot;,
       &quot;changes&quot;: {
@@ -471,6 +481,7 @@
       <h2>What has changed in this source</h2>
       <p>This source is a public definition, and every change to it is on the record. Most recent first:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-02</span> — Nothing changes in what this source collects. An old ticket whose PDF Carrefour no longer keeps is now reported as such.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Records authorship: the session was recorded and the definition written by the maintainer. No change to extraction.</li>
         <li class="rev"><span class="ver">2026-08-08</span> — No change to what this source extracts. This version gave it its guide page on habeas.dev.</li>
         <li class="rev"><span class="ver">2026-07-08</span> — Receipts and online orders (offset pagination); PDF where one exists.</li>

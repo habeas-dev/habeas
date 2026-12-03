@@ -204,7 +204,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/es/descargar/extractos-trade-republic.html"
   },
-  "dateModified": "2026-11-26",
+  "dateModified": "2026-12-02",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -270,7 +270,7 @@
       <div class="card">
         <h2>Sobre esta fuente</h2>
         <dl>
-          <dt>Versión</dt><dd>2026-11-26.1</dd>
+          <dt>Versión</dt><dd>2026-12-02</dd>
           <dt>Confianza</dt><dd>first-party</dd>
           <dt>Cobertura</dt><dd>global</dd>
           <dt>Licencia</dt><dd>CC0-1.0</dd>
@@ -313,7 +313,7 @@
     &quot;banking&quot;,
     &quot;investment&quot;
   ],
-  &quot;version&quot;: &quot;2026-11-26.1&quot;,
+  &quot;version&quot;: &quot;2026-12-02&quot;,
   &quot;minVersion&quot;: &quot;0.10.13.1&quot;,
   &quot;keepRaw&quot;: true,
   &quot;match&quot;: [
@@ -393,6 +393,38 @@
             &quot;exclude&quot;: [
               &quot;IPO_SUBSCRIPTION_CREATED&quot;
             ]
+          },
+          &quot;protocol&quot;: {
+            &quot;connect&quot;: &quot;connect {connectVersion} {connect}&quot;,
+            &quot;ready&quot;: {
+              &quot;firstFrame&quot;: true
+            },
+            &quot;subscribe&quot;: &quot;sub {id} {payload}&quot;,
+            &quot;unsubscribe&quot;: &quot;unsub {id}&quot;,
+            &quot;frame&quot;: {
+              &quot;re&quot;: &quot;^(\\d+) ([A-Z])(?: ([\\s\\S]*))?$&quot;,
+              &quot;id&quot;: 1,
+              &quot;kind&quot;: 2,
+              &quot;body&quot;: 3
+            },
+            &quot;kinds&quot;: {
+              &quot;data&quot;: [
+                &quot;A&quot;
+              ],
+              &quot;error&quot;: [
+                &quot;E&quot;
+              ]
+            },
+            &quot;skip&quot;: {
+              &quot;has&quot;: [
+                &quot;status&quot;
+              ],
+              &quot;lacks&quot;: [
+                &quot;items&quot;,
+                &quot;sections&quot;,
+                &quot;cursors&quot;
+              ]
+            }
           }
         }
       },
@@ -489,6 +521,13 @@
     }
   ],
   &quot;changelog&quot;: [
+    {
+      &quot;version&quot;: &quot;2026-12-02&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Nothing changes in what this source collects. It now describes the way Trade Republic's servers talk, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.&quot;,
+        &quot;es&quot;: &quot;No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo hablan los servidores de Trade Republic, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas.&quot;
+      }
+    },
     {
       &quot;version&quot;: &quot;2026-11-26.1&quot;,
       &quot;changes&quot;: {
@@ -637,11 +676,11 @@
       <h2>Qué ha cambiado en esta fuente</h2>
       <p>Esta fuente es una definición pública y cada cambio queda registrado. De lo más reciente a lo más antiguo:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-02</span> — No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo hablan los servidores de Trade Republic, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas.</li>
         <li class="rev"><span class="ver">2026-11-26.1</span> — Las órdenes de compra y venta y las asignaciones de una OPV llegan ahora como operaciones, con sus acciones, precio y comisión; hasta ahora solo llegaban los planes de ahorro. La solicitud de suscripción a una OPV ya no se envía por separado: solo reserva efectivo, y lo que realmente se te cobra llega con la asignación. Las órdenes anteriores al formato actual de Trade Republic se quedan como estaban, para que lo que tu aplicación ya importó del propio export de Trade Republic no se apunte dos veces.</li>
         <li class="rev"><span class="ver">2026-09-02</span> — Habeas espera ahora a que tu cartera esté realmente abierta antes de pedirle nada a Trade Republic. Tus movimientos sólo existen detrás de esa página, así que un intento desde la pantalla de acceso o desde cualquier otro sitio no podía funcionar — y hacerlo igualmente molesta a una sesión recién abierta. No se pide nada hasta que estés en ella.</li>
         <li class="rev"><span class="ver">2026-08-26.1</span> — Confianza elevada a first-party: escrita y verificada contra el servicio real por el proyecto, no una aportación sin revisar. La etiqueta describe procedencia, no permisos — la guardia de mismo dominio, la pantalla de consentimiento y las demás reglas se aplican igual diga lo que diga.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Registra la autoría: la sesión la grabó y la definición la escribió el mantenedor. No cambia la extracción.</li>
-        <li class="rev"><span class="ver">2026-08-08</span> — Sin cambios en lo que extrae esta fuente. Esta versión le dio su página de guía en habeas.dev.</li>
       </ul>
       <p class="lead"><a href="undefined#traderepublic">Ver el historial completo en el catálogo →</a></p>
 

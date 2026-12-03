@@ -180,7 +180,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/es/descargar/pedidos-aliexpress.html"
   },
-  "dateModified": "2026-08-26",
+  "dateModified": "2026-12-02",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -246,7 +246,7 @@
       <div class="card">
         <h2>Sobre esta fuente</h2>
         <dl>
-          <dt>Versión</dt><dd>2026-08-26</dd>
+          <dt>Versión</dt><dd>2026-12-02</dd>
           <dt>Confianza</dt><dd>community</dd>
           <dt>Cobertura</dt><dd>global</dd>
           <dt>Licencia</dt><dd>CC0-1.0</dd>
@@ -289,7 +289,7 @@
     &quot;marketplace&quot;,
     &quot;retail&quot;
   ],
-  &quot;version&quot;: &quot;2026-08-26&quot;,
+  &quot;version&quot;: &quot;2026-12-02&quot;,
   &quot;minVersion&quot;: &quot;0.3.0&quot;,
   &quot;keepRaw&quot;: true,
   &quot;schema&quot;: &quot;receipt@1&quot;,
@@ -320,6 +320,42 @@
       &quot;startPage&quot;: 1,
       &quot;maxPages&quot;: 100
     },
+    &quot;pageCall&quot;: {
+      &quot;fn&quot;: [
+        &quot;lib.mtop.request&quot;,
+        &quot;mtop.request&quot;
+      ],
+      &quot;args&quot;: {
+        &quot;api&quot;: &quot;mtop.aliexpress.trade.buyer.order.list&quot;,
+        &quot;v&quot;: &quot;1.0&quot;,
+        &quot;data&quot;: &quot;{payload}&quot;,
+        &quot;H5Request&quot;: true,
+        &quot;type&quot;: &quot;post&quot;,
+        &quot;dataType&quot;: &quot;originaljson&quot;,
+        &quot;ecode&quot;: 1,
+        &quot;isSec&quot;: 1,
+        &quot;needLogin&quot;: true,
+        &quot;timeout&quot;: 15000
+      },
+      &quot;seed&quot;: {
+        &quot;capture&quot;: {
+          &quot;url&quot;: &quot;/h5/(mtop\\.[^/]+)/&quot;,
+          &quot;bodyParam&quot;: &quot;data&quot;,
+          &quot;queryParam&quot;: &quot;data&quot;
+        },
+        &quot;key&quot;: &quot;mtop.aliexpress.trade.buyer.order.list&quot;,
+        &quot;timeoutMs&quot;: 20000
+      },
+      &quot;nudge&quot;: {
+        &quot;scroll&quot;: true,
+        &quot;click&quot;: &quot;ver m[aá]s|cargar m[aá]s|load more|show more|see more|more orders&quot;
+      },
+      &quot;pagePath&quot;: &quot;params~.data~.pc_om_list_body_*.fields.pageIndex&quot;,
+      &quot;morePath&quot;: &quot;data.data.pc_om_list_body_*.fields.hasMore&quot;,
+      &quot;moreValue&quot;: &quot;true&quot;,
+      &quot;startPage&quot;: 1,
+      &quot;maxPages&quot;: 100
+    },
     &quot;itemsFromKeys&quot;: {
       &quot;at&quot;: &quot;data.data&quot;,
       &quot;prefix&quot;: &quot;pc_om_list_order_&quot;,
@@ -331,6 +367,24 @@
         &quot;api&quot;: &quot;mtop.global.finance.taxation.invoice.queryorderreceiptinfo&quot;,
         &quot;v&quot;: &quot;1.0&quot;,
         &quot;request&quot;: {
+          &quot;H5Request&quot;: true,
+          &quot;type&quot;: &quot;post&quot;,
+          &quot;dataType&quot;: &quot;originaljson&quot;,
+          &quot;ecode&quot;: 1,
+          &quot;isSec&quot;: 1,
+          &quot;needLogin&quot;: true,
+          &quot;timeout&quot;: 15000
+        }
+      },
+      &quot;pageCall&quot;: {
+        &quot;fn&quot;: [
+          &quot;lib.mtop.request&quot;,
+          &quot;mtop.request&quot;
+        ],
+        &quot;args&quot;: {
+          &quot;api&quot;: &quot;mtop.global.finance.taxation.invoice.queryorderreceiptinfo&quot;,
+          &quot;v&quot;: &quot;1.0&quot;,
+          &quot;data&quot;: &quot;{payload}&quot;,
           &quot;H5Request&quot;: true,
           &quot;type&quot;: &quot;post&quot;,
           &quot;dataType&quot;: &quot;originaljson&quot;,
@@ -423,6 +477,13 @@
   },
   &quot;changelog&quot;: [
     {
+      &quot;version&quot;: &quot;2026-12-02&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Nothing changes in what this source collects. It now describes how AliExpress's own page asks for your orders, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.&quot;,
+        &quot;es&quot;: &quot;No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo pide tus pedidos la propia página de AliExpress, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas.&quot;
+      }
+    },
+    {
       &quot;version&quot;: &quot;2026-08-26&quot;,
       &quot;changes&quot;: {
         &quot;en&quot;: &quot;Records authorship: the session was recorded and the definition written by the maintainer. No change to extraction.&quot;,
@@ -505,6 +566,7 @@
       <h2>Qué ha cambiado en esta fuente</h2>
       <p>Esta fuente es una definición pública y cada cambio queda registrado. De lo más reciente a lo más antiguo:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-02</span> — No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo pide tus pedidos la propia página de AliExpress, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Registra la autoría: la sesión la grabó y la definición la escribió el mantenedor. No cambia la extracción.</li>
         <li class="rev"><span class="ver">2026-08-08</span> — Sin cambios en lo que extrae esta fuente. Esta versión le dio su página de guía en habeas.dev.</li>
         <li class="rev"><span class="ver">2026-07-16</span> — Tu historial de pedidos de AliExpress, con una factura imprimible por cada pedido.</li>

@@ -180,7 +180,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/es/descargar/extractos-wizink.html"
   },
-  "dateModified": "2026-09-15",
+  "dateModified": "2026-12-02",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -246,7 +246,7 @@
       <div class="card">
         <h2>Sobre esta fuente</h2>
         <dl>
-          <dt>Versión</dt><dd>2026-09-15</dd>
+          <dt>Versión</dt><dd>2026-12-02.1</dd>
           <dt>Confianza</dt><dd>first-party</dd>
           <dt>Cobertura</dt><dd>ES</dd>
           <dt>Licencia</dt><dd>CC0-1.0</dd>
@@ -285,7 +285,7 @@
   },
   &quot;domain&quot;: &quot;wizink.es&quot;,
   &quot;country&quot;: &quot;ES&quot;,
-  &quot;version&quot;: &quot;2026-09-15&quot;,
+  &quot;version&quot;: &quot;2026-12-02.1&quot;,
   &quot;currency&quot;: &quot;EUR&quot;,
   &quot;categories&quot;: [
     &quot;card&quot;,
@@ -295,50 +295,83 @@
     &quot;https://www.wizink.es/*&quot;
   ],
   &quot;auth&quot;: {
-    &quot;mode&quot;: &quot;cookie&quot;,
-    &quot;replayHeaders&quot;: [],
-    &quot;resetCookies&quot;: true,
-    &quot;resetCookiesOnLoginStatus&quot;: 400,
-    &quot;loginUrl&quot;: &quot;https://www.wizink.es/login&quot;,
-    &quot;readyUrl&quot;: &quot;https://www.wizink.es/clientes/posicion-global&quot;
+    &quot;mode&quot;: &quot;bearer&quot;,
+    &quot;tokenMatch&quot;: &quot;^Bearer [A-Za-z0-9._-]{20,}$&quot;,
+    &quot;replayHeaders&quot;: [
+      &quot;authorization&quot;,
+      &quot;channelversion&quot;,
+      &quot;request-key&quot;
+    ],
+    &quot;capturePaths&quot;: [
+      &quot;/app/me/&quot;
+    ],
+    &quot;tokenFromStorage&quot;: {
+      &quot;key&quot;: &quot;access_token&quot;,
+      &quot;storage&quot;: &quot;session&quot;,
+      &quot;scheme&quot;: &quot;Bearer&quot;
+    },
+    &quot;cookies&quot;: false,
+    &quot;loginUrl&quot;: &quot;https://www.wizink.es/private/login&quot;
   },
   &quot;api&quot;: {
-    &quot;host&quot;: &quot;https://www.wizink.es&quot;,
-    &quot;csrf&quot;: {
-      &quot;path&quot;: &quot;/clientes/posicion-global&quot;,
-      &quot;match&quot;: &quot;securityToken['\&quot;]?\\s*(?:value=|:)\\s*['\&quot;]([A-Za-z0-9]{12,})&quot;
-    },
-    &quot;groups&quot;: {
-      &quot;from&quot;: &quot;html&quot;,
-      &quot;path&quot;: &quot;/cs/Satellite&quot;,
-      &quot;method&quot;: &quot;POST&quot;,
-      &quot;params&quot;: {
-        &quot;pagename&quot;: &quot;ECOM_SiteEntry/WZPRI/NewGlobalPosition&quot;
-      },
-      &quot;body&quot;: &quot;ECOM_Page_Category=New Global Position&amp;ECOM_Page_Sub_Category=New Global Position&amp;securityToken={csrf}&quot;,
-      &quot;rows&quot;: {
-        &quot;each&quot;: &quot;goToCardDetail\\('([^']+)',\\s*'([^']+)'[\\s\\S]{0,180}?c-card__summary[\\s\\S]{0,150}?card-product-name[^&gt;]*&gt;(?:&lt;span[^&gt;]*&gt;[^&lt;]*&lt;/span&gt;)?\\s*([^&lt;]+?)\\s*&lt;/span&gt;[\\s\\S]{0,200}?card-security-code[^&gt;]*&gt;(?:&lt;span[^&gt;]*&gt;[^&lt;]*&lt;/span&gt;)?\\s*([^&lt;]*\\d{4})&quot;,
-        &quot;fields&quot;: {
-          &quot;accountNumber&quot;: {
-            &quot;group&quot;: 1
+    &quot;host&quot;: &quot;https://api-dc.wizink.es&quot;,
+    &quot;jose&quot;: {
+      &quot;enc&quot;: &quot;A256GCM&quot;,
+      &quot;keys&quot;: {
+        &quot;server&quot;: [
+          {
+            &quot;storage&quot;: &quot;local&quot;,
+            &quot;key&quot;: &quot;wz&quot;,
+            &quot;decode&quot;: &quot;base64json&quot;,
+            &quot;field&quot;: &quot;enc.key&quot;,
+            &quot;encoding&quot;: &quot;base64&quot;
           },
-          &quot;cardNumber&quot;: {
-            &quot;group&quot;: 2
-          },
-          &quot;name&quot;: {
-            &quot;group&quot;: 3
-          },
-          &quot;mask&quot;: {
-            &quot;group&quot;: 4
+          {
+            &quot;request&quot;: {
+              &quot;path&quot;: &quot;/app/sec/jwe&quot;,
+              &quot;field&quot;: &quot;key&quot;
+            },
+            &quot;encoding&quot;: &quot;base64&quot;
+          }
+        ],
+        &quot;client&quot;: {
+          &quot;header&quot;: &quot;request-key&quot;,
+          &quot;encoding&quot;: &quot;base64&quot;,
+          &quot;generate&quot;: {
+            &quot;random&quot;: 16,
+            &quot;uuid&quot;: 4,
+            &quot;padTo&quot;: 32
           }
         }
       },
+      &quot;contentKey&quot;: {
+        &quot;xor&quot;: [
+          &quot;server&quot;,
+          &quot;client&quot;
+        ],
+        &quot;length&quot;: 32
+      },
+      &quot;headers&quot;: {
+        &quot;request-key&quot;: &quot;{key.client}&quot;,
+        &quot;content-type&quot;: [
+          &quot;application/jose&quot;,
+          &quot;{original.content-type}&quot;
+        ],
+        &quot;accept&quot;: &quot;application/jose, application/json&quot;
+      },
+      &quot;bodyHeader&quot;: {
+        &quot;alg&quot;: &quot;dir&quot;,
+        &quot;enc&quot;: &quot;A256GCM&quot;,
+        &quot;cty&quot;: &quot;{original.content-type|application/json}&quot;
+      }
+    },
+    &quot;groups&quot;: {
+      &quot;path&quot;: &quot;/app/me/cards/details&quot;,
+      &quot;itemsPath&quot;: &quot;cards&quot;,
       &quot;fields&quot;: {
-        &quot;id&quot;: &quot;accountNumber&quot;,
-        &quot;accountNumber&quot;: &quot;accountNumber&quot;,
-        &quot;cardNumber&quot;: &quot;cardNumber&quot;,
-        &quot;name&quot;: &quot;name&quot;,
-        &quot;mask&quot;: &quot;mask&quot;
+        &quot;id&quot;: &quot;id&quot;,
+        &quot;name&quot;: &quot;cardName&quot;,
+        &quot;mask&quot;: &quot;number&quot;
       }
     }
   },
@@ -352,81 +385,33 @@
       ],
       &quot;api&quot;: {
         &quot;list&quot;: {
-          &quot;from&quot;: &quot;html&quot;,
-          &quot;path&quot;: &quot;/cs/Satellite&quot;,
-          &quot;method&quot;: &quot;POST&quot;,
-          &quot;maxPeriods&quot;: 24,
-          &quot;periods&quot;: {
-            &quot;current&quot;: {
-              &quot;params&quot;: {
-                &quot;pagename&quot;: &quot;ECOM_SiteEntry/WZPRI/CardDetail/NewToday&quot;
-              },
-              &quot;body&quot;: &quot;accountNumber={group.accountNumber}&amp;cardNumber={group.cardNumber}&amp;option=today&amp;securityToken={csrf}&quot;,
-              &quot;after&quot;: &quot;Movimientos a d&quot;
+          &quot;path&quot;: &quot;/app/me/cards/{group.id}/transactions&quot;,
+          &quot;itemsPath&quot;: &quot;results[].transactions&quot;,
+          &quot;paramSets&quot;: [
+            {
+              &quot;periodType&quot;: &quot;CURRENT&quot;
             },
-            &quot;dates&quot;: {
-              &quot;params&quot;: {
-                &quot;pagename&quot;: &quot;ECOM_SiteEntry/WZPRI/CardDetail/Today/ListExtracts&quot;
-              },
-              &quot;body&quot;: &quot;cardNumber={group.cardNumber}&amp;accountNumber={group.accountNumber}&amp;securityToken={csrf}&quot;,
-              &quot;rows&quot;: {
-                &quot;each&quot;: &quot;callOperations\\('([0-9-]+)'\\)&quot;,
-                &quot;fields&quot;: {
-                  &quot;statementDate&quot;: {
-                    &quot;group&quot;: 1
-                  }
-                }
-              }
-            },
-            &quot;past&quot;: {
-              &quot;params&quot;: {
-                &quot;pagename&quot;: &quot;ECOM_SiteEntry/WZPRI/CardDetail/ExtractOnScreenDetail&quot;
-              },
-              &quot;body&quot;: &quot;securityToken={csrf}&amp;ic2Error=false&amp;accountNumber={group.accountNumber}&amp;cardNumber={group.cardNumber}&amp;cardLogo=505&amp;cahsback=null&amp;statementDate={period}&amp;calculatePaymentInfo=false&amp;fromPrincipalAccount=true&amp;inStatementRepository=true&amp;verMas=false&amp;flagStatementsHistory=null&quot;
+            {
+              &quot;periodType&quot;: &quot;PREVIOUS&quot;
             }
-          },
-          &quot;rows&quot;: {
-            &quot;each&quot;: &quot;movItem(?:_\\d+_[A-Z]+|R_\\d+)\&quot;[\\s\\S]{0,1500}?class=\&quot;movement-amount[^\&quot;]*\&quot;[^&gt;]*&gt;[^&lt;]*&lt;&quot;,
-            &quot;fields&quot;: {
-              &quot;type&quot;: {
-                &quot;re&quot;: &quot;movement-item ([a-zA-Z]+)&quot;
-              },
-              &quot;description&quot;: {
-                &quot;tag&quot;: &quot;h4&quot;
-              },
-              &quot;card&quot;: {
-                &quot;sel&quot;: &quot;card-number-masked&quot;
-              },
-              &quot;date&quot;: {
-                &quot;sel&quot;: &quot;movement-date&quot;
-              },
-              &quot;location&quot;: {
-                &quot;sel&quot;: &quot;movement-location&quot;
-              },
-              &quot;amount&quot;: {
-                &quot;sel&quot;: &quot;movement-amount&quot;
-              }
-            }
-          },
-          &quot;maxAgeDays&quot;: 90,
+          ],
+          &quot;nextPath&quot;: &quot;nextPageId&quot;,
+          &quot;cursorParam&quot;: &quot;pageId&quot;,
           &quot;idOverride&quot;: {
-            &quot;template&quot;: &quot;{group.accountNumber}|{date}|{amount}|{description}&quot;,
-            &quot;when&quot;: {
-              &quot;field&quot;: &quot;amount&quot;,
-              &quot;present&quot;: true
-            }
+            &quot;template&quot;: &quot;{group.id}|{date}|{amount.amount}|{name}&quot;
           }
         }
       },
       &quot;fields&quot;: {
-        &quot;internalId&quot;: &quot;{group.accountNumber}|{date}|{amount}|{description}&quot;,
+        &quot;internalId&quot;: &quot;transactionId&quot;,
         &quot;date&quot;: &quot;date&quot;,
-        &quot;amount&quot;: &quot;amount&quot;,
-        &quot;description&quot;: &quot;description&quot;,
-        &quot;type&quot;: &quot;type&quot;,
-        &quot;location&quot;: &quot;location&quot;,
-        &quot;card&quot;: &quot;card&quot;,
-        &quot;account&quot;: &quot;{group.accountNumber}&quot;
+        &quot;amount&quot;: &quot;amount.amount&quot;,
+        &quot;currency&quot;: &quot;amount.currency&quot;,
+        &quot;description&quot;: &quot;name&quot;,
+        &quot;type&quot;: &quot;merchantCategory&quot;,
+        &quot;location&quot;: &quot;city&quot;,
+        &quot;card&quot;: &quot;cardNumber&quot;,
+        &quot;account&quot;: &quot;{group.id}&quot;
       }
     },
     {
@@ -438,37 +423,20 @@
       ],
       &quot;api&quot;: {
         &quot;list&quot;: {
-          &quot;from&quot;: &quot;html&quot;,
-          &quot;path&quot;: &quot;/cs/Satellite&quot;,
-          &quot;method&quot;: &quot;POST&quot;,
+          &quot;path&quot;: &quot;/app/me/cards/{group.id}/statements&quot;,
+          &quot;itemsPath&quot;: &quot;results[].statements&quot;,
           &quot;paging&quot;: &quot;none&quot;,
-          &quot;params&quot;: {
-            &quot;pagename&quot;: &quot;ECOM_SiteEntry/WZPRI/CardDetail/ExtractOnScreen&quot;
-          },
-          &quot;body&quot;: &quot;cardNumber={group.cardNumber}&amp;accountNumber={group.accountNumber}&amp;securityToken={csrf}&quot;,
-          &quot;rows&quot;: {
-            &quot;each&quot;: &quot;&lt;option[^&gt;]*data-statementDate=\&quot;([^\&quot;]+)\&quot;[^&gt;]*data-inRepository=\&quot;true\&quot;[^&gt;]*data-docId=\&quot;([^\&quot;]+)\&quot;[^&gt;]*data-fileName=\&quot;([^\&quot;]+)\&quot;&quot;,
-            &quot;fields&quot;: {
-              &quot;statementDate&quot;: {
-                &quot;group&quot;: 1
-              },
-              &quot;docId&quot;: {
-                &quot;group&quot;: 2
-              },
-              &quot;fileName&quot;: {
-                &quot;group&quot;: 3
-              }
-            }
-          },
           &quot;maxAgeDays&quot;: 90
         }
       },
       &quot;fields&quot;: {
-        &quot;internalId&quot;: &quot;{group.accountNumber}|{statementDate}&quot;,
-        &quot;date&quot;: &quot;statementDate&quot;,
-        &quot;account&quot;: &quot;{group.accountNumber}&quot;,
+        &quot;internalId&quot;: &quot;{group.id}|{date}&quot;,
+        &quot;date&quot;: &quot;date&quot;,
+        &quot;periodStart&quot;: &quot;billingPeriod.start&quot;,
+        &quot;periodEnd&quot;: &quot;billingPeriod.end&quot;,
+        &quot;account&quot;: &quot;{group.id}&quot;,
         &quot;type&quot;: &quot;Extracto&quot;,
-        &quot;description&quot;: &quot;Extracto {statementDate}&quot;
+        &quot;description&quot;: &quot;Extracto {date}&quot;
       },
       &quot;formats&quot;: [
         {
@@ -476,7 +444,7 @@
           &quot;name&quot;: &quot;PDF&quot;,
           &quot;api&quot;: {
             &quot;pdf&quot;: {
-              &quot;path&quot;: &quot;/cs/Satellite/{fileName}?pagename=ECOM_SiteEntry/WZPRI/DownloadIC2File&amp;d=Touch&amp;documentId={docId}&amp;fileName={fileName}&amp;statementDate={statementDate}&amp;accountNumber={group.accountNumber}&amp;customerNumber=null&amp;securityToken={csrf}&quot;,
+              &quot;path&quot;: &quot;/app/me/cards/{group.id}/statements/download?date={date}&quot;,
               &quot;method&quot;: &quot;GET&quot;,
               &quot;ext&quot;: &quot;pdf&quot;
             }
@@ -487,7 +455,7 @@
           &quot;name&quot;: &quot;Excel&quot;,
           &quot;api&quot;: {
             &quot;pdf&quot;: {
-              &quot;path&quot;: &quot;/cs/Satellite/movimientosExtracto.xls?pagename=ECOM_SiteEntry/WZPRI/General/DownloadXLSFileExtract&amp;d=Touch&amp;fileName=movimientosExtracto.xls&amp;accountNumber={group.accountNumber}&amp;date={statementDate}&amp;isPrincipalAccount=true&amp;securityToken={csrf}&quot;,
+              &quot;path&quot;: &quot;/app/me/cards/{group.id}/statements/transactions/download?date={date}&amp;movementType=TRANSACTIONS&quot;,
               &quot;method&quot;: &quot;GET&quot;,
               &quot;ext&quot;: &quot;xls&quot;
             }
@@ -497,6 +465,20 @@
     }
   ],
   &quot;changelog&quot;: [
+    {
+      &quot;version&quot;: &quot;2026-12-02.1&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Needs Habeas 0.10.13.5 or newer, which recognises the movements and statements you already have even though the new site names them differently, so they are not saved or sent again.&quot;,
+        &quot;es&quot;: &quot;Requiere Habeas 0.10.13.5 o posterior, que reconoce los movimientos y extractos que ya tienes aunque la web nueva los nombre de otra forma, así que no se guardan ni se envían otra vez.&quot;
+      }
+    },
+    {
+      &quot;version&quot;: &quot;2026-12-02&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Works with WiZink's new website. The old one no longer exists, so syncing had stopped. Movements (this period and the last 90 days) and statements (PDF and Excel) are read again, speaking to the new site exactly as its own pages do. Your account selection is kept. Each card's identity on the site has changed, so a destination that maps accounts by identifier may need to be pointed at the cards once more. Needs Habeas 0.10.13.3 or newer.&quot;,
+        &quot;es&quot;: &quot;Funciona con la nueva web de WiZink. La antigua ya no existe, así que la sincronización se había parado. Vuelven a leerse los movimientos (este periodo y los últimos 90 días) y los extractos (PDF y Excel), hablando con la web nueva exactamente igual que sus propias páginas. Se conserva tu selección de cuentas. La identidad de cada tarjeta en la web ha cambiado, así que un destino que asocie cuentas por identificador puede necesitar que le vuelvas a indicar las tarjetas. Requiere Habeas 0.10.13.3 o posterior.&quot;
+      }
+    },
     {
       &quot;version&quot;: &quot;2026-09-15&quot;,
       &quot;changes&quot;: {
@@ -540,7 +522,7 @@
       }
     }
   ],
-  &quot;minVersion&quot;: &quot;0.10.7.3&quot;,
+  &quot;minVersion&quot;: &quot;0.10.13.5&quot;,
   &quot;content&quot;: {
     &quot;en&quot;: {
       &quot;slug&quot;: &quot;wizink-statements&quot;,
@@ -595,11 +577,11 @@
       <h2>Qué ha cambiado en esta fuente</h2>
       <p>Esta fuente es una definición pública y cada cambio queda registrado. De lo más reciente a lo más antiguo:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-02.1</span> — Requiere Habeas 0.10.13.5 o posterior, que reconoce los movimientos y extractos que ya tienes aunque la web nueva los nombre de otra forma, así que no se guardan ni se envían otra vez.</li>
+        <li class="rev"><span class="ver">2026-12-02</span> — Funciona con la nueva web de WiZink. La antigua ya no existe, así que la sincronización se había parado. Vuelven a leerse los movimientos (este periodo y los últimos 90 días) y los extractos (PDF y Excel), hablando con la web nueva exactamente igual que sus propias páginas. Se conserva tu selección de cuentas. La identidad de cada tarjeta en la web ha cambiado, así que un destino que asocie cuentas por identificador puede necesitar que le vuelvas a indicar las tarjetas. Requiere Habeas 0.10.13.3 o posterior.</li>
         <li class="rev"><span class="ver">2026-09-15</span> — Vuelven a recogerse los movimientos de tarjeta de este mes. Habían dejado de aparecer: el cambio que quitó los cargos pendientes provisionales se llevó por delante todo el periodo actual sin facturar, así que una compra no aparecía hasta que cerraba su extracto mensual. Ahora el periodo actual se lee de nuevo — solo sus movimientos ya confirmados, nunca los que están «pendientes de confirmar», que siguen siendo provisionales hasta que se liquidan. Un movimiento sigue contando una sola vez: cuando el cargo de este mes aparezca luego en su extracto, su identidad estable hace que los dos sean uno. Requiere Habeas 0.10.7.3 o posterior.</li>
         <li class="rev"><span class="ver">2026-08-28</span> — Ya no se recogen los cargos pendientes, y cada movimiento conserva la misma identidad entre sincronizaciones. Un cargo pendiente es provisional — su importe, su fecha y su texto todavía pueden cambiar — y WiZink lo lista una segunda vez dentro del extracto que lo liquida, así que la misma compra se guardaba dos veces. A partir de ahora un movimiento se recoge una sola vez, desde su extracto y con sus valores definitivos. Su identidad, además, se construye con lo que significan los valores y no con cómo los pintaba la web, así que un cambio de estilo en la página ya no puede convertir un movimiento en dos. Una consecuencia, una sola vez: en la primera sincronización tras esta actualización tus movimientos de tarjeta se tratan como nuevos, porque su identidad ha cambiado.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Registra la autoría: la sesión la grabó y la definición la escribió el mantenedor. No cambia la extracción.</li>
-        <li class="rev"><span class="ver">2026-08-08</span> — Sin cambios en lo que extrae esta fuente. Esta versión le dio su página de guía en habeas.dev.</li>
-        <li class="rev"><span class="ver">2026-07-10</span> — Los extractos ahora muestran una etiqueta legible («Extracto &lt;fecha&gt;») en lugar del identificador interno, y llevan el tipo «Extracto».</li>
       </ul>
       <p class="lead"><a href="undefined#wizink-es">Ver el historial completo en el catálogo →</a></p>
 
