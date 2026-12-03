@@ -15,7 +15,7 @@
   },
   "domain": "dia.es",
   "country": "ES",
-  "version": "2026-08-26",
+  "version": "2026-12-03",
   "categories": [
     "grocery"
   ],
@@ -30,10 +30,20 @@
   "api": {
     "host": "https://www.dia.es",
     "list": {
-      "path": "/my-account/tickets",
-      "from": "html",
-      "paging": "none",
-      "itemsPath": "INITIAL_STATE.ticketsList"
+      "path": "/api/v3/eservice-back/customer/current/tickets/reduced",
+      "paging": "offset",
+      "itemsPath": "tickets",
+      "offsetParam": "offset",
+      "offsetStart": 0,
+      "offsetStep": 6,
+      "params": {
+        "page_size": "6"
+      },
+      "headers": {
+        "x-requested-with": "XMLHttpRequest",
+        "x-locale": "es"
+      },
+      "referer": "https://www.dia.es/my-account/tickets"
     },
     "detail": {
       "path": "/api/v3/eservice-back/customer/current/tickets/{internalId}?begin={detail_params.begin}&business={detail_params.business}&country={detail_params.country}&pos={detail_params.pos}&store={detail_params.store}",
@@ -59,6 +69,13 @@
   },
   "schema": "receipt@1",
   "changelog": [
+    {
+      "version": "2026-12-03",
+      "changes": {
+        "en": "Downloads all your tickets. It used to get only the six most recent, the ones the page shows before you scroll; it now asks for the rest six at a time, like the page does.",
+        "es": "Descarga todos tus tickets. Antes solo bajaba los seis más recientes, los que la página muestra antes de hacer scroll; ahora pide el resto de seis en seis, como hace la página."
+      }
+    },
     {
       "version": "2026-08-26",
       "changes": {
