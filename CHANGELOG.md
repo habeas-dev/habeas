@@ -10,17 +10,11 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
-### Added
-- **An options menu ("⋯") on every document in the Archive.** It gathers what you can do with that one
-  document:
-  - view its file in each destination that holds it;
-  - send it to any of your destinations, even if it was already sent there;
-  - select several documents, to act on them together;
-  - see its details.
-
-  Sending a document on its own, or selecting several, used to need a long-press that was easy to miss. The
-  same menu, without the options that make no sense there, is also in the document's detail panel and in
-  the file preview.
+### Changed
+- **The Archive's selection checkboxes are always visible**, on every document and every group heading.
+  Ticking one starts a selection, so you can send those documents to a destination or act on several at
+  once. Before, the checkboxes only appeared after a long-press or the "Select" button, which was easy to
+  miss. Clicking anywhere else on a document still opens its details.
 
 ## [0.10.14] — 2026-12-02
 
