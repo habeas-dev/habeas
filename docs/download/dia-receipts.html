@@ -180,7 +180,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/download/dia-receipts.html"
   },
-  "dateModified": "2026-08-26",
+  "dateModified": "2026-12-03",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -246,7 +246,7 @@
       <div class="card">
         <h2>About this source</h2>
         <dl>
-          <dt>Version</dt><dd>2026-08-26</dd>
+          <dt>Version</dt><dd>2026-12-03</dd>
           <dt>Trust</dt><dd>community</dd>
           <dt>Coverage</dt><dd>ES</dd>
           <dt>Licence</dt><dd>CC0-1.0</dd>
@@ -285,7 +285,7 @@
   },
   &quot;domain&quot;: &quot;dia.es&quot;,
   &quot;country&quot;: &quot;ES&quot;,
-  &quot;version&quot;: &quot;2026-08-26&quot;,
+  &quot;version&quot;: &quot;2026-12-03&quot;,
   &quot;categories&quot;: [
     &quot;grocery&quot;
   ],
@@ -300,10 +300,20 @@
   &quot;api&quot;: {
     &quot;host&quot;: &quot;https://www.dia.es&quot;,
     &quot;list&quot;: {
-      &quot;path&quot;: &quot;/my-account/tickets&quot;,
-      &quot;from&quot;: &quot;html&quot;,
-      &quot;paging&quot;: &quot;none&quot;,
-      &quot;itemsPath&quot;: &quot;INITIAL_STATE.ticketsList&quot;
+      &quot;path&quot;: &quot;/api/v3/eservice-back/customer/current/tickets/reduced&quot;,
+      &quot;paging&quot;: &quot;offset&quot;,
+      &quot;itemsPath&quot;: &quot;tickets&quot;,
+      &quot;offsetParam&quot;: &quot;offset&quot;,
+      &quot;offsetStart&quot;: 0,
+      &quot;offsetStep&quot;: 6,
+      &quot;params&quot;: {
+        &quot;page_size&quot;: &quot;6&quot;
+      },
+      &quot;headers&quot;: {
+        &quot;x-requested-with&quot;: &quot;XMLHttpRequest&quot;,
+        &quot;x-locale&quot;: &quot;es&quot;
+      },
+      &quot;referer&quot;: &quot;https://www.dia.es/my-account/tickets&quot;
     },
     &quot;detail&quot;: {
       &quot;path&quot;: &quot;/api/v3/eservice-back/customer/current/tickets/{internalId}?begin={detail_params.begin}&amp;business={detail_params.business}&amp;country={detail_params.country}&amp;pos={detail_params.pos}&amp;store={detail_params.store}&quot;,
@@ -329,6 +339,13 @@
   },
   &quot;schema&quot;: &quot;receipt@1&quot;,
   &quot;changelog&quot;: [
+    {
+      &quot;version&quot;: &quot;2026-12-03&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Downloads all your tickets. It used to get only the six most recent, the ones the page shows before you scroll; it now asks for the rest six at a time, like the page does.&quot;,
+        &quot;es&quot;: &quot;Descarga todos tus tickets. Antes solo bajaba los seis más recientes, los que la página muestra antes de hacer scroll; ahora pide el resto de seis en seis, como hace la página.&quot;
+      }
+    },
     {
       &quot;version&quot;: &quot;2026-08-26&quot;,
       &quot;changes&quot;: {
@@ -404,6 +421,7 @@
       <h2>What has changed in this source</h2>
       <p>This source is a public definition, and every change to it is on the record. Most recent first:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-03</span> — Downloads all your tickets. It used to get only the six most recent, the ones the page shows before you scroll; it now asks for the rest six at a time, like the page does.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Records authorship: the session was recorded and the definition written by the maintainer. No change to extraction.</li>
         <li class="rev"><span class="ver">2026-08-08</span> — No change to what this source extracts. This version gave it its guide page on habeas.dev.</li>
         <li class="rev"><span class="ver">2026-07-08</span> — Receipts from the SSR (Vike); per-item PDF invoice.</li>
