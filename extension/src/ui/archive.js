@@ -36,6 +36,7 @@ import { recordsToQif, qifFileName } from '../lib/qif.js';
 import { applyI18n, t } from '../lib/i18n.js';
 import { esc } from '../lib/esc.js';
 import { cardClickAction } from './cardclick.js';
+import { docSinkStatus } from './docsinks.js';
 
 const $ = (s) => document.querySelector(s);
 let ADAPTERS = {}, CFG = {}, RETRIEVABLE = [];
@@ -765,6 +766,10 @@ function openDrawer(r) {
       : 'archive_delivered_data';
     body += `<div class="actions-note">${esc(t(note))}</div>`;
   }
+  // Send THIS document to one destination, and see which destinations already hold it (per the delivery ledger).
+  const dws = docSinkStatus(compatibleSinks(r.adapter), r.delivered);
+  if (dws.length) body += `<div class="dwsinks"><div class="dwhead">${esc(t('archive_dw_send_head'))}</div>${dws.map(({ sink, has }) =>
+    `<div class="dwsink"><span class="ai">${sinkIcon(sink)}</span><span class="grow">${esc(sinkLabel(sink))}<small class="${has ? 'has' : 'miss'}">${esc(t(has ? 'archive_dw_has' : 'archive_dw_missing'))}</small></span><button class="refbtn" data-dwsend="${esc(sink.id)}">${esc(t(has ? 'archive_dw_resend' : 'archive_dw_send'))}</button></div>`).join('')}</div>`;
   body += `<div class="detail" id="dw-detail" hidden></div>`; // filled from the stored JSON detail on demand
   body += `<button class="rawtoggle" id="rawtoggle">${esc(t('archive_raw_show'))}</button><pre class="raw" id="rawbox" hidden></pre>`;
   const b = $('#dw-body'); b.innerHTML = body;
@@ -772,6 +777,11 @@ function openDrawer(r) {
   b.dataset.i = String(CURDOCS.indexOf(r));
   const rb = $('#rawbox'); rb.textContent = JSON.stringify(r.record, null, 2);
   $('#rawtoggle').onclick = () => { rb.hidden = !rb.hidden; };
+  b.querySelectorAll('[data-dwsend]').forEach((el) => { el.onclick = () => {
+    b.querySelectorAll('[data-dwsend]').forEach((x) => { x.disabled = true; });
+    el.textContent = t('archive_sending_n', ['1']); // the status line sits behind the panel: show progress here
+    sendDocs(el.dataset.dwsend, [r]);
+  }; });
   b.querySelectorAll('[data-act]').forEach((el) => { el.onclick = () => {
     const [, sinkId, ext] = el.dataset.act.split(':');
     const sink = (CFG.sinks || []).find((s) => s.id === sinkId);
@@ -1121,12 +1131,17 @@ async function onManageAccounts(opts = {}) {
 // Send the HAND-PICKED documents (selection mode) to a destination, from the store. Delivers each record's
 // manifest and re-fetches its file when the source can still produce it (background sendStoredDocs).
 async function sendSelected(sinkId, opts = {}) {
+  return sendDocs(sinkId, CURDOCS.filter((r) => PICKED.has(r.internalId)), opts);
+}
+// The one send path, for the selection bar (the picked documents) and the detail panel (one document).
+async function sendDocs(sinkId, rows, opts = {}) {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) return;
   const sink = (CFG.sinks || []).find((s) => s.id === sinkId); if (!sink) return;
   // Pass the picked docs' RECORDS (which THIS page already read from the archive) to the background — so it
   // doesn't have to re-read the store, which the service worker can't always do (a Dropbox/folder-backed archive
   // isn't readable from the background the way it is from a page). The background just fetches files + delivers.
-  const docs = CURDOCS.filter((r) => PICKED.has(r.internalId)).map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '' }));
+  const reopen = $('#drawer').classList.contains('on') && rows.length === 1 ? rows[0].internalId : null;
+  const docs = rows.map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '' }));
   if (!docs.length) { $('#astatus').textContent = t('nothing_selected'); return; }
   beginOp(() => chrome.runtime.sendMessage({ type: 'habeas:stop' })); // Stop → abort the background op
   $('#astatus').textContent = t('archive_sending_n', [String(docs.length)]);
@@ -1148,6 +1163,8 @@ async function sendSelected(sinkId, opts = {}) {
     endOp();
     PICKED.clear(); SELECTING = false;
     await reloadCurrent(); // just this source — not a full-tree re-hydrate
+    // Sent from the detail panel → show it again with the destinations' fresh state.
+    if (reopen != null) { const again = CURDOCS.find((x) => x.internalId === reopen); if (again) openDrawer(again); }
     // Resolve any still-"PDF?" cards (ledger-skipped docs got no exts this run) by probing the retrievable sink.
     if (PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }

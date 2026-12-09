@@ -10,6 +10,11 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **Send one document from its detail panel.** Opening a document now lists every destination that accepts
+  it, says for each whether it already has the document or not yet, and offers "Send" or "Send again". The
+  panel refreshes with the new state once the send finishes.
+
 ### Changed
 - **The Archive's selection checkboxes are always visible**, on every document and every group heading.
   Ticking one starts a selection, so you can send those documents to a destination or act on several at

@@ -3960,5 +3960,20 @@
   },
   "archive_select_doc": {
     "message": "Seleccionar este documento"
+  },
+  "archive_dw_send_head": {
+    "message": "Enviar a"
+  },
+  "archive_dw_has": {
+    "message": "✓ Ya lo tiene"
+  },
+  "archive_dw_missing": {
+    "message": "Aún no enviado"
+  },
+  "archive_dw_send": {
+    "message": "Enviar"
+  },
+  "archive_dw_resend": {
+    "message": "Reenviar"
   }
 }

@@ -3960,5 +3960,20 @@
   },
   "archive_select_doc": {
     "message": "Select this document"
+  },
+  "archive_dw_send_head": {
+    "message": "Send to"
+  },
+  "archive_dw_has": {
+    "message": "✓ Already has it"
+  },
+  "archive_dw_missing": {
+    "message": "Not sent yet"
+  },
+  "archive_dw_send": {
+    "message": "Send"
+  },
+  "archive_dw_resend": {
+    "message": "Send again"
   }
 }
