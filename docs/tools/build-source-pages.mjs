@@ -519,6 +519,7 @@ ${JSON.stringify(articleLd, null, 2)}
   </script>
   <!-- Analytics: self-hosted Umami (cookieless, no PII) — first-party under habeas.dev -->
   <script defer src="https://analytics.habeas.dev/script.js" data-website-id="84a75f7a-c014-4ce8-a3be-1f8dd1899a28" data-domains="habeas.dev"></script>
+  <script defer src="/track.js"></script>
 </head>
 <body>
   <header>
@@ -694,6 +695,7 @@ ${alts}
   <meta name="twitter:card" content="summary_large_image" />
   <!-- Analytics: self-hosted Umami (cookieless, no PII) — first-party under habeas.dev -->
   <script defer src="https://analytics.habeas.dev/script.js" data-website-id="84a75f7a-c014-4ce8-a3be-1f8dd1899a28" data-domains="habeas.dev"></script>
+  <script defer src="/track.js"></script>
 </head>
 <body>
   <header>
