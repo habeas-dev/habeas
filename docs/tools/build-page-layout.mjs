@@ -31,6 +31,10 @@ const PAGES = [
   { file: 'docs/terms.html',             mode: 'head', toc: 'On this page' },
   { file: 'docs/es/privacidad.html',     mode: 'head', toc: 'En esta página' },
   { file: 'docs/es/terminos.html',       mode: 'head', toc: 'En esta página' },
+  { file: 'docs/data-portability.html',                    mode: 'band', kicker: 'Your data, your right', toc: 'On this page' },
+  { file: 'docs/es/portabilidad-de-datos.html',            mode: 'band', kicker: 'Tus datos, tu derecho', toc: 'En esta página' },
+  { file: 'docs/choosing-a-data-export-tool.html',         mode: 'band', kicker: 'Choosing a tool',       toc: 'On this page' },
+  { file: 'docs/es/elegir-herramienta-exportar-datos.html',mode: 'band', kicker: 'Elegir herramienta',    toc: 'En esta página' },
 ];
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

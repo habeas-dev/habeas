@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Portabilidad de datos (RGPD): cómo pedir tus datos a una empresa</title>
+  <meta name="description" content="El derecho a la portabilidad del RGPD (art. 20) explicado: qué cubre, cómo pedir tus datos, modelo de solicitud, plazos y qué hacer si la empresa no tiene exportación." />
+  <link rel="canonical" href="https://habeas.dev/es/portabilidad-de-datos.html" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .doc { max-width: 780px; margin: 0 auto; padding: 8px 20px 64px; }
+    .doc h2 { font-size: 1.25rem; margin: 32px 0 8px; }
+    .doc p, .doc li { line-height: 1.65; }
+    .doc ul, .doc ol { padding-left: 1.2em; }
+    .doc li { margin: 6px 0; }
+    .doc .lead { color: var(--muted, #888); margin: 0 0 24px; max-width: 720px; }
+    .doc .byline { color: var(--muted, #888); font-size: .9rem; margin: 0 0 18px; }
+    .doc .box { border: 1px solid var(--line, #3333); border-radius: 10px; padding: 14px 16px; margin: 18px 0; }
+    .doc table.cmp { border-collapse: collapse; width: 100%; font-size: .92rem; margin: 12px 0; }
+    .doc table.cmp th, .doc table.cmp td { border-bottom: 1px solid var(--line, #3333); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .doc table.cmp td:first-child { font-weight: 600; }
+    .doc a { color: inherit; }
+  </style>
+  <!-- Analytics: self-hosted Umami (cookieless, no PII) — first-party under habeas.dev -->
+  <script defer src="https://analytics.habeas.dev/script.js" data-website-id="84a75f7a-c014-4ce8-a3be-1f8dd1899a28" data-domains="habeas.dev"></script>
+  <script defer src="/track.js"></script>
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://habeas.dev/es/portabilidad-de-datos.html" />
+  <meta property="og:title" content="Portabilidad de datos (RGPD): cómo pedir tus datos a una empresa" />
+  <meta property="og:description" content="El derecho a la portabilidad del RGPD (art. 20) explicado: qué cubre, cómo pedir tus datos, modelo de solicitud, plazos y qué hacer si la empresa no tiene exportación." />
+  <meta property="og:image" content="https://habeas.dev/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="Habeas" />
+  <meta property="article:published_time" content="2026-12-10" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="alternate" hreflang="en" href="https://habeas.dev/data-portability.html" />
+  <link rel="alternate" hreflang="es" href="https://habeas.dev/es/portabilidad-de-datos.html" />
+  <link rel="alternate" hreflang="x-default" href="https://habeas.dev/data-portability.html" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "inLanguage": "es",
+  "headline": "Portabilidad de datos: cómo pedir tus datos a una empresa",
+  "description": "El derecho a la portabilidad del RGPD (art. 20) explicado: qué cubre, cómo pedir tus datos, modelo de solicitud, plazos y qué hacer si la empresa no tiene exportación.",
+  "datePublished": "2026-12-10",
+  "dateModified": "2026-12-10",
+  "author": {
+    "@type": "Person",
+    "name": "David Marín"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Habeas",
+    "url": "https://habeas.dev/"
+  },
+  "mainEntityOfPage": "https://habeas.dev/es/portabilidad-de-datos.html",
+  "image": "https://habeas.dev/og-image.png"
+}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/logo-light.svg" />
+        <img class="logo" src="/logo.svg" alt="Habeas" />
+      </picture>
+      <span class="name">Habeas</span>
+      <nav>
+        <a href="/">Inicio</a>
+        <a href="/es/por-que-habeas.html">Por qué Habeas</a>
+        <a href="/sources.html">Fuentes</a>
+        <a href="/es/desarrolladores.html">Desarrolladores</a>
+        <a href="/architecture.html">Arquitectura</a>
+        <a href="/es/privacidad.html">Privacidad</a>
+        <a href="/es/terminos.html">Términos</a>
+        <a href="https://github.com/habeas-dev/habeas">GitHub</a>
+        <span class="langswitch" role="group" aria-label="Idioma">
+          <button data-lang="en" aria-pressed="false">EN</button>
+          <button data-lang="es" aria-pressed="true">ES</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">Tus datos, tu derecho</p>
+      <h1>Portabilidad de datos: cómo pedir tus datos a una empresa</h1>
+      <p class="lead">Qué te dan de verdad los artículos 15 y 20 del RGPD, cómo pedirlo, un modelo de solicitud para copiar y qué hacer cuando el derecho existe pero el botón de exportar no.</p>
+    </div>
+  </section>
+
+  <main class="doc has-toc">
+    <div class="docgrid">
+      <!-- toc:start -->
+      <nav class="toc" aria-label="En esta página">
+        <a href="#que-dice-la-ley">Qué dice la ley: dos derechos que se suelen confundir</a>
+        <a href="#que-entra-y-que-no">Qué entra en la portabilidad (y qué no)</a>
+        <a href="#como-pedirlo">Cómo pedirlo, paso a paso</a>
+        <a href="#modelo">Un modelo de solicitud</a>
+        <a href="#lo-que-te-llega">Lo que te va a llegar (siendo realistas)</a>
+        <a href="#habeas-data">«Habeas data»: de dónde viene el nombre</a>
+        <a href="#cuando-no-hay-boton">Cuando el derecho existe pero el botón no</a>
+      </nav>
+      <!-- toc:end -->
+      <div class="doccol">
+<p class="byline">Por David Marín · 10 de diciembre de 2026</p>
+<p>Carrefour guarda mis tickets en su web. Puedo ver lo que compré hace meses, con su fecha, su tienda y su importe. Lo que no puedo hacer es llevármelos de una forma razonable: se descargan de uno en uno, y a partir de cierta antigüedad ya no hay PDF que bajar. Vamos, que los datos son míos, los veo, y aun así no los tengo.</p>
+<p>No es un caso raro. Es lo normal. Bancos, tarjetas de tienda, compañías de luz, operadoras, peajes… Casi todos te enseñan tu historial y casi ninguno te deja quedártelo de una forma razonable. Y es curioso, porque en Europa hay una ley que dice exactamente lo contrario desde 2018.</p>
+<div class="box"><strong>Aviso:</strong> no soy abogado, así que puedo equivocarme en algún matiz. Lo que sigue es lo que dice el Reglamento General de Protección de Datos (RGPD) leído por alguien que lleva meses peleándose con el problema desde el lado técnico. Si tu caso tiene aristas, consulta a alguien que sí lo sea.</div>
+
+<h2 id="que-dice-la-ley">Qué dice la ley: dos derechos que se suelen confundir</h2>
+<p>El RGPD te da dos derechos distintos que a menudo se mezclan, y conviene separarlos porque sirven para cosas diferentes.</p>
+<p>El <strong>derecho de acceso</strong> (artículo 15) te permite pedir a una empresa que te confirme si trata datos tuyos y, si es así, que te dé una copia. Una copia de todo: lo que les diste, lo que han observado de ti y lo que han deducido. La primera copia es gratis. Es el derecho «enséñame qué sabes de mí».</p>
+<p>El <strong>derecho a la portabilidad</strong> (artículo 20) es más estrecho y más útil a la vez. Te permite recibir los datos que tú has proporcionado «en un formato estructurado, de uso común y lectura mecánica», y llevártelos a otro sitio. Incluso, cuando sea técnicamente posible, pedir que se los manden directamente a otro responsable. Es el derecho «dámelo de forma que lo pueda usar».</p>
+<p>La diferencia importa. Con el de acceso te pueden mandar un PDF de 40 páginas que hay que leer a mano. Con el de portabilidad, en teoría, te tienen que mandar algo que una máquina pueda procesar: un CSV, un JSON, un XML… Algo que puedas meter en tu hoja de cálculo o en tu programa de contabilidad sin teclear nada.</p>
+
+<h2 id="que-entra-y-que-no">Qué entra en la portabilidad (y qué no)</h2>
+<p>El artículo 20 tiene tres condiciones, y las tres tienen que cumplirse:</p>
+<ul>
+  <li>Que sean datos <strong>que tú has proporcionado</strong>. Las autoridades europeas (las directrices del antiguo Grupo del Artículo 29) lo interpretan de forma amplia: no solo lo que escribiste en un formulario, también lo que la empresa ha observado de tu actividad. Tu historial de compras o tus movimientos entran.</li>
+  <li>Que el tratamiento se base en tu <strong>consentimiento o en un contrato</strong> contigo. Tu cuenta del banco o tu tarjeta de fidelización son contratos, así que normalmente se cumple.</li>
+  <li>Que el tratamiento sea <strong>automatizado</strong>. Si está en un ordenador, lo es.</li>
+</ul>
+<p>Lo que se queda fuera son los datos <em>inferidos</em>: tu perfil de riesgo, la categoría de cliente que te han asignado, la predicción de lo que vas a comprar. Eso es suyo (aunque puedes conocerlo por el derecho de acceso). Tampoco puede la portabilidad perjudicar los derechos de terceros, lo que a veces complica las cuentas compartidas.</p>
+<p>Por cierto: lo que te tienen que dar son los <em>datos</em>, no necesariamente los documentos. Si pides la portabilidad de tus tickets, es perfectamente legal que te manden una tabla con fechas e importes y ni un solo PDF. Ojo con esto, porque para Hacienda o para una garantía lo que vale es el documento.</p>
+
+<h2 id="como-pedirlo">Cómo pedirlo, paso a paso</h2>
+<ol>
+  <li><strong>Busca a quién dirigirte.</strong> La política de privacidad de la empresa tiene que indicar cómo ejercer tus derechos: suele ser un correo tipo <code>privacidad@</code> o <code>dpo@</code>, un formulario en el área de cliente o una dirección postal. Si tienen delegado de protección de datos (DPO), mejor a él.</li>
+  <li><strong>Identifícate, pero sin pasarte.</strong> Pueden pedirte lo necesario para saber que eres tú. Si lo pides desde el correo con el que tienes la cuenta, a menudo basta. Si te piden una copia del DNI, es legítimo; si te piden cosas desproporcionadas, no.</li>
+  <li><strong>Di qué derecho ejerces y qué datos quieres.</strong> Cita el artículo 20 por su número. Sé concreto: «mis tickets de compra desde 2023», no «todo». Pide expresamente el formato (CSV o JSON) y, si quieres los documentos, pídelos también, apoyándote en el artículo 15.</li>
+  <li><strong>Apunta la fecha.</strong> Tienen <strong>un mes</strong> para responder (artículo 12.3). Pueden alargarlo dos meses más si la solicitud es compleja, pero tienen que avisarte dentro del primer mes y explicar por qué.</li>
+  <li><strong>Si no contestan o contestan mal, reclama.</strong> En España, ante la <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>. La reclamación es gratuita y se hace por la sede electrónica. En otros países de la UE, ante la autoridad nacional equivalente.</li>
+</ol>
+<p>Y es gratis. La empresa solo puede cobrarte (o negarse) si tu solicitud es «manifiestamente infundada o excesiva», y eso tiene que demostrarlo ella. Pedir tus tickets una vez no es excesivo.</p>
+
+<h2 id="modelo">Un modelo de solicitud</h2>
+<p>Algo así sirve. Cámbialo a tu gusto:</p>
+<div class="box"><p style="margin:0">Asunto: Ejercicio del derecho a la portabilidad (art. 20 RGPD)</p>
+<p>Soy titular de la cuenta asociada a este correo. En virtud del artículo 20 del Reglamento (UE) 2016/679, solicito que me remitan, en un formato estructurado, de uso común y lectura mecánica (CSV o JSON), los datos personales que he facilitado y que se generan con mi actividad como cliente, en particular [mis tickets de compra / mis movimientos / mis facturas] desde [fecha].</p>
+<p>Al amparo del artículo 15, solicito además copia de los documentos asociados ([tickets / facturas / extractos]) en PDF.</p>
+<p style="margin-bottom:0">Les recuerdo que disponen de un mes para responder, conforme al artículo 12.3. Un saludo.</p></div>
+
+<h2 id="lo-que-te-llega">Lo que te va a llegar (siendo realistas)</h2>
+<p>Aquí viene la parte menos bonita. La ley está bien. La práctica… depende muchísimo de la empresa.</p>
+<p>Las grandes plataformas tecnológicas tienen esto bastante resuelto, porque llevan años recibiendo estas solicitudes: un botón, un ZIP, a veces en minutos. Un supermercado, una financiera o una eléctrica suelen tardar semanas, y lo que mandan puede ser cualquier cosa: una hoja de cálculo con columnas sin explicar, un PDF con una tabla dentro (que de «lectura mecánica» tiene poco) o, en el peor caso, una carta diciendo que ya puedes consultar tus datos en el área de cliente. Que es exactamente donde estaban.</p>
+<p>Y aunque te lo manden perfecto, es una foto fija. El mes que viene tendrás tickets nuevos y vuelta a empezar: otra solicitud, otro mes de espera. La portabilidad del RGPD está pensada para cambiarte de proveedor una vez, no para tener tu archivo al día.</p>
+
+<h2 id="habeas-data">«Habeas data»: de dónde viene el nombre</h2>
+<p>Si el nombre del proyecto te suena a latín de juzgado, es porque lo es. El <em>habeas corpus</em> («que tengas el cuerpo») es la garantía clásica contra la detención arbitraria: quien te tiene retenido tiene que presentarte ante un juez. El <em>habeas data</em> («que tengas los datos») es su versión moderna, y nació en Latinoamérica: la Constitución de Brasil de 1988 la recogió como acción constitucional, y detrás vinieron otras, como la de Argentina en 1994. Es el derecho de cualquier persona a saber qué datos suyos guarda alguien, y a exigir que se corrijan o se borren.</p>
+<p>En Europa no lo llamamos así (aquí decimos «derechos ARCO», y ahora derechos del RGPD), pero la idea es la misma. Y me pareció un buen nombre para una herramienta cuyo único propósito es que tus datos acaben en tus manos.</p>
+
+<h2 id="cuando-no-hay-boton">Cuando el derecho existe pero el botón no</h2>
+<p>Aquí es donde entra Habeas, y voy a ser claro sobre lo que es y lo que no es.</p>
+<p>Habeas no ejerce el artículo 20 por ti. No manda solicitudes ni sustituye a la AEPD. Lo que hace es más modesto y, en el día a día, más práctico: es una extensión de navegador que, mientras tú tienes abierta tu sesión en la web del servicio, recoge los mismos documentos que ya puedes ver (tickets, facturas, extractos, movimientos) y los guarda donde tú digas: una carpeta de tu disco, tu Google Drive, Dropbox, un servidor WebDAV… Con el PDF original cuando existe, y con los datos en forma estructurada para que puedas hacer cuentas con ellos.</p>
+<p>No guarda tu contraseña (inicias sesión tú, como siempre, y resuelves tú el SMS o la app del banco). Tus documentos no pasan por ningún servidor nuestro. Y como es código abierto, cualquiera puede comprobar que esto es verdad en vez de creérselo.</p>
+<p>La diferencia con una solicitud del RGPD es el ritmo: en vez de una foto al mes, si activas el modo automático, cada vez que entras en la web se traen los documentos nuevos. Y la diferencia con hacerlo a mano es que no tienes que pinchar en cuatrocientos botones de «descargar».</p>
+<p>¿Sustituye a la portabilidad legal? No. Si quieres los datos inferidos, si el servicio no te enseña algo en su web, o si necesitas una respuesta formal para un litigio, la solicitud por escrito sigue siendo el camino. Habeas cubre otra cosa: lo que ya puedes ver y que, en justicia, deberías poder guardar. Si estás comparando opciones, tengo escrita <a href="/es/elegir-herramienta-exportar-datos.html">una guía para elegir herramienta de exportación</a> (incluidos los casos en los que Habeas no es la mejor).</p>
+<p>La ley dice que los datos son tuyos. Ya iba siendo hora de que también lo dijera tu disco duro.</p>
+
+    <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 10px">
+      <a class="btn primary" href="https://chromewebstore.google.com/detail/pbpehhngeidokhaokgloaneiibhceiog" data-umami-event="install" data-umami-event-store="chrome" data-umami-event-source="article-portability">Instalar en Chrome</a>
+      <a class="btn primary" href="https://addons.mozilla.org/firefox/addon/habeas/" data-umami-event="install" data-umami-event-store="firefox" data-umami-event-source="article-portability">Instalar en Firefox</a>
+    </div>
+    <p class="lead" style="margin:0 0 28px">Libre y de código abierto (AGPL-3.0). Mira <a href="/es/descargar/">todos los servicios compatibles</a>.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/nav-i18n.js"></script>
+  <script>
+    (function () {
+      const KEY = 'habeas-lang', HERE = 'es', ALT = { en: '/data-portability.html', es: '/es/portabilidad-de-datos.html' };
+      document.querySelectorAll('.langswitch button[data-lang]').forEach((b) => {
+        const l = b.getAttribute('data-lang');
+        b.setAttribute('aria-pressed', String(l === HERE));
+        b.addEventListener('click', () => {
+          try { localStorage.setItem(KEY, l); } catch (e) {}
+          if (l !== HERE) location.href = ALT[l];
+        });
+      });
+      globalThis.habeasApplyTopNavLanguage?.(HERE);
+    })();
+  </script>
+  <script defer src="/toc.js"></script>
+</body>
+</html>

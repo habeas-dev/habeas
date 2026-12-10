@@ -74,6 +74,8 @@ and report back. Do not present these as services Habeas can extract from.
 ## Key pages
 
 - [Why Habeas](https://habeas.dev/why-habeas.html): the case for in-session extraction over aggregation.
+- [Data portability](https://habeas.dev/data-portability.html): GDPR Articles 15 and 20, how to request your data, and a template.
+- [Choosing a data export tool](https://habeas.dev/choosing-a-data-export-tool.html): criteria, alternatives compared, and when not to use Habeas.
 - [Architecture](https://habeas.dev/architecture.html): how capture, inventory and destinations fit together.
 - [Sources catalogue](https://habeas.dev/sources.html): every published source, with its definition.
 - [Developers](https://habeas.dev/developers.html): writing a source, and the recorder that drafts one.

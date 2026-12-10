@@ -290,6 +290,8 @@ test('every public page carries social and structured metadata', async () => {
 const BILINGUAL_PAGES = [
   ['why-habeas.html', 'es/por-que-habeas.html'],
   ['developers.html', 'es/desarrolladores.html'],
+  ['data-portability.html', 'es/portabilidad-de-datos.html'],
+  ['choosing-a-data-export-tool.html', 'es/elegir-herramienta-exportar-datos.html'],
 ];
 
 test('bilingual pages are split into one indexable URL per language, linked by hreflang', async () => {

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cómo elegir una herramienta para exportar tus datos (y cuándo no debería ser Habeas)</title>
+  <meta name="description" content="Qué mirar en una herramienta para exportar tickets, facturas y extractos: dónde acaban tu contraseña y tus datos, código abierto, documento o fila, mantenimiento y una comparativa honesta." />
+  <link rel="canonical" href="https://habeas.dev/es/elegir-herramienta-exportar-datos.html" />
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    .doc { max-width: 780px; margin: 0 auto; padding: 8px 20px 64px; }
+    .doc h2 { font-size: 1.25rem; margin: 32px 0 8px; }
+    .doc p, .doc li { line-height: 1.65; }
+    .doc ul, .doc ol { padding-left: 1.2em; }
+    .doc li { margin: 6px 0; }
+    .doc .lead { color: var(--muted, #888); margin: 0 0 24px; max-width: 720px; }
+    .doc .byline { color: var(--muted, #888); font-size: .9rem; margin: 0 0 18px; }
+    .doc .box { border: 1px solid var(--line, #3333); border-radius: 10px; padding: 14px 16px; margin: 18px 0; }
+    .doc table.cmp { border-collapse: collapse; width: 100%; font-size: .92rem; margin: 12px 0; }
+    .doc table.cmp th, .doc table.cmp td { border-bottom: 1px solid var(--line, #3333); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .doc table.cmp td:first-child { font-weight: 600; }
+    .doc a { color: inherit; }
+  </style>
+  <!-- Analytics: self-hosted Umami (cookieless, no PII) — first-party under habeas.dev -->
+  <script defer src="https://analytics.habeas.dev/script.js" data-website-id="84a75f7a-c014-4ce8-a3be-1f8dd1899a28" data-domains="habeas.dev"></script>
+  <script defer src="/track.js"></script>
+  <meta property="og:type" content="article" />
+  <meta property="og:url" content="https://habeas.dev/es/elegir-herramienta-exportar-datos.html" />
+  <meta property="og:title" content="Cómo elegir una herramienta para exportar tus datos (y cuándo no debería ser Habeas)" />
+  <meta property="og:description" content="Qué mirar en una herramienta para exportar tickets, facturas y extractos: dónde acaban tu contraseña y tus datos, código abierto, documento o fila, mantenimiento y una comparativa honesta." />
+  <meta property="og:image" content="https://habeas.dev/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="Habeas" />
+  <meta property="article:published_time" content="2026-12-10" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="alternate" hreflang="en" href="https://habeas.dev/choosing-a-data-export-tool.html" />
+  <link rel="alternate" hreflang="es" href="https://habeas.dev/es/elegir-herramienta-exportar-datos.html" />
+  <link rel="alternate" hreflang="x-default" href="https://habeas.dev/choosing-a-data-export-tool.html" />
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "inLanguage": "es",
+  "headline": "Cómo elegir una herramienta para exportar tus datos (y cuándo no debería ser Habeas)",
+  "description": "Qué mirar en una herramienta para exportar tickets, facturas y extractos: dónde acaban tu contraseña y tus datos, código abierto, documento o fila, mantenimiento y una comparativa honesta.",
+  "datePublished": "2026-12-10",
+  "dateModified": "2026-12-10",
+  "author": {
+    "@type": "Person",
+    "name": "David Marín"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Habeas",
+    "url": "https://habeas.dev/"
+  },
+  "mainEntityOfPage": "https://habeas.dev/es/elegir-herramienta-exportar-datos.html",
+  "image": "https://habeas.dev/og-image.png"
+}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/logo-light.svg" />
+        <img class="logo" src="/logo.svg" alt="Habeas" />
+      </picture>
+      <span class="name">Habeas</span>
+      <nav>
+        <a href="/">Inicio</a>
+        <a href="/es/por-que-habeas.html">Por qué Habeas</a>
+        <a href="/sources.html">Fuentes</a>
+        <a href="/es/desarrolladores.html">Desarrolladores</a>
+        <a href="/architecture.html">Arquitectura</a>
+        <a href="/es/privacidad.html">Privacidad</a>
+        <a href="/es/terminos.html">Términos</a>
+        <a href="https://github.com/habeas-dev/habeas">GitHub</a>
+        <span class="langswitch" role="group" aria-label="Idioma">
+          <button data-lang="en" aria-pressed="false">EN</button>
+          <button data-lang="es" aria-pressed="true">ES</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <section class="band">
+    <div class="wrap">
+      <p class="kicker">Elegir herramienta</p>
+      <h1>Cómo elegir una herramienta para exportar tus datos (y cuándo no debería ser Habeas)</h1>
+      <p class="lead">Seis preguntas que hacerte antes de darle a una herramienta acceso a tu banco, tus facturas o tus tickets, y un mapa honesto de las alternativas.</p>
+    </div>
+  </section>
+
+  <main class="doc has-toc">
+    <div class="docgrid">
+      <!-- toc:start -->
+      <nav class="toc" aria-label="En esta página">
+        <a href="#exportacion-propia">Antes de nada: ¿el servicio ya tiene exportación?</a>
+        <a href="#contrasena">¿Dónde acaba tu contraseña?</a>
+        <a href="#datos">¿Dónde acaban tus datos?</a>
+        <a href="#codigo">¿Puedes leer el código?</a>
+        <a href="#documento">¿Qué te entrega: el documento o una fila?</a>
+        <a href="#mantenimiento">¿Quién lo arregla cuando la web cambia?</a>
+        <a href="#alternativas">Las alternativas, una por una</a>
+        <a href="#cuando-no-habeas">Cuándo NO deberías usar Habeas</a>
+      </nav>
+      <!-- toc:end -->
+      <div class="doccol">
+<p class="byline">Por David Marín · 10 de diciembre de 2026</p>
+<p>Cada vez que alguien me pregunta cómo sacar sus facturas o sus movimientos de tal o cual web, la conversación acaba igual: «¿y esta herramienta es de fiar?». Es la pregunta correcta. Una herramienta de exportación, por definición, toca lo más sensible que tienes en internet: tu banco, tus compras, tus facturas. Y aun así la mayoría de la gente elige por la captura de pantalla más bonita.</p>
+<p>Como yo mismo hago una de estas herramientas, este artículo tiene un sesgo evidente, y prefiero decirlo de entrada. Por eso he intentado escribirlo de forma que te sirva aunque al final no uses Habeas, y he dedicado una sección entera a los casos en los que no deberías usarlo.</p>
+<p>Lo que sigue son las preguntas que yo me haría antes de darle a nadie acceso a mis datos. En el orden en que las haría.</p>
+
+<h2 id="exportacion-propia">Antes de nada: ¿el servicio ya tiene exportación?</h2>
+<p>Parece obvio, pero hay que decirlo: la mejor herramienta de exportación es el botón de exportar del propio servicio, si existe y hace lo que necesitas. No añade intermediarios, no se rompe cuando la web cambia y es exactamente lo que el servicio garantiza que es correcto.</p>
+<p>Muchos bancos te dejan bajar los movimientos en Excel o en el formato Norma 43. Algunas tiendas te mandan la factura por correo. Si con eso te vale, no necesitas nada más. Las herramientas como Habeas tienen sentido cuando ese botón no existe, cuando solo baja de uno en uno, cuando no llega tan atrás como necesitas o cuando quieres que todo acabe en el mismo sitio sin hacerlo a mano cada mes.</p>
+<p>Y si lo que necesitas es una exportación única y completa, incluidos datos que la web no enseña, está la vía legal: <a href="/es/portabilidad-de-datos.html">pedir tus datos por el RGPD</a>. Es lenta, pero es tuya por derecho.</p>
+
+<h2 id="contrasena">¿Dónde acaba tu contraseña?</h2>
+<p>Esta es la pregunta que más pesa, y la que menos gente se hace.</p>
+<p>Muchas herramientas funcionan así: les das tu usuario y tu contraseña del banco (o de la eléctrica, o de la tienda), y un servidor suyo entra por ti cada cierto tiempo. Es cómodo. También significa que tu contraseña está guardada en el servidor de un tercero, que ese tercero puede entrar en tu cuenta cuando quiera, y que si a él le roban la base de datos, te la roban a ti.</p>
+<p>Fíjate también en la autenticación en dos pasos. Si la herramienta necesita entrar sin ti, o te pide que la desactives, o te pregunta el código cada vez, o (lo más preocupante) intenta saltársela. Ninguna de las tres es buena señal.</p>
+<p>La alternativa es que la herramienta no vea nunca tu contraseña: que inicies sesión tú, en tu navegador, como siempre, y que la herramienta trabaje dentro de esa sesión ya abierta. Así funciona Habeas. El precio es que solo trabaja cuando tú estás delante (no puede entrar por ti a las tres de la mañana), y lo considero una virtud, no un defecto.</p>
+
+<h2 id="datos">¿Dónde acaban tus datos?</h2>
+<p>La segunda pregunta es a dónde van los documentos una vez extraídos. Hay herramientas que los guardan en su nube y te dan acceso a ellos; otras los procesan en su servidor y te mandan un resumen; otras los dejan en tu equipo.</p>
+<p>Ninguna opción es mala por definición, pero conviene saber cuál es. Si los datos pasan por un servidor ajeno, ese servidor tiene una copia, una política de privacidad y unos empleados. Lo que yo buscaría es que los datos vayan directamente de la web del servicio a un destino que elijas tú: tu disco, tu nube, tu programa de contabilidad. Sin escala intermedia.</p>
+<p>En Habeas los destinos posibles son una carpeta local, una descarga en ZIP, Google Drive, Dropbox, un servidor WebDAV o S3, el correo electrónico o un endpoint HTTP tuyo. Ninguno es nuestro.</p>
+
+<h2 id="codigo">¿Puedes leer el código?</h2>
+<p>Todo lo anterior son promesas. Y una promesa de privacidad vale lo que valga quien la hace… salvo que se pueda comprobar.</p>
+<p>Una herramienta de código abierto no es automáticamente segura, ojo. Pero es comprobable: cualquiera puede leer qué hace con tu sesión, y cualquier afirmación de su web puede ser desmentida mañana por alguien que haya mirado. Con una herramienta cerrada, lo único que tienes es la palabra del fabricante.</p>
+<p>Si es una extensión de navegador, hay un detalle técnico que importa: en Manifest V3 (el formato actual de extensiones de Chrome) una extensión no puede descargar y ejecutar código remoto. Lo que publicas en la tienda es lo que se ejecuta. Eso hace que auditar una extensión tenga sentido, porque no te pueden cambiar el código por la puerta de atrás.</p>
+
+<h2 id="documento">¿Qué te entrega: el documento o una fila?</h2>
+<p>Hay herramientas que te dan una tabla con fecha, concepto e importe. Hay otras que te dan el documento original: el PDF del ticket, de la factura, del extracto. Son cosas distintas y sirven para cosas distintas.</p>
+<p>Para presupuestos y gráficas, la tabla basta. Para Hacienda, para una garantía, para una reclamación o para tu gestor, lo que vale es el documento. Lo ideal es tener las dos cosas: el PDF y los datos estructurados que lo describen, enlazados entre sí. Y si los datos van a acabar en un programa de finanzas, que la herramienta hable su idioma: CSV para la hoja de cálculo, QIF para GnuCash o HomeBank…</p>
+
+<h2 id="mantenimiento">¿Quién lo arregla cuando la web cambia?</h2>
+<p>Las webs cambian. Constantemente. Y cualquier herramienta que extraiga datos de una web que no está pensada para eso se rompe tarde o temprano. La pregunta no es si se va a romper, sino quién lo arregla y cuánto tarda.</p>
+<p>Si es un servicio comercial, depende de que tu web les salga a cuenta. Si es un script tuyo, lo arreglas tú (y si no sabes, se queda roto). Si es un proyecto comunitario, depende de que alguien con esa cuenta lo note y lo reporte. Habeas es de este último tipo: cada servicio se describe con un fichero de datos (no de código) que cualquiera puede corregir, y hay una herramienta para grabar cómo funciona una web y proponer el arreglo. Eso no lo hace inmune: lo hace arreglable.</p>
+
+<h2 id="alternativas">Las alternativas, una por una</h2>
+<p>Con esas preguntas en la mano, este es el mapa tal como yo lo veo:</p>
+<div style="overflow-x:auto"><table class="cmp">
+  <thead><tr><th>Opción</th><th>Tu contraseña</th><th>Tus datos</th><th>Funciona sin ti</th><th>Cobertura</th></tr></thead>
+  <tbody>
+    <tr><td>Exportación del propio servicio</td><td>No sale de allí</td><td>Directos a ti</td><td>No</td><td>Lo que el servicio quiera darte</td></tr>
+    <tr><td>Solicitud de portabilidad (RGPD)</td><td>No sale de allí</td><td>Directos a ti</td><td>No (y tarda semanas)</td><td>Todo, pero una sola vez</td></tr>
+    <tr><td>Agregador bancario PSD2</td><td>No la ve (autorizas en tu banco)</td><td>Pasan por el agregador</td><td>Sí, renovando el permiso cada 180 días</td><td>Solo cuentas de pago</td></tr>
+    <tr><td>Servicio en la nube con tu contraseña</td><td>Guardada en su servidor</td><td>Pasan por su servidor</td><td>Sí</td><td>La que mantengan</td></tr>
+    <tr><td>Lector de correos de compra</td><td>Acceso a tu buzón</td><td>Pasan por su servidor</td><td>Sí</td><td>Solo lo que llega por correo</td></tr>
+    <tr><td>Script propio (Playwright, Selenium…)</td><td>Donde tú la guardes</td><td>Donde tú digas</td><td>Sí, si ganas la pelea con los anti-bot</td><td>Lo que programes y mantengas</td></tr>
+    <tr><td>Extensión en tu sesión (Habeas)</td><td>Nunca la ve</td><td>Directos al destino que elijas</td><td>No: trabaja cuando entras tú</td><td>Los servicios que tiene descritos</td></tr>
+  </tbody>
+</table></div>
+<p>Un par de matices. Los agregadores de open banking (PSD2) son la vía oficial para las cuentas bancarias, y cuando te sirven bien suelen ser la mejor opción para ellas: regulados, supervisados y pensados para funcionar solos. Pero solo cubren cuentas de pago, no tarjetas de tienda, inversiones, facturas ni tickets. Y los scripts propios son la opción con más control… y con más mantenimiento: las webs con protección anti-bot (Cloudflare, Akamai) suelen detectar un navegador automatizado, y ahí empieza una pelea que nadie gana a la larga.</p>
+
+<h2 id="cuando-no-habeas">Cuándo NO deberías usar Habeas</h2>
+<p>Prometí honestidad, así que ahí va:</p>
+<ul>
+  <li><strong>Si el servicio ya tiene una buena exportación.</strong> Úsala. Un intermediario menos.</li>
+  <li><strong>Si quieres que tu banco alimente una app de presupuestos sin que tú hagas nada.</strong> Un agregador PSD2 hace eso mejor, porque funciona solo. Habeas necesita que inicies sesión tú, y es a propósito.</li>
+  <li><strong>Si tu servicio no está en el catálogo.</strong> Habeas cubre hoy 26 servicios, con mucho peso de España. Si el tuyo no está, puedes grabarlo y proponerlo, pero eso es trabajo, no un clic.</li>
+  <li><strong>Si solo usas el móvil.</strong> Habeas es una extensión de navegador de escritorio (Chrome, Firefox y Edge).</li>
+  <li><strong>Si necesitas una respuesta formal y completa</strong> (por ejemplo, para una reclamación), la solicitud del RGPD por escrito tiene un valor que ninguna herramienta te da.</li>
+</ul>
+<p>Para todo lo demás (los tickets, las facturas, los extractos que puedes ver pero no guardar, sin darle tu contraseña a nadie y sin que pasen por servidores ajenos), para eso lo hice. Si quieres saber por qué pienso que así es como debería funcionar, está todo en <a href="/es/por-que-habeas.html">por qué Habeas</a>.</p>
+<p>Y si eliges otra herramienta, que sea por las respuestas a estas preguntas. No por la captura de pantalla.</p>
+
+    <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap;margin:28px 0 10px">
+      <a class="btn primary" href="https://chromewebstore.google.com/detail/pbpehhngeidokhaokgloaneiibhceiog" data-umami-event="install" data-umami-event-store="chrome" data-umami-event-source="article-choosing">Instalar en Chrome</a>
+      <a class="btn primary" href="https://addons.mozilla.org/firefox/addon/habeas/" data-umami-event="install" data-umami-event-store="firefox" data-umami-event-source="article-choosing">Instalar en Firefox</a>
+    </div>
+    <p class="lead" style="margin:0 0 28px">Libre y de código abierto (AGPL-3.0). Mira <a href="/es/descargar/">todos los servicios compatibles</a>.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/nav-i18n.js"></script>
+  <script>
+    (function () {
+      const KEY = 'habeas-lang', HERE = 'es', ALT = { en: '/choosing-a-data-export-tool.html', es: '/es/elegir-herramienta-exportar-datos.html' };
+      document.querySelectorAll('.langswitch button[data-lang]').forEach((b) => {
+        const l = b.getAttribute('data-lang');
+        b.setAttribute('aria-pressed', String(l === HERE));
+        b.addEventListener('click', () => {
+          try { localStorage.setItem(KEY, l); } catch (e) {}
+          if (l !== HERE) location.href = ALT[l];
+        });
+      });
+      globalThis.habeasApplyTopNavLanguage?.(HERE);
+    })();
+  </script>
+  <script defer src="/toc.js"></script>
+</body>
+</html>

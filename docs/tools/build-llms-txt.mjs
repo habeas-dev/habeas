@@ -98,6 +98,8 @@ export function build() {
   L('## Key pages');
   L();
   L(`- [Why Habeas](${ORIGIN}/why-habeas.html): the case for in-session extraction over aggregation.`);
+  L(`- [Data portability](${ORIGIN}/data-portability.html): GDPR Articles 15 and 20, how to request your data, and a template.`);
+  L(`- [Choosing a data export tool](${ORIGIN}/choosing-a-data-export-tool.html): criteria, alternatives compared, and when not to use Habeas.`);
   L(`- [Architecture](${ORIGIN}/architecture.html): how capture, inventory and destinations fit together.`);
   L(`- [Sources catalogue](${ORIGIN}/sources.html): every published source, with its definition.`);
   L(`- [Developers](${ORIGIN}/developers.html): writing a source, and the recorder that drafts one.`);

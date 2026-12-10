@@ -29,6 +29,8 @@
   const LOCALIZED = {
     '/why-habeas.html': { en: '/why-habeas.html', es: '/es/por-que-habeas.html' },
     '/developers.html': { en: '/developers.html', es: '/es/desarrolladores.html' },
+    '/data-portability.html': { en: '/data-portability.html', es: '/es/portabilidad-de-datos.html' },
+    '/choosing-a-data-export-tool.html': { en: '/choosing-a-data-export-tool.html', es: '/es/elegir-herramienta-exportar-datos.html' },
   };
   const CANONICAL = {};
   for (const [key, urls] of Object.entries(LOCALIZED)) {
