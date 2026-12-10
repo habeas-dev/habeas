@@ -213,6 +213,9 @@ async function listInventoryOnce(adapter, auth, net, opts) {
     let groups = await keptGroups(adapter, a, net);
     // opts.groupId restricts to one account (a consumer's collect{group} asks for a single account).
     if (opts && opts.groupId != null) groups = groups.filter((g) => String(g.id) === String(opts.groupId));
+    // opts.selectGroups: the caller reconciles the live accounts with what the datasource remembers (a re-issued
+    // card followed to its successor, a new account announced instead of silently skipped — lib/accountsync.js).
+    else if (opts && typeof opts.selectGroups === 'function') groups = await opts.selectGroups(groups);
     // opts.groups: a persisted per-datasource allow-list — only these accounts are offered/listed. Absent
     // or empty → all accounts (backward-compatible). Ids compared as strings.
     // When NONE of the saved ids exists any more (the site re-issued its account ids — WiZink's new site did),

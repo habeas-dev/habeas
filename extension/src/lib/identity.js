@@ -34,18 +34,20 @@ function seg(v) {
   if (/^-?\d+(\.\d+)?$/.test(s)) return String(Number(s));
   return s.toLowerCase().replace(/\s+/g, ' ');
 }
-export function naturalKeyOf(record, fields) {
+// `family` (optional, lib/accountlineage.js#familyFn) reads the account through its lineage, so a movement the
+// site moved from a re-issued card to its successor keys the same under both cards.
+export function naturalKeyOf(record, fields, family) {
   if (!record || !fields || !fields.length) return null;
   const date = record.date;
   if (!date) return null; // too thin to identify: never match on it
-  const parts = fields.map((f) => seg(get(record, f)));
+  const parts = fields.map((f) => seg(f === 'group' && typeof family === 'function' ? family(get(record, f) || '') : get(record, f)));
   if (parts.filter(Boolean).length < 2) return null;
   return parts.join('\u0001');
 }
 
 // docs: [{ internalId, record }] from a listing (mutated in place). stored: the stream's stored records
 // ({ internalId, ...record, gone? }). Returns how many docs inherited a stored id.
-export function adoptStoredIdentities(docs, stored, fields) {
+export function adoptStoredIdentities(docs, stored, fields, family) {
   if (!fields || !Array.isArray(docs) || !docs.length || !Array.isArray(stored) || !stored.length) return 0;
   const listedIds = new Set(docs.map((d) => d && d.internalId).filter((x) => x != null).map(String));
   const storedIds = new Set(stored.map((r) => r && r.internalId).filter((x) => x != null).map(String));
@@ -53,7 +55,7 @@ export function adoptStoredIdentities(docs, stored, fields) {
   const pool = new Map(); // key → [stored ids, oldest first as stored]
   for (const r of stored) {
     if (!r || r.gone || r.internalId == null || listedIds.has(String(r.internalId))) continue;
-    const k = naturalKeyOf(r, fields);
+    const k = naturalKeyOf(r, fields, family);
     if (!k) continue;
     if (!pool.has(k)) pool.set(k, []);
     pool.get(k).push(String(r.internalId));
@@ -62,7 +64,7 @@ export function adoptStoredIdentities(docs, stored, fields) {
   let n = 0;
   for (const d of docs) {
     if (!d || d.internalId == null || storedIds.has(String(d.internalId))) continue; // known id: nothing to do
-    const k = naturalKeyOf(d.record || d, fields);
+    const k = naturalKeyOf(d.record || d, fields, family);
     const ids = k && pool.get(k);
     if (!ids || !ids.length) continue;
     const id = ids.shift();
@@ -76,9 +78,9 @@ export function adoptStoredIdentities(docs, stored, fields) {
 // The delivery path: only when the listing holds ids this destination has never received does it read the
 // archive (a cloud-backed archive is not free to read), then inherits stored identities as above. `isKnown`
 // says whether an id was already delivered; `loadStored` returns the stream's stored records.
-export async function adoptForDelivery(docs, isKnown, loadStored, fields) {
+export async function adoptForDelivery(docs, isKnown, loadStored, fields, family) {
   if (!fields || !Array.isArray(docs) || !docs.some((d) => d && d.internalId != null && !isKnown(d.internalId))) return 0;
   let stored = [];
   try { stored = (await loadStored()) || []; } catch (e) { return 0; }
-  return adoptStoredIdentities(docs, stored, fields);
+  return adoptStoredIdentities(docs, stored, fields, family);
 }

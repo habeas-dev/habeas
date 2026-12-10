@@ -7,7 +7,9 @@ import { withBrandHost } from '../lib/pagefetch.js';
 import { adoptStoredIdentities, naturalKeyFields } from '../lib/identity.js';
 import { storeIdOf } from '../lib/instances.js';
 import { resolveOutput, storeKeyOf, outputsOf } from '../lib/outputs.js';
-import { putItems, getRecords } from '../lib/store.js';
+import { putItems, getRecords, markGone } from '../lib/store.js';
+import { makeGroupSync, persistDsPatch, labelsOfRecords } from '../lib/accountsync.js';
+import { familyFn, supersededAcrossLineage } from '../lib/accountlineage.js';
 
 // opts:
 //   auth, net           — captured session + a page-context fetch
@@ -19,7 +21,8 @@ import { putItems, getRecords } from '../lib/store.js';
 //   onStream(sid,eff,sk)                         — a stream is about to be listed (for the caller's diagnostics)
 //   onProgress(sid,eff,sk,{year,page,docs})      — live per-page progress
 //   onFresh(sid,eff,sk,freshDocs)                — the stream's freshly-listed docs (for the caller's display)
-// Returns { listed, new }.
+//   persistDs(patch)    — saves what account continuity learned onto the datasource (default: the stored config)
+// Returns { listed, new, accounts: { successors, newGroups } }.
 export async function listSourceInto(adapter, opts = {}) {
   const ds = opts.ds || {};
   // INVARIANT: the datasource's declared adapter MUST match the adapter being listed. A UI race (two sources'
@@ -38,6 +41,7 @@ export async function listSourceInto(adapter, opts = {}) {
   // one, fall back to the transient "which account this time?" picker (pickGroup) — exactly like the classic.
   const filter = (ds.groups && ds.groups.length) ? ds.groups : null;
   let listed = 0, added = 0;
+  const sync = makeGroupSync(ds, { persist: opts.persistDs || ((patch) => persistDsPatch(ds.id, patch)) });
   for (const sid of streamIds) {
     if (opts.signal && opts.signal.aborted) break;
     const eff = resolveOutput(adapter, sid);
@@ -49,14 +53,18 @@ export async function listSourceInto(adapter, opts = {}) {
     const stored = await getRecords(sk).catch(() => []);
     const known = stored.map((r) => r.internalId).filter((x) => x != null);
     const knownSet = new Set(known.map(String));
+    const grouped = !!(eff.api && eff.api.groups);
+    const storedLabels = async () => labelsOfRecords(stored);
     const fresh = await listInventory(eff, auth, net, {
       groupId, groups: filter, groupLabels: filter ? ds.groupLabels : undefined, signal: opts.signal,
+      selectGroups: grouped && groupId == null ? (live) => sync.select(live, storedLabels) : undefined,
       knownIds: opts.mode === 'full' ? null : known, // incremental early-stop unless a full re-scan
       onProgress: prog,
     });
     if (brandCountry) for (const d of fresh) if (d.record) d.record.country = brandCountry; // tag which country each record came from
     // The site may have re-identified records the archive already holds: those inherit the stored id (lib/identity.js).
-    adoptStoredIdentities(fresh, stored, naturalKeyFields(eff));
+    const family = familyFn(ds.groupLineage);
+    adoptStoredIdentities(fresh, stored, naturalKeyFields(eff), family);
     if (opts.onFresh) opts.onFresh(sid, eff, sk, fresh);
     const items = fresh.filter((d) => d.internalId != null);
     // Synthetic docs are OPTIMISTIC (every month in the window) — many don't exist yet (before the account
@@ -66,8 +74,15 @@ export async function listSourceInto(adapter, opts = {}) {
       if (prog) prog({ phase: 'save', count: items.length }); // writing to the store can be slow (cloud backend) — show it
       try { await putItems(sk, items.map((d) => ({ internalId: d.internalId, record: d.record })), { source: adapter.id, schema: eff.schema, srcVersion: adapter.version }); } catch (e) { /* store best-effort */ }
     }
+    // Movements stored twice before a card's lineage was known (once per card) keep the predecessor's copy.
+    if (grouped && ds.groupLineage && Object.keys(ds.groupLineage).length) {
+      try {
+        const dup = supersededAcrossLineage(await getRecords(sk), naturalKeyFields(eff), family);
+        if (dup.length) await markGone(sk, dup, 'superseded');
+      } catch (e) { /* best effort */ }
+    }
     listed += items.length;
     added += items.filter((d) => !knownSet.has(String(d.internalId))).length; // inherited identities are not new
   }
-  return { listed, new: added };
+  return { listed, new: added, accounts: sync.notices };
 }

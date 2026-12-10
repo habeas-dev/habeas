@@ -11,6 +11,17 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ## [Unreleased]
 
 ### Added
+- **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
+  had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
+  showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card
+  are recognised as the ones you already had, so they are not stored or sent twice; any already stored twice
+  are cleaned up on the next refresh.
+- **New accounts are announced instead of silently skipped.** If a source lists an account that is not in your
+  selection, you get a notification and a notice in the Archive with two answers: include it, or leave it out.
+- The account selector now lists the cards the site no longer shows, so you know their history is still there.
+
+### Fixed
+- Choosing accounts again after a card was replaced no longer hides the old card's documents.
 - **Send one document from its detail panel.** Opening a document now lists every destination that accepts
   it, says for each whether it already has the document or not yet, and offers "Send" or "Send again". The
   panel refreshes with the new state once the send finishes.

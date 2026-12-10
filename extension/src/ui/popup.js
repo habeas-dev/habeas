@@ -1,3 +1,5 @@
+import { accountNoticeText } from './accnotice.js';
+import { isGroupVisible, applyPick } from '../lib/accountlineage.js';
 import { chrome } from '../lib/ext.js';
 import { sinkUnavailableHere } from '../lib/folderavail.js';
 import { sinkLabel } from '../lib/sinklabel.js';
@@ -120,10 +122,8 @@ function adapterFor(dsId, cfg) {
 // Does a stored doc's account (its group label) pass the datasource's account filter? A saved filter
 // (ds.groupLabels) hides other accounts' already-stored docs from the views. Docs with NO group (a
 // non-account output, e.g. the integrated monthly statement) are always allowed.
-function groupAllowed(ds, group) {
-  const labels = ds && ds.groupLabels;
-  return !(labels && labels.length) || !group || labels.includes(group);
-}
+// A card that merely vanished from the site (re-issued under a new number) is never hidden: lib/accountlineage.js.
+const groupAllowed = (ds, group) => isGroupVisible(ds, group);
 
 // The deliverable FILE formats for a store key's stream: [{ id, ext, name }] — empty when the stream is
 // record-only (a bank movement has no per-item file, only its manifest record). A statement stream may
@@ -190,14 +190,15 @@ async function onManageAccounts() {
   // from the extension (host permission → no CORS; auth.cookies:false → no oversized-cookie 413).
   let net; try { net = await ensureSiteFetch(adapter, { open: false, ds }); } catch (e) {}
   let selected;
-  try { selected = await manageAccounts(gAdapters, auth, net, (ds && ds.groups) || null); }
+  try { selected = await manageAccounts(gAdapters, auth, net, (ds && ds.groups) || null, { retired: Object.keys((ds && ds.groupLineage) || {}) }); }
   catch (e) { $('#status').textContent = t('accounts_failed') + (e && e.message ? ' — ' + e.message : ''); return; }
   if (selected == null) { $('#status').textContent = ''; return; } // cancelled
   const c = await getConfig();
   const d = c.datasources.find((x) => x.id === $('#ds').value);
   if (d) {
-    d.groups = selected.map((g) => String(g.id));                          // ids → restrict listing/auto/sweep
-    d.groupLabels = selected.map((g) => groupLabelOf(g)).filter(Boolean);  // labels (= record.group) → hide other accounts' stored docs
+    // ids → restrict listing/auto/sweep; labels (= record.group) → what the archive shows; unchecked → hidden
+    const asL = (g) => ({ id: String(g.id), label: groupLabelOf(g) });
+    applyPick(d, (selected.offered || selected).map(asL), selected.map(asL));
     await saveConfig(c);
   }
   $('#status').textContent = t('accounts_saved', [String(selected.length)]);
@@ -460,7 +461,7 @@ async function onList(mode, opts = {}) {
     });
     newTotal = res.listed;
     rebuild(); await render(delivered); bars();
-    $('#status').textContent = aborted() ? t('stopped_n', [String(inventory.length)]) : t('n_listed', [String(inventory.length), String(newTotal)]);
+    $('#status').textContent = [aborted() ? t('stopped_n', [String(inventory.length)]) : t('n_listed', [String(inventory.length), String(newTotal)]), accountNoticeText(res.accounts, adapter.name || adapter.id, t)].filter(Boolean).join(' · ');
     log(t('n_listed', [String(inventory.length), String(newTotal)]));
   } catch (e) {
     // Remember the last list failure so the contributor can report it to the Habeas team in one click

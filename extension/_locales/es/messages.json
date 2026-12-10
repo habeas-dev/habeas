@@ -3975,5 +3975,50 @@
   },
   "archive_dw_resend": {
     "message": "Reenviar"
+  },
+  "notify_card_successor": {
+    "message": "$SRC$: la $NEW$ sustituye a la $OLD$. Se descarga desde ahora y el historial de la anterior se conserva.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "new": {
+        "content": "$2"
+      },
+      "old": {
+        "content": "$3"
+      }
+    }
+  },
+  "notify_account_new": {
+    "message": "$SRC$ tiene una cuenta nueva ($ACC$) que no está en tu selección. Abre el Archivo para incluirla.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "acc": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_acc_new_banner": {
+    "message": "$SRC$ tiene una cuenta nueva que no se está descargando: $ACC$.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "acc": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_acc_include": {
+    "message": "Incluir"
+  },
+  "archive_acc_ignore": {
+    "message": "Dejar fuera"
+  },
+  "accounts_retired_head": {
+    "message": "Ya no aparecen en la web (se conserva su historial):"
   }
 }

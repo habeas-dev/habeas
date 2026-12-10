@@ -3975,5 +3975,50 @@
   },
   "archive_dw_resend": {
     "message": "Send again"
+  },
+  "notify_card_successor": {
+    "message": "$SRC$: $NEW$ replaces $OLD$. It is downloaded from now on, and the old card's history is kept.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "new": {
+        "content": "$2"
+      },
+      "old": {
+        "content": "$3"
+      }
+    }
+  },
+  "notify_account_new": {
+    "message": "$SRC$ has a new account ($ACC$) that is not in your selection. Open the Archive to include it.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "acc": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_acc_new_banner": {
+    "message": "$SRC$ has a new account that is not being downloaded: $ACC$.",
+    "placeholders": {
+      "src": {
+        "content": "$1"
+      },
+      "acc": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_acc_include": {
+    "message": "Include"
+  },
+  "archive_acc_ignore": {
+    "message": "Leave out"
+  },
+  "accounts_retired_head": {
+    "message": "No longer listed by the site (their history is kept):"
   }
 }

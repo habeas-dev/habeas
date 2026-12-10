@@ -11,6 +11,7 @@
 //
 // The delivery ledger is the cursor. Running this after the background pass is therefore free of
 // double work: whatever the background already delivered is no longer pending.
+import { isGroupVisible } from './accountlineage.js';
 import { getRecords, recordDelivered } from './store.js';
 import { deliveredSet, markDelivered, rememberDocMeta, getDocMeta } from './state.js';
 import { retrieveDelivered, RETRIEVABLE } from './retrieve.js';
@@ -31,14 +32,13 @@ const CHUNK = 25; // same checkpoint size the background uses: an interruption c
 async function pending(ds, adapter, target) {
   const sid0 = storeIdOf(ds, adapter);
   const delivered = await deliveredSet(ds.id, target.id).catch(() => ({}));
-  const allow = Array.isArray(ds.groupLabels) && ds.groupLabels.length ? new Set(ds.groupLabels.map(String)) : null;
   const out = [];
   for (const sid of [...new Set(outputsOf(adapter).map((o) => o.stream))]) {
     let recs; try { recs = await getRecords(storeKeyOf(sid0, sid), { delivered }); } catch (e) { continue; }
     for (const r of recs || []) {
       if (!r || r.internalId == null) continue;
       const grp = String(r.group || '');
-      if (allow && grp && !allow.has(grp)) continue;
+      if (!isGroupVisible(ds, grp)) continue;
       out.push({ internalId: r.internalId, record: r, stream: sid });
     }
   }

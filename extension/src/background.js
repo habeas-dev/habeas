@@ -26,6 +26,8 @@ import { recordDelivered, putItems, getRecords } from './lib/store.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
+import { makeGroupSync, persistDsPatch, labelsOfRecords } from './lib/accountsync.js';
+import { familyFn, isGroupVisible } from './lib/accountlineage.js';
 import { acceptsDoc, sinkAcceptsArtifact, sinkAcceptsSource, bakeLearned, adoptDetailMeta, groupLabelOf } from './sinks/format.js';
 import { outputsForSink, outputsOf, resolveOutput, storeKeyOf } from './lib/outputs.js';
 import { storeIdOf, migrateBrandDomains } from './lib/instances.js';
@@ -1114,17 +1116,21 @@ async function runRoute(ds, adapter, sink, opts = {}) {
     const fmtsFor = (sid) => outs.filter((o) => o.stream === sid).map((o) => o.format);
     let totalNew = 0;
     let retrieveArt = null;
+    // Account continuity (lib/accountsync.js): a re-issued card is followed to its successor, a new account is
+    // announced rather than silently skipped. Not for a single-account collect (opts.groupId), which asks for one.
+    const accSync = makeGroupSync(ds, { persist: (patch) => persistDsPatch(ds.id, patch) });
     for (const sid of streamIds) {
       if (opts.signal && opts.signal.aborted) break; // Sync-all was stopped
       const eff = resolveOutput(adapter, sid); const sk = storeKeyOf(storeIdOf(ds, adapter), sid); const fmts = fmtsFor(sid);
       // onProgress → live per-page status (visible in an open popup during a Sync-all sweep). signal → stop.
       // ds.groups = the user's saved account allow-list (grouped sources): auto/sweep only ever touch those.
       // knownIds = this sink's ledger → the lister stops at the first page/statement with nothing new for it.
-      const all = await listInventory(eff, auth, net, { groupId: opts.groupId, groups: (ds.groups && ds.groups.length) ? ds.groups : undefined, groupLabels: (ds.groups && ds.groups.length) ? ds.groupLabels : undefined, signal: opts.signal, knownIds: opts.force ? null : Object.keys(delivered), onProgress: (p) => { keepAlive(); markPhase('listing ' + name + ' page ' + (p.page || '')); setStatus(t('status_listing_page', [name, String(p.page || ''), String((p.docs && p.docs.length) || '')])); } }); // opts.groupId → one account; opts.groups → allow-list
+      const selectGroups = eff.api && eff.api.groups && opts.groupId == null ? (live) => accSync.select(live, async () => labelsOfRecords(await getRecords(sk))) : undefined;
+      const all = await listInventory(eff, auth, net, { selectGroups, groupId: opts.groupId, groups: (ds.groups && ds.groups.length) ? ds.groups : undefined, groupLabels: (ds.groups && ds.groups.length) ? ds.groupLabels : undefined, signal: opts.signal, knownIds: opts.force ? null : Object.keys(delivered), onProgress: (p) => { keepAlive(); markPhase('listing ' + name + ' page ' + (p.page || '')); setStatus(t('status_listing_page', [name, String(p.page || ''), String((p.docs && p.docs.length) || '')])); } }); // opts.groupId → one account; opts.groups → allow-list
       if (brandCountry) for (const d of all) if (d.record) d.record.country = brandCountry; // which country each record came from (mixed multi-country store)
       // The site may have re-identified records this destination already holds: they inherit the stored id, so
       // nothing is delivered twice (lib/identity.js). The archive is read only when some id is unknown here.
-      await adoptForDelivery(all, (id) => !!delivered[id], () => getRecords(sk), naturalKeyFields(eff));
+      await adoptForDelivery(all, (id) => !!delivered[id], () => getRecords(sk), naturalKeyFields(eff), familyFn(ds.groupLineage));
       const fresh = opts.force ? all : all.filter((d) => !delivered[d.internalId]); // force → re-deliver everything
       // Deliver oldest → newest (the list comes newest-first) — files written + manifest appended + store
       // recorded chronologically, matching the manual send. Covers auto, sweep and external collect.
@@ -1192,6 +1198,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
         pushDiag(adapter.id, { phase: 'document', output: sid, message: 'listed ' + eligible.length + ' item(s) but none produced a document (download failed or the document template did not resolve)' });
       }
     }
+    await announceAccounts(ds, name, accSync.notices);
     if (!totalNew) { await appendLog({ ...base, status: 'none', new: 0 }); await badgeClear(); setStatus(t('status_none', [name])); return { status: 'done', new: 0 }; }
 
     await appendLog({ ...base, status: 'ok', new: totalNew });
@@ -1763,7 +1770,6 @@ async function pickStoredDocs(ds, adapter, sink, { label, force } = {}) {
   // holds records from EVERY account ever collected, but a store-send must only
   // deliver the accounts the user picked — same allow-list list-groups + collect
   // honor. Records carry `record.group` = the account LABEL (groupLabelOf).
-  const allowLabels = Array.isArray(ds.groupLabels) && ds.groupLabels.length ? new Set(ds.groupLabels.map(String)) : null;
   const picked = [];
   for (const sid of streams) {
     const sk = storeKeyOf(sid0, sid);
@@ -1772,7 +1778,7 @@ async function pickStoredDocs(ds, adapter, sink, { label, force } = {}) {
       if (!r || r.internalId == null) continue;
       const grp = String(r.group || '');
       if (label) { if (grp !== label) continue; }            // one account only
-      else if (allowLabels && grp && !allowLabels.has(grp)) continue; // excluded account (no group → allowed, e.g. integrated statement)
+      else if (!isGroupVisible(ds, grp)) continue; // excluded account (no group → allowed, e.g. integrated statement; a card that vanished from the site → kept)
       picked.push({ internalId: r.internalId, record: r, stream: sid });
     }
   }
@@ -1859,6 +1865,19 @@ async function runPendingExternalCollects(host) {
   }
 }
 
+// Say what account continuity did: a card followed to its successor, or a new account left out of the selection.
+async function announceAccounts(ds, name, notices) {
+  if (!notices) return;
+  for (const s of notices.successors || []) {
+    await appendLog({ kind: 'accounts', datasource: ds.id, status: 'successor', from: s.from, to: s.to });
+    notify(t('notify_card_successor', [name, s.to, s.from]), 'accounts');
+  }
+  const fresh = notices.newGroups || [];
+  if (fresh.length) {
+    await appendLog({ kind: 'accounts', datasource: ds.id, status: 'new', accounts: fresh.map((g) => g.label) });
+    notify(t('notify_account_new', [name, fresh.map((g) => g.label).join(', ')]), 'accounts');
+  }
+}
 function notify(message, kind) {
   // `kind` tags an actionable notification whose click opens Settings (e.g. 'noperm' → re-grant site access).
   const id = kind ? 'habeas-' + kind + ':' + Date.now() : undefined;

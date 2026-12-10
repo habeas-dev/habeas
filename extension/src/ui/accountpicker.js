@@ -20,7 +20,10 @@ const accLabel = (g) => {
 // `gAdapters` is one grouped adapter OR an ARRAY of them — a multi-stream source keeps its accounts in
 // SEVERAL streams (Raisin: the current account in tams, savings + deposits in dbff), so enumerate every
 // grouped stream and merge by id. A single stream failing (e.g. one product type) doesn't kill the picker.
-export async function manageAccounts(gAdapters, auth, net, current) {
+// opts.retired: labels of accounts the site no longer lists (a re-issued card's predecessor). Shown below the
+// checklist so the user knows their history is still there; nothing to tick, there is nothing left to list.
+// The returned array also carries `.offered` (every account shown), so the caller can record what was unchecked.
+export async function manageAccounts(gAdapters, auth, net, current, opts = {}) {
   const adapters = (Array.isArray(gAdapters) ? gAdapters : [gAdapters]).filter((a) => a && a.api && a.api.groups);
   if (!adapters.length) return null;
   const byId = new Map(); let lastErr = null;
@@ -52,8 +55,14 @@ export async function manageAccounts(gAdapters, auth, net, current) {
     cancel.onclick = () => done(null);
     // Return the selected GROUP OBJECTS (not just ids) so the caller can persist both the ids (for listing)
     // and each account's label (for filtering what's shown from the store).
-    ok.onclick = () => { const ids = new Set([...list.querySelectorAll('input:checked')].map((c) => c.value)); done(groups.filter((g) => ids.has(String(g.id)))); };
+    ok.onclick = () => { const ids = new Set([...list.querySelectorAll('input:checked')].map((c) => c.value)); const sel = groups.filter((g) => ids.has(String(g.id))); sel.offered = groups; done(sel); };
     ov.onclick = (e) => { if (e.target === ov) done(null); };
-    row.append(cancel, ok); box.append(h, p, quick, list, row); ov.append(box); document.body.append(ov);
+    const retired = (opts.retired || []).filter(Boolean);
+    const gone = document.createElement('div');
+    if (retired.length) {
+      gone.className = 'muted'; gone.style.cssText = 'margin-top:10px;font-size:.9em';
+      gone.innerHTML = `<div>${esc(t('accounts_retired_head'))}</div>` + retired.map((l) => `<div style="padding:3px 2px">· ${esc(l)}</div>`).join('');
+    }
+    row.append(cancel, ok); box.append(h, p, quick, list, gone, row); ov.append(box); document.body.append(ov);
   });
 }

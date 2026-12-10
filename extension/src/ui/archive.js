@@ -5,6 +5,8 @@
 //   B  grouping defaults to the source type — banks by month, the rest by category (switchable)
 //   C  the root "Everything" is an INDEX of sources, not a merged timeline
 //   D  a selection mode for batch actions
+import { accNoticeHtml, accountNoticeText } from './accnotice.js';
+import { isGroupVisible, applyPick, decidePending } from '../lib/accountlineage.js';
 import { chrome } from '../lib/ext.js';
 import { sinkLabel } from '../lib/sinklabel.js';
 import { getConfig, saveConfig } from '../lib/config.js';
@@ -175,7 +177,8 @@ function instanceName(adapter, ds) {
 // The datasource that owns a store base. The base IS the datasource id (instances keep their own store); fall
 // back to matching by adapter id for a pre-instance store key.
 const dsForBase = (base) => (CFG.datasources || []).find((d) => d.id === base) || (CFG.datasources || []).find((d) => d.adapter === base) || null;
-function groupAllowed(ds, group) { const labels = ds && ds.groupLabels; return !(labels && labels.length) || !group || labels.includes(group); }
+// A card that merely vanished from the site (re-issued under a new number) is never hidden: lib/accountlineage.js.
+const groupAllowed = (ds, group) => isGroupVisible(ds, group);
 // The captured session for a source (merged across sibling hosts sharing its registrable domain).
 const getAuth = (adapter) => loadAuth(adapter);
 // The effective GROUPED adapter (a bank with accounts): the base if it declares api.groups, else the first
@@ -595,6 +598,7 @@ async function renderDocs() {
   if (REFRESHING) head += `<span class="chip" aria-live="polite"><span class="thb"></span> ${esc(t('archive_refreshing', [STORE_LABEL || t('store_local')]))}</span>`;
   head += `<span class="chip legend" title="${esc(t('archive_legend'))}" tabindex="0" aria-label="${esc(t('archive_legend'))}">ℹ</span>`;
   head += '</div>';
+  head += accNoticeHtml(entry.ds, entry.name || CUR, t, esc); // a new account the selection leaves out: ask, don't skip
   const gb = (mode, label) => `<button data-gb="${mode}" class="${GROUPMODE === mode ? 'on' : ''}">${esc(label)}</button>`;
   const sinks = compatibleSinks(entry.adapter);
   const saveGrp = sinks.length ? `<span class="savegrp"><span class="sl">${esc(t('archive_save_to'))}</span>${sinks.map((s) => `<button class="savebtn" data-save="${esc(s.id)}" title="${esc(t('archive_save_hint', [sinkLabel(s)]))}">${sinkIcon(s)} ${esc(sinkLabel(s))}</button>`).join('')}<span class="refwrap"><button id="save-more" class="savebtn caret" aria-haspopup="menu" aria-label="${esc(t('archive_redownload'))}" title="${esc(t('archive_redownload'))}">▾</button><div id="savemenu" class="refmenu" hidden role="menu"><div class="menuhead">${esc(t('archive_redownload'))}</div>${sinks.map((s) => `<button data-redl="${esc(s.id)}"><span class="ic">${sinkIcon(s)}</span> ${esc(t('archive_redownload_to', [sinkLabel(s)]))}</button>`).join('')}</div></span></span>` : '';
@@ -897,7 +901,7 @@ async function refreshSource(mode) {
         else $('#astatus').textContent = t('archive_listing', [entry.name]); // phase 'list' — before the (slow) call
       },
     });
-    $('#astatus').textContent = res.new ? t('archive_refresh_ok', [String(res.new)]) : t('archive_refresh_none');
+    $('#astatus').textContent = [res.new ? t('archive_refresh_ok', [String(res.new)]) : t('archive_refresh_none'), accountNoticeText(res.accounts, entry.name, t)].filter(Boolean).join(' · ');
   } catch (e) {
     const msg = (e && e.message) || String(e);
     pushDiag(adapter.id, { phase: 'list', message: msg });
@@ -1112,12 +1116,12 @@ async function onManageAccounts(opts = {}) {
   $('#astatus').textContent = t('accounts_loading');
   let net; try { net = await ensureSiteFetch(entry.adapter, { open: false, ds: entry.ds }); } catch (e) {}
   let selected;
-  try { selected = await manageAccounts(gAdapters, auth, net, (entry.ds.groups) || null); }
+  try { selected = await manageAccounts(gAdapters, auth, net, (entry.ds.groups) || null, { retired: Object.keys(entry.ds.groupLineage || {}) }); }
   catch (e) { $('#astatus').textContent = t('accounts_failed') + (e && e.message ? ' — ' + e.message : ''); return false; }
   if (selected == null) { $('#astatus').textContent = ''; return false; } // cancelled
   const cfg = await getConfig();
   const d = (cfg.datasources || []).find((x) => x.id === entry.ds.id);
-  if (d) { d.groups = selected.map((g) => String(g.id)); d.groupLabels = selected.map((g) => groupLabelOf(g)).filter(Boolean); await saveConfig(cfg); }
+  if (d) { const asL = (g) => ({ id: String(g.id), label: groupLabelOf(g) }); applyPick(d, (selected.offered || selected).map(asL), selected.map(asL)); await saveConfig(cfg); }
   CFG = cfg;
   $('#astatus').textContent = t('accounts_saved', [String(selected.length)]);
   if (opts.reload === false) return true; // caller (refreshSource) will list + reload
@@ -1238,6 +1242,19 @@ function pickGroupMode(base) {
   GROUPMODE = isBankish(entry && entry.adapter) || cats.size <= 1 ? 'month' : 'category';
 }
 function goIndex() { CUR = null; renderRail(); renderIndex(); }
+// Include an announced account in the selection, or leave it out for good; then show the source again.
+async function answerPending(label, include) {
+  const entry = INDEX.find((x) => x.base === CUR);
+  if (!entry || !entry.ds) return;
+  const cfg = await getConfig();
+  const d = (cfg.datasources || []).find((x) => x.id === entry.ds.id);
+  if (!d) return;
+  decidePending(d, label, include);
+  await saveConfig(cfg);
+  CFG = cfg;
+  Object.assign(entry.ds, { groups: d.groups, groupLabels: d.groupLabels, groupsHidden: d.groupsHidden, groupsPending: d.groupsPending });
+  renderDocs();
+}
 
 // ---- events ----
 function wire() {
@@ -1281,6 +1298,7 @@ function wire() {
     const sc = ev.target.closest('.srccard'); if (sc) { openSource(sc.dataset.src); return; }
     const gb = ev.target.closest('[data-gb]'); if (gb) { GROUPMODE = gb.dataset.gb; renderDocs(); return; }
     const sv = ev.target.closest('[data-save]'); if (sv) { deliver(sv.dataset.save); return; }
+    const ai = ev.target.closest('[data-accinc],[data-accout]'); if (ai) { answerPending(ai.dataset.accinc || ai.dataset.accout, ai.dataset.accinc != null); return; }
     const rl = ev.target.closest('[data-redl]'); if (rl) { closeMenus(); deliver(rl.dataset.redl, { force: true }); return; }
     const ss = ev.target.closest('[data-sendsel]'); if (ss) { sendSelected(ss.dataset.sendsel); return; }
     const sr = ev.target.closest('[data-sendredl]'); if (sr) { closeMenus(); sendSelected(sr.dataset.sendredl, { force: true }); return; }
