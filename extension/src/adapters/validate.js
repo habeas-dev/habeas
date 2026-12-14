@@ -5,6 +5,7 @@
 //      replays the captured session to) must share ONE registrable domain (eTLD+1) — unless the
 //      adapter declares an explicit `crossDomainHosts` allowlist, which is permitted but surfaced
 //      to the user as an off-site-consent decision. This makes silent JWT exfiltration impossible.
+import { unsafeReason } from '../lib/saferegex.js';
 import { outputsOf, resolveOutput } from '../lib/outputs.js';
 
 // Compact public-suffix handling. Full PSL is huge; we bundle the common multi-label suffixes
@@ -170,6 +171,26 @@ function checkExtraction(a, req, label) {
   req(typeof fields.date === 'string', p + 'fields.date required');
 }
 
+function validateDerived(a, req) {
+  req(hasNoCode(a), 'adapter must be data only (no functions / code)');
+  req(typeof a.id === 'string' && ID_RE.test(a.id), 'id: kebab-case required');
+  req(typeof a.name === 'string' && a.name.length > 0, 'name required');
+  req(typeof a.service === 'string' && a.service.length > 0, 'service required');
+  req(Array.isArray(a.categories) && a.categories.length > 0 && a.categories.every((c) => CATSET.has(c)), 'categories[] required, from the catalog');
+  const api = a.api || {};
+  req(api.host === 'collection:', 'a derived source has no host of its own (api.host must be "collection:")');
+  req(!a.crossDomainHosts && !(a.match && a.match.length) && !api.pdf && !api.detail && !api.document && !api.csrf && !(a.streams && a.streams.length), 'a derived source must not name sites, documents or streams: it only reads the collection index');
+  const rule = a.rule || {};
+  req(Array.isArray(rule.senders) && rule.senders.length > 0 && rule.senders.every((x) => typeof x === 'string' && x.length > 2), 'rule.senders must list the sender addresses or domains');
+  for (const key of ['subjects', 'rejected']) {
+    if (rule[key] == null) continue;
+    req(Array.isArray(rule[key]), 'rule.' + key + ' must be an array of templates');
+    for (const t of rule[key] || []) { const why = unsafeReason(t); req(!why, 'rule.' + key + ' template ' + JSON.stringify(String(t).slice(0, 60)) + ': ' + why); }
+  }
+  req(a.groupNoun == null || ['account', 'card', 'contract'].includes(a.groupNoun), 'groupNoun must be account, card or contract');
+  checkExtraction(a, req);
+}
+
 // Canonical category catalog — the ONLY values a source may emit (used for sink compatibility).
 // One source of truth; keep in sync with the schema enum and docs/categories.md. Extend here.
 export const CATEGORIES = [
@@ -199,6 +220,9 @@ export function validateAdapter(adapter) {
   const req = (cond, msg) => { if (!cond) errors.push(msg); };
 
   req(adapter && typeof adapter === 'object' && !Array.isArray(adapter), 'adapter must be an object');
+  // A DERIVED source (via: "collection") lists a local collection index, never a website: it has no host, no
+  // session and no capture, so none of the host/auth rules apply — and it must not smuggle any in.
+  if (!errors.length && adapter.via === 'collection') { validateDerived(adapter, req); return { ok: !errors.length, errors }; }
   if (!errors.length) {
     req(hasNoCode(adapter), 'adapter must be data only (no functions / code)');
     req(typeof adapter.id === 'string' && ID_RE.test(adapter.id), 'id: kebab-case required');

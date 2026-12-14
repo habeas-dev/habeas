@@ -14,6 +14,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - **Sources can page a search by date ranges and ask for each item's details in a second step.** This is
   groundwork for reading invoices that arrive by email; it also lets future sources describe services whose
   answers are lists of values rather than named fields.
+- **Groundwork for invoices kept in your email.** Habeas can now keep an index of a mailbox without copying any
+  file, identify each message by its standard Message-ID, and present a provider found there as a source of its
+  own, with its contracts as accounts. Nothing is visible yet.
 - **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
   had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
   showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card

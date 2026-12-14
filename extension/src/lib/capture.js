@@ -18,6 +18,7 @@ const asOrigin = (h) => {
 // so the capture script runs on the login site AND the page-context fetch can reach the API.
 export function originsFor(adapter) {
   const out = new Set();
+  if (adapter && adapter.via === 'collection') return []; // a derived source reads the local index: no site at all
   for (const m of adapter.match || []) out.add(m);
   if (adapter.api && adapter.api.host) out.add(asOrigin(adapter.api.host));
   for (const h of adapter.crossDomainHosts || []) out.add(asOrigin(h));
@@ -43,6 +44,7 @@ export async function hasCapturePermissions(adapter) {
 // and bridge runs in the ISOLATED world (for chrome.runtime/storage). They talk via window.postMessage.
 // Idempotent; needs the host permission already granted for the match patterns.
 export async function registerCapture(adapter) {
+  if (adapter && adapter.via === 'collection') return;
   const matches = (adapter.match || []).filter(Boolean);
   if (!matches.length || !(chrome.scripting && chrome.scripting.registerContentScripts)) return;
   const specs = [
