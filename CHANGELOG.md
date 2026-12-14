@@ -48,8 +48,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Fixed
 - **Habeas renews your mailbox's session by itself.** Right after the extension reloads, or when the session has
   expired, opening an invoice or searching the mailbox used to fail with an error code. Habeas now opens the
-  mailbox briefly in a background tab to pick up a fresh session, closes it, and carries on; your own tab is never
-  reloaded. Only if that fails does it ask you to reload the tab.
+  mailbox briefly in a background tab to pick up a fresh session (for Gmail, by running a search in that tab),
+  closes it, and carries on; your own tab is never reloaded. Only if that fails does it ask you to reload the tab.
 - **Invoices from your email are filed under their contract in the Archive**, with the contract's name exactly as
   you gave it. Stripe's fee invoices are now filed by account too.
 - **Viewing an invoice PDF straight from Gmail works.** Habeas asked Gmail for the attachment in a form it refuses;

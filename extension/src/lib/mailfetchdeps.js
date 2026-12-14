@@ -14,6 +14,7 @@ export function browserRefreshSession(def) {
     let tab = null; try { tab = net ? await chrome.tabs.get(net.tabId) : null; } catch (e) { tab = null; }
     return refreshMailSession(def, tab, {
       create: (o) => chrome.tabs.create(o), remove: (id) => chrome.tabs.remove(id),
+      getTab: (id) => chrome.tabs.get(id), update: (id, o) => chrome.tabs.update(id, o),
       load: () => loadAuth(def), sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     });
   })().catch(() => false).finally(() => inflight.delete(def.id));

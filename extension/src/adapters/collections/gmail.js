@@ -22,6 +22,9 @@ export default {
   version: '2026-12-14',
   match: ['https://mail.google.com/*'],
   auth: { mode: 'cookie', replayHeaders: ['x-gmail-btai', 'x-framework-xsrf-token'], capturePaths: ['/sync/u/'] },
+  // Loading Gmail sends no /sync/ request (the first page comes embedded in the HTML), so a background tab opened
+  // to renew the session captures nothing until it searches: these fragments make it search (verified 2026-12-14).
+  session: { nudge: ['#search/has%3Aattachment', '#search/in%3Ainbox'] },
   // Which signed-in account a tab is, and its /u/N/ index: from the tab (title "… - me@example.com - Gmail").
   accountFrom: { title: '([^\\s]+@[^\\s]+)\\s+-\\s+Gmail\\s*$', urlIndex: '/mail/u/(\\d+)/' },
   // Messages worth indexing: a PDF attached, or an invoice word in the SUBJECT (a short, extendable multilingual
