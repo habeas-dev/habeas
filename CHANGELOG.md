@@ -50,6 +50,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **A renewed Gmail session is used everywhere at once.** After renewing an expired session, opening a PDF could
+  still be refused, because the search kept the old session details it had stored for itself.
 - **A large mailbox can be searched again.** Searching three years of email could fill the browser's storage
   for the extension, and the search then failed without a word, as if it had never run. Habeas now asks the browser
   for unlimited local storage, clears the index of a mailbox that is no longer connected, and says why a search

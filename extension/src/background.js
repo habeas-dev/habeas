@@ -5,7 +5,7 @@
 import { chrome } from './lib/ext.js';
 import { getConfig, saveConfig } from './lib/config.js';
 import { registerCapture, hasCapturePermissions } from './lib/capture.js';
-import { loadAuth, hasAuth, capturePathAllowed } from './lib/authstore.js';
+import { loadAuth, hasAuth, capturePathAllowed, mergeCapture } from './lib/authstore.js';
 import { pushDiag, recordingNet, pushReqCtx, redactReqVal as rcRedactVal } from './lib/diag.js';
 import { deliveredSet, markDelivered, appendLog, rememberDocMeta, getLog } from './lib/state.js';
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
@@ -143,15 +143,11 @@ const updateSession = makeSessionUpdater(chrome.storage.session);
 
 // ---- auth/context capture (shared by the page hook messages AND the webRequest observer) ----------
 async function saveAuth(host, path, headers) {
-  await updateSession('auth:' + host, (prev) => {
-    const cur = prev || { merged: {}, byPath: {}, ctx: {}, at: {} };
-    cur.merged = { ...cur.merged, ...headers };
-    cur.at = cur.at || {};
-    const nowIso = new Date().toISOString(); // when this token/headers were (re)captured — so a 401 can show its age
-    cur.at.__merged = nowIso;
-    if (path) { cur.byPath[path] = { ...(cur.byPath[path] || {}), ...headers }; cur.at[path] = nowIso; }
-    return cur;
-  });
+  // A connected webmail's replayed headers are session-wide: a new value refreshes every path (lib/authstore.js).
+  let wide = [];
+  try { wide = ((await chrome.storage.local.get('habeas:mailcap'))['habeas:mailcap'] || []).filter((c) => (c.hosts || []).includes(host)).flatMap((c) => c.replay || []); } catch (e) {}
+  // when this token/headers were (re)captured — so a 401 can show its age
+  await updateSession('auth:' + host, (prev) => mergeCapture(prev, path, headers, new Date().toISOString(), wide));
 }
 async function saveContext(host, name, value) {
   await updateSession('auth:' + host, (prev) => {

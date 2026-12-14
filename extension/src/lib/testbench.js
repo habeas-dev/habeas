@@ -131,7 +131,7 @@ export function makeTestbench(deps) {
         const sha = hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 16);
         return { ok: true, pdf: head === '%PDF-', bytes: buf.byteLength, sha256: sha, ms: Date.now() - t0, renewals };
       } catch (e) {
-        return fail(String((e && e.message) || e), { code: (e && e.code) || 'error', ms: Date.now() - t0, renewals });
+        return fail(String((e && e.message) || e), { code: (e && e.code) || 'error', ...(e && e.detail ? { detail: e.detail } : {}), ms: Date.now() - t0, renewals });
       }
     },
 

@@ -70,7 +70,7 @@ export async function fetchFromMailbox(record, deps) {
   if (!a) throw new MailboxError('gone');
   let bytes;
   try { bytes = await downloadAttachment(def, net, auth, { account: acct.account, thread: m.thread, part: a.part, ref: m.ref, u: acct.u, url: a.url }, deps.extFetch); }
-  catch (e) { throw new MailboxError('download'); }
+  catch (e) { const err = new MailboxError('download'); err.detail = String((e && e.message) || e); throw err; } // keep the cause: the code alone cannot tell CORS from a 404
   return { blob: new Blob([bytes], { type: 'application/pdf' }), ext: 'pdf', name: a.name };
 }
 

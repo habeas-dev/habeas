@@ -67,3 +67,24 @@ export async function hasAuth(adapter, all) {
   if (adapter.auth && adapter.auth.mode === 'cookie') return true;
   return Object.keys(a.merged).length > 0;
 }
+
+// One capture folded into a host's stored auth: the union (`merged`) and the copy for the path it was seen on.
+// `sessionWide` names headers that belong to the whole session (a cookie-session webmail's replayed headers): a new
+// value refreshes every path already carrying it, since replay prefers a path's own copy and would otherwise keep
+// sending the stale one there. Pure.
+export function mergeCapture(prev, path, headers, nowIso, sessionWide = []) {
+  const cur = prev ? { ...prev, merged: { ...(prev.merged || {}) }, byPath: { ...(prev.byPath || {}) }, at: { ...(prev.at || {}) } } : { merged: {}, byPath: {}, ctx: {}, at: {} };
+  cur.merged = { ...cur.merged, ...headers };
+  cur.at.__merged = nowIso;
+  const wide = new Set((sessionWide || []).map((h) => String(h).toLowerCase()));
+  const fresh = Object.entries(headers || {}).filter(([k]) => wide.has(String(k).toLowerCase()));
+  if (fresh.length) {
+    for (const [p, h] of Object.entries(cur.byPath)) {
+      if (p === path || !h) continue;
+      const upd = fresh.filter(([k]) => k in h);
+      if (upd.length) { cur.byPath[p] = { ...h, ...Object.fromEntries(upd) }; cur.at[p] = nowIso; }
+    }
+  }
+  if (path) { cur.byPath[path] = { ...(cur.byPath[path] || {}), ...headers }; cur.at[path] = nowIso; }
+  return cur;
+}

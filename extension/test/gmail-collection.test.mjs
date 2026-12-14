@@ -278,3 +278,11 @@ test('runCollection reports its progress phase by phase', async () => {
   assert.ok(read.length >= 1 && read.every((p) => p.total >= 1 && p.done >= 1 && p.done <= p.total));
   assert.equal(read.at(-1).done, read.at(-1).total, 'the last one read says all of them');
 });
+
+test('fetchFromMailbox: a failed download keeps its cause', async () => {
+  const base = fakeGmail([]);
+  const net = Object.assign(async (url, init) => (url.includes('view=att') ? { ok: false, status: 302 } : base(url, init)), { tabId: 3 });
+  const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
+  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION };
+  await assert.rejects(fetchFromMailbox(record, deps), (e) => e.code === 'download' && /302/.test(e.detail));
+});

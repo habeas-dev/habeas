@@ -168,3 +168,9 @@ test('index runs a mailbox search and returns its result, or the error with wher
   const e = await makeTestbench(d2)('index', { collection: 'gmail-x' });
   assert.equal(e.ok, false); assert.match(e.error, /not iterable/); assert.match(e.stack, /mailbox\.js:60/);
 });
+
+test('open-mail-pdf passes on why a download failed', async () => {
+  const { deps } = fakeDeps({ fetchFromMailbox: async () => { const e = new Error('mailbox:download'); e.code = 'download'; e.detail = 'Failed to fetch'; throw e; } });
+  const r = await makeTestbench(deps)('open-mail-pdf', { datasource: 'ds1', id: 'r1' });
+  assert.equal(r.code, 'download'); assert.equal(r.detail, 'Failed to fetch');
+});
