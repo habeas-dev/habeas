@@ -357,5 +357,10 @@ function windowDays(w) { const m = /^(\d+)\s*([dmy])$/.exec(String(w).trim()); i
 
 // ── Storage: one index per collection in storage.local (local to this browser; never synced, never sent).
 const KEY = (id) => 'habeas:collection:' + id;
+// The stored indexes of mailboxes no longer in the config (removed, or lost): dead weight against the quota.
+export function orphanIndexKeys(keys, collections) {
+  const live = new Set((collections || []).map((c) => KEY(c.id)));
+  return (keys || []).filter((k) => k.startsWith('habeas:collection:') && !live.has(k));
+}
 export async function getIndex(collectionId) { try { return (await chrome.storage.local.get(KEY(collectionId)))[KEY(collectionId)] || {}; } catch (e) { return {}; } }
 export async function saveIndex(collectionId, index) { await chrome.storage.local.set({ [KEY(collectionId)]: index }); }

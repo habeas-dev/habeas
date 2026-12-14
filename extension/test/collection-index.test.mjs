@@ -139,3 +139,12 @@ test('derived source: listed by the ordinary engine from the index, contracts as
   assert.equal(d1.record.extra.messageId, '<m1@mx.example>', 'the message identity travels with the record');
   assert.equal(d1.record.extra.attachment.name, 'inv1.pdf');
 });
+
+// A mailbox removed (or lost) leaves its index behind in storage.local, where it counts against the quota: the
+// next search of a new mailbox then could not be saved at all.
+import { orphanIndexKeys } from '../src/lib/collection.js';
+test('orphanIndexKeys: the indexes of mailboxes that no longer exist', () => {
+  const keys = ['habeas:collection:gmail-old', 'habeas:collection:gmail-new', 'habeas:config', 'habeas:collection-progress', 'habeas:mail-progress'];
+  assert.deepEqual(orphanIndexKeys(keys, [{ id: 'gmail-new' }]), ['habeas:collection:gmail-old']);
+  assert.deepEqual(orphanIndexKeys(keys, []), ['habeas:collection:gmail-old', 'habeas:collection:gmail-new']);
+});

@@ -13,3 +13,11 @@ test('each phase reads as a message, with its figures', () => {
   assert.equal(progressMessage(null, t), '');
   assert.equal(progressMessage({ phase: 'unknown' }, t), '');
 });
+
+import { searchOutcome } from '../src/lib/mailprogress.js';
+test('a search that failed says so, with the reason, instead of looking like it never ran', () => {
+  assert.deepEqual(searchOutcome({ ok: true, status: 'ok' }, t), null);
+  assert.equal(searchOutcome({ ok: true, status: 'nosession' }, t), 'mail_status_nosession');
+  assert.equal(searchOutcome({ ok: false, error: 'Resource::kQuotaBytes quota exceeded' }, t), 'mail_status_error(Resource::kQuotaBytes quota exceeded)');
+  assert.equal(searchOutcome(null, t), 'mail_status_error(—)');
+});

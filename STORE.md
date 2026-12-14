@@ -379,6 +379,7 @@ how the CWS retry looked green for days while uploading nothing.
 | `cookies` | Clear a source's own session cookies when the site itself corrupts them and its login page stops loading, so the user can sign in again. Scoped to that source's domain. |
 | `webRequest` | Observe response headers of the user's own document downloads (record mode, and detecting a login page that fails with a telltale status). Observation only — nothing is blocked, redirected or modified. |
 | `alarms` | Wake the extension at the times the user scheduled their own syncs for. |
+| `unlimitedStorage` | Keep the local index of the user's own mailbox (which messages are invoices, never their content) in the browser. Three years of email outgrow the default 10 MB, and the search then cannot be saved. Nothing leaves the device. |
 | `storage` | Save the user's settings, a delivery ledger (to avoid re-downloading), and a local activity log on the device. Session tokens live in `storage.session` (memory only, cleared on close). |
 | `identity` | Google Drive destination only: `launchWebAuthFlow` OAuth to the user's **own** Drive, `drive.file` scope (only files the extension creates). |
 | `notifications` | Notify the user when new documents were synced (auto mode). |

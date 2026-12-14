@@ -39,7 +39,7 @@ import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
 import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig, COLLECTION_DEFS } from './lib/mailbox.js';
-import { collectionNet, hasSession } from './lib/collection.js';
+import { collectionNet, hasSession, orphanIndexKeys } from './lib/collection.js';
 import { browserRefreshSession, mailDeps } from './lib/mailfetchdeps.js';
 import { TESTBENCH_KEY, testbenchAllowed, makeTestbench } from './lib/testbench.js';
 import { PROGRESS_KEY } from './lib/mailprogress.js';
@@ -65,6 +65,12 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
     for (const d of (cfg.datasources || []).filter((x) => x.enabled)) { const a = adapters[d.adapter]; if (a) await registerCapture(a); }
     // Connected mailboxes too: the in-page hook is what captures a cookie-session webmail's headers (Gmail).
     for (const c of (cfg.collections || []).filter((x) => x && x.enabled !== false)) { const def = collectionDef(c.def); if (def) await registerCapture(def); }
+    // Indexes of mailboxes no longer connected (a lost config left one of ~3 years behind) only eat the storage quota.
+    // Only with at least one mailbox configured: an empty or unreadable config must never wipe a good index.
+    if ((cfg.collections || []).length) {
+      const orphans = orphanIndexKeys(Object.keys(await chrome.storage.local.get(null)), cfg.collections);
+      if (orphans.length) { await chrome.storage.local.remove(orphans); appendLog({ kind: 'collection', ok: true, status: 'ok', msg: `Removed ${orphans.length} index(es) of mailboxes no longer connected.` }).catch(() => {}); }
+    }
     // One-time: fan a legacy "one datasource pinned to several countries (brandDomains[])" into per-country instances.
     if (migrateBrandDomains(cfg, adapters)) await saveConfig(cfg);
     // Repair mail-derived sources saved with groupLabels as an object (0.10.14.5–.14), which broke their listing.
@@ -781,6 +787,10 @@ async function indexCollectionNow(id, { user = false } = {}) {
     };
     let res;
     try { res = await runCollection(col, collectionDeps(cfg, adapters, { onProgress })); }
+    catch (e) { // never silent: the activity log and the screen both say why
+      await appendLog({ kind: 'collection', datasource: id, status: 'error', ok: false, msg: String((e && e.message) || e), user }).catch(() => {});
+      throw e;
+    }
     finally { await chrome.storage.local.remove(PROGRESS_KEY).catch(() => {}); }
     await logDerivedErrors(res.derived);
     const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);

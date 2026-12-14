@@ -12,7 +12,7 @@ import { proposals, ruleFromChoice, driftTemplates, nativeDomains } from '../lib
 import { discoverContracts, applyContracts, assignEntry } from '../lib/contracts.js';
 import { derivedSource, isDerived, contractSelection } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
-import { PROGRESS_KEY, progressMessage } from '../lib/mailprogress.js';
+import { PROGRESS_KEY, progressMessage, searchOutcome } from '../lib/mailprogress.js';
 import { esc } from '../lib/esc.js';
 
 // The busiest providers first; a real mailbox gave 78 suggestions in a year, too many to list at once.
@@ -100,7 +100,8 @@ export async function renderMailboxes(root) {
   root.querySelectorAll('[data-mail-index]').forEach((b) => { b.onclick = async () => {
     b.disabled = true; b.textContent = t('mail_searching');
     const r = await chrome.runtime.sendMessage({ type: 'habeas:collection-index', id: b.dataset.mailIndex }).catch(() => null);
-    if (r && r.status && r.status !== 'ok') alertBox(root, t('mail_status_' + r.status));
+    const why = searchOutcome(r, t);
+    if (why) alertBox(root, why);
     rerender();
   }; });
   root.querySelectorAll('[data-prop-create]').forEach((b) => { b.onclick = async () => {

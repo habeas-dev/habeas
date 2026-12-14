@@ -50,6 +50,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **A large mailbox can be searched again.** Searching three years of email could fill the browser's storage
+  for the extension, and the search then failed without a word, as if it had never run. Habeas now asks the browser
+  for unlimited local storage, clears the index of a mailbox that is no longer connected, and says why a search
+  failed if it does.
 - **Months are no longer taken for contracts.** Providers that repeat the billing month in an invoice and its
   receipt (Cloudways, DigitalOcean) ended up with one "contract" per month, such as 2026-04. Those go away on the
   next update, and the invoices filed under them return to the list.

@@ -4311,5 +4311,13 @@
   },
   "mail_progress_sort": {
     "message": "Sorting by provider and contract…"
+  },
+  "mail_status_error": {
+    "message": "The search failed: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
   }
 }

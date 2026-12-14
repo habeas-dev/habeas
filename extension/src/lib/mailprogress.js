@@ -17,3 +17,11 @@ export function progressMessage(p, t, locale) {
     default: return '';
   }
 }
+
+// What to tell the user when a search ends: nothing when it went well, else why (a status such as `nosession`,
+// or the error itself, so a failure never looks like a mailbox that was never searched).
+export function searchOutcome(r, t) {
+  if (r && r.ok !== false && (!r.status || r.status === 'ok')) return null;
+  if (r && r.status && r.status !== 'error' && r.ok !== false) return t('mail_status_' + r.status);
+  return t('mail_status_error', [String((r && r.error) || '—')]);
+}
