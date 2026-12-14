@@ -38,7 +38,7 @@ import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setSt
 import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
-import { collectionDef, runCollection, refreshDerived, unionIndex } from './lib/mailbox.js';
+import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig } from './lib/mailbox.js';
 import { collectionNet } from './lib/collection.js';
 import { browserRefreshSession } from './lib/mailfetchdeps.js';
 import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
@@ -60,6 +60,8 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
     const cfg = await getConfig();
     const adapters = await getAdapters();
     for (const d of (cfg.datasources || []).filter((x) => x.enabled)) { const a = adapters[d.adapter]; if (a) await registerCapture(a); }
+    // Connected mailboxes too: the in-page hook is what captures a cookie-session webmail's headers (Gmail).
+    for (const c of (cfg.collections || []).filter((x) => x && x.enabled !== false)) { const def = collectionDef(c.def); if (def) await registerCapture(def); }
     // One-time: fan a legacy "one datasource pinned to several countries (brandDomains[])" into per-country instances.
     if (migrateBrandDomains(cfg, adapters)) await saveConfig(cfg);
     // Repair mail-derived sources saved with groupLabels as an object (0.10.14.5–.14), which broke their listing.
@@ -291,6 +293,8 @@ async function syncWebRequestCapture() {
     for (const m of def.match || []) add(m, def);
   }
   WR_MAP = map;
+  // The in-page hook's share of the capture: which headers each connected cookie-session webmail needs copied.
+  try { await chrome.storage.local.set({ 'habeas:mailcap': mailCaptureConfig(cfg) }); } catch (e) {}
   try { chrome.webRequest.onSendHeaders.removeListener(onWebRequestHeaders); } catch (e) {}
   try { chrome.webRequest.onHeadersReceived.removeListener(onReqCtxResponse); } catch (e) {}
   const urls = [...urlSet];
@@ -607,6 +611,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     indexCollectionNow(msg.id, { user: true }).then((r) => sendResponse({ ok: true, ...r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
+  if (msg.type === 'habeas:mail-session' && msg.def) { // renew a webmail's captured session HERE, so the worker stays awake while it runs
+    const def = collectionDef(msg.def);
+    (def ? syncWebRequestCapture().then(() => browserRefreshSession(def)) : Promise.resolve(false)).then((ok) => sendResponse({ ok: !!ok }), () => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg.type === 'habeas:derived-refresh') { // a derived source was created/changed: list it from the index now
     refreshDerivedNow().then((r) => sendResponse({ ok: true, derived: r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
@@ -617,7 +626,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     // paths here: don't store a token seen on a path the source excludes (its login flow / anonymous calls).
     const ads = WR_MAP[msg.host] || [];
     const allowed = !ads.length || ads.some((a) => capturePathAllowed(a, msg.path));
-    if (allowed) saveAuth(msg.host, msg.path, msg.headers).then(() => { scheduleAutoRun(msg.host); runPendingExternalCollects(msg.host); });
+    if (allowed) saveAuth(msg.host, msg.path, msg.headers).then(() => { scheduleAutoRun(msg.host); scheduleCollections(msg.host); runPendingExternalCollects(msg.host); });
   } else if (msg.type === 'habeas:context' && msg.host && msg.name) {
     // A captured CONTEXT value (e.g. a DNI seen in a request URL), stored alongside auth in
     // storage.session (never on disk) and later templated as {ctx.<name>} by the runtime.

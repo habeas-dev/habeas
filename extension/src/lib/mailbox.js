@@ -160,3 +160,20 @@ export function validateCollectionDef(def) {
   req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath) || (o.attachmentFromField && m.attachment && m.attachment.url) || (o.attachmentEml && o.attachmentEml.path), 'open.attachment, .attachmentRequest, .attachmentFromField (with message.attachment.url) or .attachmentEml required');
   return { ok: !errors.length, errors };
 }
+
+// For the in-page hook (content/hook.js via bridge.js): each connected webmail signed in by COOKIES whose session is
+// companion headers its page adds (Gmail). The hook copies those, on the declared paths, and wakes the background
+// with them — so a capture never depends on the request observer, which sleeps with the service worker.
+export function mailCaptureConfig(cfg) {
+  const out = [], seen = new Set();
+  for (const c of (cfg && cfg.collections) || []) {
+    if (!c || c.enabled === false || seen.has(c.def)) continue;
+    const def = collectionDef(c.def);
+    const au = def && def.auth;
+    if (!au || au.mode !== 'cookie' || !(au.replayHeaders || []).length) continue;
+    seen.add(c.def);
+    const bare = (m) => String(m).replace(/^[a-z]+:\/\//i, '').replace(/[:/*].*$/, '').replace(/^\*\./, '');
+    out.push({ hosts: [...new Set([bare(def.api.host), ...(def.match || []).map(bare)].filter(Boolean))], paths: au.capturePaths || ['/'], replay: au.replayHeaders.map((h) => String(h).toLowerCase()) });
+  }
+  return out;
+}

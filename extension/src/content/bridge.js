@@ -19,7 +19,7 @@
   // pattern — what lets the hook capture a cross-domain (e.g. bank) bearer token + a context value
   // (e.g. a DNI) the same-domain-only default would ignore. Enabling a source already required consent.
   function syncCapture() {
-    chrome.storage.local.get(['habeas:sources', 'habeas:config']).then((o) => {
+    chrome.storage.local.get(['habeas:sources', 'habeas:config', 'habeas:mailcap']).then((o) => {
       const sources = o['habeas:sources'] || [];
       const cfg = o['habeas:config'] || {};
       const enabled = new Set((cfg.datasources || []).filter((d) => d.enabled).map((d) => d.id));
@@ -42,8 +42,10 @@
           if (sc && sc.url) seeds.push(sc);
         }
       }
-      if (hosts.length || context.length || tokenMatch.length || replay.length || seeds.length) {
-        window.postMessage({ __habeas: true, type: 'config', hosts, context, tokenMatch, replay, seeds }, '*');
+      // Connected webmails signed in by cookies (Gmail): the companion headers to copy, on their declared paths.
+      const cookie = (o['habeas:mailcap'] || []).filter((m) => (m.hosts || []).some((h) => regDomain(h) === PAGE_DOMAIN)).map((m) => ({ paths: m.paths, replay: m.replay }));
+      if (hosts.length || context.length || tokenMatch.length || replay.length || seeds.length || cookie.length) {
+        window.postMessage({ __habeas: true, type: 'config', hosts, context, tokenMatch, replay, seeds, cookie }, '*');
       }
     }).catch(() => {});
   }
@@ -122,7 +124,7 @@
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== 'local') return;
     if (ch['habeas:learn']) syncLearn();
-    if (ch['habeas:sources'] || ch['habeas:config']) syncCapture();
+    if (ch['habeas:sources'] || ch['habeas:config'] || ch['habeas:mailcap']) syncCapture();
   });
 
   // hook.js is NOT injected here anymore — it's registered as a MAIN-world content script (manifest /

@@ -95,3 +95,13 @@ test('runCollection: a stale session (the webmail answers 400) → refresh once 
   assert.equal(refreshed, 1);
   assert.equal(res.status, 'nosession');
 });
+
+import { mailCaptureConfig } from '../src/lib/mailbox.js';
+test('mailCaptureConfig: what the in-page hook copies for each connected cookie-session webmail', () => {
+  const c = mailCaptureConfig({ collections: [{ id: 'g', def: 'gmail' }, { id: 'o', def: 'outlook' }, { id: 'x', def: 'gmail', enabled: false }] });
+  assert.equal(c.length, 1, 'Gmail only: Outlook has a bearer token the hook already captures; a disabled one counts once at most');
+  assert.ok(c[0].hosts.includes('mail.google.com'));
+  assert.deepEqual(c[0].paths, ['/sync/u/']);
+  assert.deepEqual(c[0].replay, ['x-gmail-btai', 'x-framework-xsrf-token']);
+  assert.deepEqual(mailCaptureConfig({}), []);
+});

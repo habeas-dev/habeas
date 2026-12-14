@@ -29,13 +29,15 @@
   //          crossDomainHosts). context: [{name, from:'url', match}] values to capture from a request
   //          URL (e.g. a DNI). tokenMatch: regexes (one per source) the Authorization must match on the page's
   //          own domain and those hosts (a non-JWT opaque bearer token won't match the default 'eyJ').
-  let CAP = { hosts: [], context: [], tokenMatch: [], replay: [], seeds: [] };
+  //   cookie: [{paths, replay}] for a webmail signed in by COOKIES (Gmail): no Authorization at all, its session is
+  //          the companion headers its page adds; copied only on the declared path prefixes of the page's domain.
+  let CAP = { hosts: [], context: [], tokenMatch: [], replay: [], seeds: [], cookie: [] };
 
   // Arm/disarm learn mode + receive the capture config (bridge relays chrome.storage signals in).
   window.addEventListener('message', (ev) => {
     if (ev.source !== window || !ev.data || !ev.data.__habeas) return;
     if (ev.data.type === 'arm') LEARN = !!ev.data.on;
-    else if (ev.data.type === 'config') CAP = { hosts: ev.data.hosts || [], context: ev.data.context || [], tokenMatch: [].concat(ev.data.tokenMatch || []), replay: [].concat(ev.data.replay || []), seeds: [].concat(ev.data.seeds || []) };
+    else if (ev.data.type === 'config') CAP = { hosts: ev.data.hosts || [], context: ev.data.context || [], tokenMatch: [].concat(ev.data.tokenMatch || []), replay: [].concat(ev.data.replay || []), seeds: [].concat(ev.data.seeds || []), cookie: [].concat(ev.data.cookie || []) };
   });
 
   function hostOf(url) { try { return new URL(url, location.href).host; } catch (e) { return ''; } }
@@ -63,6 +65,20 @@
     } catch (e) {}
     return o;
   }
+  // A cookie-session webmail's companion headers: every declared one present, on a declared path of the page's own
+  // domain (never the login flow), and nothing else from the request.
+  function postCookieSession(url, h) {
+    if (!CAP.cookie || !CAP.cookie.length || !sameDomain(url)) return;
+    let path = ''; try { path = new URL(url, location.href).pathname; } catch (e) { return; }
+    for (const c of CAP.cookie) {
+      if (!(c.paths || []).some((p) => path.startsWith(p))) continue;
+      const want = (c.replay || []).map((k) => String(k).toLowerCase());
+      if (!want.length || !want.every((k) => h[k])) continue;
+      const out = {}; for (const k of want) out[k] = h[k];
+      window.postMessage({ __habeas: true, type: 'auth', host: hostOf(url), path, headers: out }, '*');
+      return;
+    }
+  }
   function postAuth(url, h) {
     const out = {};
     KEYS.forEach((k) => { if (h[k]) out[k] = h[k]; });
@@ -70,7 +86,7 @@
     (CAP.replay || []).forEach((k) => { if (h[k]) out[k] = h[k]; });
     // Outside learn mode only keep a real user token (JWT by default, or a source-declared pattern for
     // its own hosts). During authoring we also capture the headers that ride alongside COOKIE auth.
-    if (!LEARN && !tokenOk(url, out.authorization)) return;
+    if (!LEARN && !tokenOk(url, out.authorization)) { postCookieSession(url, h); return; }
     if (!Object.keys(out).length) return;
     let path = ''; try { path = new URL(url, location.href).pathname; } catch (e) {}
     window.postMessage({ __habeas: true, type: 'auth', host: hostOf(url), path, headers: out }, '*');

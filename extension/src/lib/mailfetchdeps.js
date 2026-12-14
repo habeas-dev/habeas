@@ -26,5 +26,6 @@ export const mailDeps = () => ({
   resolveNet: (def) => resolveSiteFetch(def),
   getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
   loadAuth: (def) => loadAuth(def),
-  refreshSession: (def) => browserRefreshSession(def),
+  // Run by the background, not this page: the capture happens there, and the worker must be awake for it.
+  refreshSession: async (def) => { const r = await chrome.runtime.sendMessage({ type: 'habeas:mail-session', def: def.id }).catch(() => null); return !!(r && r.ok); },
 });
