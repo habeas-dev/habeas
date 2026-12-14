@@ -160,3 +160,42 @@ test('writeSnapshotIfChanged keeps the local-only parts of the config when it ad
   assert.equal(c.version, 1);
   assert.ok(!('savedAt' in c) && !('v' in c), 'no snapshot bookkeeping leaks into the config');
 });
+
+// Reading the remote snapshot takes seconds on a cloud store. A save made locally meanwhile (a mailbox search
+// storing each source's contracts one after another) must survive: saving the config read BEFORE the wait put a
+// source's old contracts back.
+test('writeSnapshotIfChanged never saves back a config older than the one stored meanwhile', async () => {
+  reset();
+  mem['habeas:config'] = { datasources: [{ id: 'a', contracts: ['old-a'] }, { id: 'b', contracts: ['old-b'] }], sinks: [], routes: [] };
+  SNAP = { v: 1, savedAt: 500, datasources: [{ id: 'peer' }], sinks: [], routes: [] };
+  const backend = { async getConfig() { // while the remote is read, this device saves new contracts for b
+    mem['habeas:config'] = { ...mem['habeas:config'], datasources: [{ id: 'a', contracts: ['old-a'] }, { id: 'b', contracts: ['new-b'] }] };
+    return SNAP;
+  }, async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} };
+  setBackend(backend);
+  try {
+    await writeSnapshotIfChanged(null, 1000);
+    const b = cfgOf().datasources.find((d) => d.id === 'b');
+    assert.deepEqual(b.contracts, ['new-b'], 'the save made during the wait is kept');
+    assert.ok(cfgOf().datasources.find((d) => d.id === 'peer'), 'and the peer source is still adopted');
+  } finally {
+    setBackend({ async getConfig() { return SNAP; }, async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} });
+  }
+});
+
+test('a save made during the wait still reaches the store on the next write', async () => {
+  reset();
+  mem['habeas:config'] = { datasources: [{ id: 'b', contracts: ['old-b'] }], sinks: [], routes: [] };
+  SNAP = null;
+  let first = true;
+  setBackend({ async getConfig() { if (first) { first = false; mem['habeas:config'] = { datasources: [{ id: 'b', contracts: ['new-b'] }], sinks: [], routes: [] }; } return SNAP; },
+    async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} });
+  try {
+    await writeSnapshotIfChanged(null, 1000);
+    assert.deepEqual(SNAP.datasources[0].contracts, ['old-b'], 'the first write carried what it had read');
+    assert.equal(await writeSnapshotIfChanged(null, 2000), true, 'the newer save is not taken as already synced');
+    assert.deepEqual(SNAP.datasources[0].contracts, ['new-b']);
+  } finally {
+    setBackend({ async getConfig() { return SNAP; }, async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} });
+  }
+});

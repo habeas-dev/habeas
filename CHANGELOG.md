@@ -61,6 +61,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   archive rebuilt this browser's settings from that copy, which only holds sources, destinations and routes, so
   everything else was lost. A lost Gmail mailbox is also why renewing its session never worked. If your mailbox
   is gone from Settings → Mailboxes, connect it again.
+- **Changes made while your setup is being copied to the archive are no longer undone.** Copying it to a cloud
+  archive takes a few seconds, and settings saved meanwhile (such as the contracts found after searching your
+  email) were overwritten with the older copy.
 - **Gmail's session is picked up reliably.** Habeas only noticed it while its background worker happened to be
   awake, so after a while (or a reload) it had nothing to use. The Gmail page itself now hands it over, and the
   session renewal runs where it can see the result, putting what it needs into its own tab directly. It waits up

@@ -120,23 +120,33 @@ export async function writeSnapshotIfChanged(cfg, nowMs) {
   const st = await syncState();
   if (sig === st.sig) return false; // unchanged (or equals what we just applied) → nothing to push
   const at = nowMs || Date.now();
-  let toWrite = c;
+  // Only the three synced lists come from the merge; everything else (mailboxes, schedules, mail rules…) is this
+  // device's own and stays as it is. Spreading the REMOTE snapshot as the base dropped all of it on the next save.
+  let remote = null;
+  const adopt = (base) => { if (!remote) return base; const m = mergeSnapshot(remote, base); return { ...base, datasources: m.datasources, sinks: m.sinks, routes: m.routes }; };
   try {
-    const remote = await getConfigSnapshot(); // adopt what's already there so a smaller local view can't clobber it
-    // Only the three synced lists come from the merge; everything else (mailboxes, schedules, mail rules…) is this
-    // device's own and stays as it is. Spreading the REMOTE snapshot as the base dropped all of it on the next save.
-    if (remote && (remote.datasources || remote.sinks || remote.routes)) { const m = mergeSnapshot(remote, c); toWrite = { ...c, datasources: m.datasources, sinks: m.sinks, routes: m.routes }; }
+    const r = await getConfigSnapshot(); // adopt what's already there so a smaller local view can't clobber it
+    if (r && (r.datasources || r.sinks || r.routes)) remote = r;
   } catch (e) { /* store unreadable → write the local copy (best-effort, same as before) */ }
+  let toWrite = adopt(c);
+  const pushedSig = configSig(toWrite); // what the store now holds
   const ok = await putConfigSnapshot(buildSnapshot(toWrite, at));
   if (!ok) return false;
+  // The store calls above take seconds. Anything saved locally meanwhile (a search storing each source's contracts)
+  // is newer than `c`: adopt the remote into THAT, never save `c`'s stale copy back over it. The newer save has
+  // scheduled its own snapshot write, which carries it to the store.
+  const current = await getConfig();
+  if (configSig(current) !== sig) toWrite = adopt(current);
   // ADOPT LOCALLY TOO. Unioning the remote only into what we WRITE, then recording that savedAt as applied,
   // left this device permanently behind: applyStoredConfigIfNewer skips anything with savedAt <= at, so the
   // peer's sinks lived in the shared snapshot and never in this browser's own config. Saving the merged
   // config here is also what makes the sig below honest — it is the config this device now actually has.
   const mergedSig = configSig(toWrite);
-  if (mergedSig !== sig) await saveConfig(toWrite);
+  if (mergedSig !== configSig(current)) await saveConfig(toWrite);
   // sig of what this device ENDS UP with, so its own saveConfig isn't mistaken for a fresh user edit
   // (which would bump savedAt again and ping-pong), while a genuine later edit still differs from it.
-  await setSyncState({ at, sig: mergedSig });
+  // If a newer local save came in meanwhile, the store holds the OLDER copy: record that one, so the newer save's
+  // own snapshot write sees a difference and pushes it instead of taking it as already synced.
+  await setSyncState({ at, sig: configSig(current) === sig ? mergedSig : pushedSig });
   return true;
 }
