@@ -17,6 +17,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - **Groundwork for invoices kept in your email.** Habeas can now keep an index of a mailbox without copying any
   file, identify each message by its standard Message-ID, and present a provider found there as a source of its
   own, with its contracts as accounts. Nothing is visible yet.
+- **Reading amounts from invoices without guessing.** Habeas reads the amount, currency and invoice number from
+  the data some emails carry, from the electronic invoice inside a PDF (Factur-X, ZUGFeRD, UBL), or from the text
+  of the email and of digital PDFs, in any language. Scanned PDFs are never read: they keep their place in the
+  index with no figures.
 - **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
   had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
   showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card
