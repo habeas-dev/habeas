@@ -5,6 +5,21 @@
 (function () {
   const chrome = globalThis.browser ?? globalThis.chrome;
   const API = { 'propose-workflow': 1, 'register-sink': 1, collect: 1, 'list-groups': 1, 'list-sources': 1, status: 1, query: 1, 'show-document': 1, 'revoke-grant': 1 };
+  // The testbench (testbench/README.md) talks through here too, but ONLY from localhost. The background checks
+  // again — the sender's origin, an unpacked install, the switch in Settings — so this is the first lock, not the only one.
+  const LOCAL = { localhost: 1, '127.0.0.1': 1, '[::1]': 1 };
+  if (LOCAL[location.hostname] === 1) {
+    window.addEventListener('message', (ev) => {
+      const d = ev.data;
+      if (ev.source !== window || !d || d.__habeasTest !== 'req' || typeof d.id !== 'string' || typeof d.cmd !== 'string') return;
+      const reply = (response) => { try { window.postMessage({ __habeasTest: 'res', id: d.id, response }, location.origin); } catch (e) {} };
+      try {
+        const p = chrome.runtime.sendMessage({ type: 'habeas:testbench', cmd: d.cmd, args: d.args || {} });
+        if (p && typeof p.then === 'function') p.then((res) => reply(res || { ok: false, error: 'no response' }), (e) => reply({ ok: false, error: String((e && e.message) || e) }));
+        else reply({ ok: false, error: 'no response' });
+      } catch (e) { reply({ ok: false, error: String((e && e.message) || e) }); }
+    });
+  }
   window.addEventListener('message', (ev) => {
     const d = ev.data;
     if (ev.source !== window || !d || d.__habeasExt !== 'req' || !API[d.api] || typeof d.id !== 'string') return;

@@ -34,7 +34,8 @@
     "lint": "web-ext lint --source-dir extension",
     "build": "web-ext build --source-dir extension --artifacts-dir dist --overwrite-dest",
     "package": "npm run lint && npm run build",
-    "build:edge": "node scripts/build-edge.mjs"
+    "build:edge": "node scripts/build-edge.mjs",
+    "testbench": "node scripts/testbench-server.mjs"
   },
   "devDependencies": {
     "playwright": "^1.61.1",

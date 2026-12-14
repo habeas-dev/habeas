@@ -4274,5 +4274,14 @@
   },
   "mail_open_nosession": {
     "message": "No se ha podido renovar la sesión de tu buzón. Recarga su pestaña, comprueba que sigues con la sesión iniciada y vuelve a probar."
+  },
+  "opt_testbench_title": {
+    "message": "Banco de pruebas (solo versiones de desarrollo)"
+  },
+  "opt_testbench_help": {
+    "message": "Deja que la página de pruebas servida en localhost (npm run testbench) maneje Habeas para comprobar un arreglo en este navegador: puede borrar o estropear una sesión capturada, abrir un documento de tu buzón y recargar la extensión. Sus respuestas no llevan valores de sesión ni ficheros. Solo lo ofrece una instalación sin empaquetar."
+  },
+  "opt_testbench_label": {
+    "message": "Dejar que el banco de pruebas de localhost maneje Habeas"
   }
 }

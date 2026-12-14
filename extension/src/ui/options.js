@@ -1114,3 +1114,16 @@ checkUpdates().catch(() => {}); // best-effort: flag Services that have a newer 
   const lbl = document.querySelector('[data-i18n="opt_dbgmark_label"]');
   if (lbl) lbl.title = DBG_HEADER;
 })();
+
+// Testbench (testbench/README.md): lets a page on localhost drive Habeas for testing. Only offered on an unpacked
+// install — the background refuses it on any other, whatever is stored — and off by default.
+(async () => {
+  const box = document.getElementById('testbench-box');
+  const cb = document.getElementById('testbench');
+  if (!box || !cb) return;
+  let self = null; try { self = await chrome.management.getSelf(); } catch (e) {}
+  if (!self || self.installType !== 'development') return;
+  box.hidden = false;
+  cb.checked = (await chrome.storage.local.get('habeas:testbench'))['habeas:testbench'] === true;
+  cb.addEventListener('change', () => chrome.storage.local.set({ 'habeas:testbench': cb.checked }));
+})();

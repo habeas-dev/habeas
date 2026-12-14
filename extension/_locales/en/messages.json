@@ -4274,5 +4274,14 @@
   },
   "mail_open_nosession": {
     "message": "Habeas couldn't renew your mailbox's session. Reload its tab, check you are still signed in, and try again."
+  },
+  "opt_testbench_title": {
+    "message": "Testbench (development builds only)"
+  },
+  "opt_testbench_help": {
+    "message": "Lets the test page served on localhost (npm run testbench) drive Habeas to check a fix in this browser: it can drop or spoil a captured session, open a document from your mailbox and reload the extension. Its answers carry no session values and no files. Only an unpacked install offers this."
+  },
+  "opt_testbench_label": {
+    "message": "Let the localhost testbench drive Habeas"
   }
 }

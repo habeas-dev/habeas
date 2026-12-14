@@ -7,7 +7,7 @@ import { getConfig, saveConfig } from './lib/config.js';
 import { registerCapture, hasCapturePermissions } from './lib/capture.js';
 import { loadAuth, hasAuth, capturePathAllowed } from './lib/authstore.js';
 import { pushDiag, recordingNet, pushReqCtx, redactReqVal as rcRedactVal } from './lib/diag.js';
-import { deliveredSet, markDelivered, appendLog, rememberDocMeta } from './lib/state.js';
+import { deliveredSet, markDelivered, appendLog, rememberDocMeta, getLog } from './lib/state.js';
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
 import { syncVaultIfUnlocked } from './lib/secretsync.js';
 import { listInventory, listGroups, artifactKinds, fetchArtifact, documentExt } from './runtime/inventory.js';
@@ -39,10 +39,12 @@ import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
 import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig } from './lib/mailbox.js';
-import { collectionNet } from './lib/collection.js';
-import { browserRefreshSession } from './lib/mailfetchdeps.js';
+import { collectionNet, hasSession } from './lib/collection.js';
+import { browserRefreshSession, mailDeps } from './lib/mailfetchdeps.js';
+import { TESTBENCH_KEY, testbenchAllowed, makeTestbench } from './lib/testbench.js';
+import { registrableDomain } from './adapters/validate.js';
 import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
-import { isMailRecord } from './lib/mailfetch.js';
+import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
 import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, queryAccepts } from './lib/exthooks.js';
@@ -438,6 +440,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     handleExt(msg.api, msg.payload || {}, senderOrigin(sender)).then(sendResponse, (e) => sendResponse({ ok: false, status: 'error', error: (e && e.message) || String(e) }));
     return true; // async response
   }
+  if (msg.type === 'habeas:testbench') { // the localhost testbench (lib/testbench.js): unpacked install + switch on + local sender only
+    testbenchCall(msg.cmd, msg.args, senderOrigin(sender)).then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
   if (msg.type === 'habeas:sync-all') { // user-initiated sweep of every auto route (from the popup)
     sweepAllSources().then((r) => sendResponse({ ok: true, ...r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true; // async response
@@ -783,6 +789,29 @@ async function derivedNet(ds, adapter) {
 // captured, time) — no header values, only the steps — so a failure says where it stopped.
 const logSessionTrace = (def) => (r) => appendLog({ kind: 'mail-session', datasource: def.id, status: r.ok ? 'ok' : 'error', ok: !!r.ok,
   msg: `loaded=${r.loaded} injected=${r.injected}${r.injectError ? ' (' + r.injectError + ')' : ''} searches=${r.nudges} captured=${r.captured} ${Math.round(r.ms / 1000)}s` }).catch(() => {});
+// The testbench channel. The origin comes from the sender, the install type from the browser, the switch from
+// storage — none of them from the message.
+async function testbenchCall(cmd, args, origin) {
+  let installType = '';
+  try { installType = (await chrome.management.getSelf()).installType; } catch (e) {}
+  const enabled = (await chrome.storage.local.get(TESTBENCH_KEY))[TESTBENCH_KEY] === true;
+  if (!testbenchAllowed({ installType, enabled, origin })) return { ok: false, error: 'testbench closed' };
+  const refreshSession = async (def, trace) => {
+    await syncWebRequestCapture();
+    return browserRefreshSession(def, { trace: (r) => { try { trace(r); } catch (e) {} logSessionTrace(def)(r); } });
+  };
+  return makeTestbench({
+    version: chrome.runtime.getManifest().version, installType,
+    getLog, getConfig, collectionDef, registrableDomain, hasSession, loadAuth, getRecords,
+    sessionAll: () => chrome.storage.session.get(null),
+    sessionRemove: (keys) => chrome.storage.session.remove(keys),
+    sessionSet: (obj) => chrome.storage.session.set(obj),
+    fetchFromMailbox: (rec, extra) => fetchFromMailbox(rec, { ...mailDeps(), ...extra }),
+    refreshSession,
+    reload: () => chrome.runtime.reload(),
+    later: (fn) => setTimeout(fn, 300),
+  })(cmd, args);
+}
 async function refreshDerivedNow() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   const out = await refreshDerived(collectionDeps(cfg, adapters));
