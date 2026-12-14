@@ -174,3 +174,14 @@ test('validator: incomplete windows / detail are refused with a clear reason', (
   assert.equal(b.ok, false);
   assert.match(b.errors.join('; '), /detail.*(matchPath|idPath)/);
 });
+
+test('paging "windows" reports, per window, how far back the search has gone', async () => {
+  const now = Date.now();
+  const net = async () => reply([0, null, [thread(1, now)]]);
+  const adapter = { id: 'win', schema: 'receipt@1', api: { host: 'https://mail.example', list: { path: '/s', method: 'POST', paging: 'windows', itemsPath: '2', windows: { span: '30d', max: '90d', format: 'YYYY/MM/DD' }, vars: { q: 'after:{windowFrom}' }, body: [0, '{q}'] } }, fields: { internalId: '0.3' } };
+  const seen = [];
+  await listInventory(adapter, AUTH, net, { onProgress: (p) => seen.push({ page: p.page, since: p.since }) });
+  assert.equal(seen.length, 3);
+  for (const p of seen) assert.match(p.since, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(seen[0].since > seen[2].since, 'newest window first, each further back');
+});

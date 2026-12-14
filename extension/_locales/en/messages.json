@@ -4283,5 +4283,33 @@
   },
   "opt_testbench_label": {
     "message": "Let the localhost testbench drive Habeas"
+  },
+  "mail_progress_session": {
+    "message": "Renewing your mailbox session…"
+  },
+  "mail_progress_search": {
+    "message": "Searching your email: $FOUND$ messages, back to $SINCE$…",
+    "placeholders": {
+      "found": {
+        "content": "$1"
+      },
+      "since": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_progress_read": {
+    "message": "Reading invoices: $DONE$ of $TOTAL$…",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_progress_sort": {
+    "message": "Sorting by provider and contract…"
   }
 }

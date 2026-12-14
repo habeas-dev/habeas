@@ -314,12 +314,15 @@ export async function indexCollection({ def: baseDef, collectionId, account, u =
   };
   const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), ...(ctx || {}), u } };
   const startedAt = new Date().toISOString();
-  const docs = await list(eff, ctxAuth, net, { signal, onProgress });
+  const report = (p) => { if (onProgress) { try { onProgress(p); } catch (e) {} } };
+  const docs = await list(eff, ctxAuth, net, { signal, onProgress: (info) => report({ phase: 'search', found: ((info && info.docs) || []).length, since: info && info.since }) });
   const messages = messagesFromDocs(def, docs);
   const mailbox = { provider: def.id, account };
   const fresh = [];
   const self = String(account || '').toLowerCase();
+  let done = 0;
   for (const m of messages) {
+    report({ phase: 'read', done: ++done, total: messages.length });
     if (self && String(m.from || '').toLowerCase() === self) continue; // the account's own mail is never an invoice it received
     const inRule = rules.some((r) => (r.senders || []).length && ruleMatches({ senders: r.senders }, { from: String(m.from || '').toLowerCase(), subject: m.subject }));
     const pdfFor = new Map();

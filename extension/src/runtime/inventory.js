@@ -593,7 +593,7 @@ async function pageList(adapter, auth, net, group, opts) {
       const data = await call({ ...range, ...baseParams }, { windowFrom: fmt(from), windowTo: fmt(to) });
       const n = getItems(data, list).length;
       const added = collect(adapter, data, seen, all, group, stats);
-      report({ page: ++page });
+      report({ page: ++page, since: new Date(from * DAY_MS).toISOString().slice(0, 10) }); // how far back the search has gone
       if (w.fullAt && n >= w.fullAt && to - from > 1) {
         const mid = from + Math.floor((to - from) / 2);
         queue.unshift([mid, to], [from, mid]); // newest half first, before the older windows

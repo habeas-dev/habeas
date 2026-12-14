@@ -12,6 +12,7 @@ import { proposals, ruleFromChoice, driftTemplates, nativeDomains } from '../lib
 import { discoverContracts, applyContracts, assignEntry } from '../lib/contracts.js';
 import { derivedSource, isDerived, contractSelection } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
+import { PROGRESS_KEY, progressMessage } from '../lib/mailprogress.js';
 import { esc } from '../lib/esc.js';
 
 // The busiest providers first; a real mailbox gave 78 suggestions in a year, too many to list at once.
@@ -23,6 +24,7 @@ const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(); } catch 
 
 export async function renderMailboxes(root) {
   if (!root) return;
+  watchMailProgress(root);
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   const cols = cfg.collections || [];
   const idx = await unionIndex(cols);
@@ -33,7 +35,7 @@ export async function renderMailboxes(root) {
     const def = collectionDef(c.def);
     const who = c.account ? esc(c.account) : `<span class="muted">${esc(t('mail_waiting_tab', [def ? def.name : c.def]))}</span>`;
     const stat = c.lastScan ? esc(t('mail_box_status', [String(c.entries || 0), fmtDate(c.lastScan)])) : esc(t('mail_box_never'));
-    return `<div class="mbox" data-col="${esc(c.id)}"><div><b>${esc(def ? def.name : c.def)}</b> · ${who}<div class="muted">${stat}</div></div>
+    return `<div class="mbox" data-col="${esc(c.id)}"><div><b>${esc(def ? def.name : c.def)}</b> · ${who}<div class="muted">${stat}</div><div class="mprog" data-mprog="${esc(c.id)}" aria-live="polite"></div></div>
       <div class="dest-actions"><button class="primary" data-mail-index="${esc(c.id)}">${esc(t('mail_find_invoices'))}</button><button data-mail-remove="${esc(c.id)}">${esc(t('remove'))}</button></div></div>`;
   }).join('');
   const connect = Object.values(COLLECTION_DEFS).filter((d) => !cols.some((c) => c.def === d.id))
@@ -94,6 +96,7 @@ export async function renderMailboxes(root) {
     await chrome.storage.local.remove('habeas:collection:' + b.dataset.mailRemove); // the local index only; the mail is untouched
     rerender();
   }; });
+  showProgress(root, (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY]); // a search already running when the page opens
   root.querySelectorAll('[data-mail-index]').forEach((b) => { b.onclick = async () => {
     b.disabled = true; b.textContent = t('mail_searching');
     const r = await chrome.runtime.sendMessage({ type: 'habeas:collection-index', id: b.dataset.mailIndex }).catch(() => null);
@@ -175,4 +178,22 @@ async function createDerivedDs(adapter) {
 function alertBox(root, text) {
   const p = document.createElement('p'); p.className = 'note'; p.textContent = text;
   root.prepend(p);
+}
+
+// Live progress of a running search, written by the background (lib/mailprogress.js). A stale entry (a run cut
+// short by a reload) is ignored after a minute without news.
+const lang = () => { try { return chrome.i18n.getUILanguage(); } catch (e) { return undefined; } };
+function showProgress(root, p) {
+  root.querySelectorAll('[data-mprog]').forEach((el) => { el.textContent = ''; });
+  if (!p || !p.id || Date.now() - (p.at || 0) > 60000) return;
+  const el = root.querySelector(`[data-mprog="${CSS.escape(p.id)}"]`);
+  if (el) el.textContent = progressMessage(p, t, lang());
+  const b = root.querySelector(`[data-mail-index="${CSS.escape(p.id)}"]`);
+  if (b) { b.disabled = true; b.textContent = t('mail_searching'); }
+}
+let watching = null;
+export function watchMailProgress(root) {
+  if (watching || !root) return;
+  watching = (changes, area) => { if (area === 'local' && PROGRESS_KEY in changes) showProgress(root, changes[PROGRESS_KEY].newValue); };
+  chrome.storage.onChanged.addListener(watching);
 }

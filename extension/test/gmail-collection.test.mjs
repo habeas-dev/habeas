@@ -252,3 +252,29 @@ test('updateContracts drops date-like contracts found by an earlier build, and i
   assert.deepEqual(saved['mail-host'].contracts, [], 'no month is a contract');
   for (const k of ['a', 'b', 'c', 'd']) assert.equal(store.g[k].contract, undefined, k + ' is no longer filed under a month');
 });
+
+// While it searches, the user sees how it is going: the session renewal, the search going back in time, the
+// invoices read one by one, then the sorting into providers and contracts.
+test('runCollection reports its progress phase by phase', async () => {
+  const phases = [];
+  const energy = derivedSource({ id: 'mail-energy', name: 'Example Energy', service: 'energy.example', rule: { senders: ['energy.example'], subjects: [] }, grouped: false });
+  const cfg = { collections: [{ id: 'gmail-me', def: 'gmail' }], datasources: [{ id: 'mail-energy', adapter: 'mail-energy', enabled: true }] };
+  let session = null;
+  await runCollection(cfg.collections[0], {
+    cfg, adapters: { 'mail-energy': energy }, now: NOW,
+    resolveNet: async () => Object.assign(fakeGmail([]), { tabId: 7 }),
+    getTab: async () => ({ title: 'Inbox - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/#inbox' }),
+    loadAuth: async () => session,
+    refreshSession: async () => { session = SESSION; return true; },
+    getIdx: async () => ({}), saveIdx: async () => {}, saveCollection: async () => {},
+    listInto: async () => ({ listed: 0, new: 0, accounts: {} }),
+    onProgress: (p) => phases.push(p),
+  });
+  const names = [...new Set(phases.map((p) => p.phase))];
+  assert.deepEqual(names, ['session', 'search', 'read', 'sort']);
+  const search = phases.filter((p) => p.phase === 'search');
+  assert.ok(search.every((p) => typeof p.found === 'number' && /^\d{4}-\d{2}-\d{2}$/.test(p.since)));
+  const read = phases.filter((p) => p.phase === 'read');
+  assert.ok(read.length >= 1 && read.every((p) => p.total >= 1 && p.done >= 1 && p.done <= p.total));
+  assert.equal(read.at(-1).done, read.at(-1).total, 'the last one read says all of them');
+});

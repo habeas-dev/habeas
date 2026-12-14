@@ -82,6 +82,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   panel refreshes with the new state once the send finishes.
 
 ### Changed
+- **Finding invoices in your email shows its progress.** Settings → Mailboxes now says what it is doing while it
+  works: renewing the mailbox session, how many messages it has found and how far back it has gone, which
+  invoice it is reading out of how many, and when it is sorting them by provider and contract.
 - **Mailboxes no longer suggest providers you already download directly.** If a source you have installed
   already brings in a provider's invoices, its mail is set aside at the end of the suggestions, with a note that
   creating a mail source for it as well may duplicate them. It stays available for invoices only the mail still has.

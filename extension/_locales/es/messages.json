@@ -4283,5 +4283,33 @@
   },
   "opt_testbench_label": {
     "message": "Dejar que el banco de pruebas de localhost maneje Habeas"
+  },
+  "mail_progress_session": {
+    "message": "Renovando la sesión de tu correo…"
+  },
+  "mail_progress_search": {
+    "message": "Buscando en tu correo: $FOUND$ mensajes, hasta $SINCE$…",
+    "placeholders": {
+      "found": {
+        "content": "$1"
+      },
+      "since": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_progress_read": {
+    "message": "Leyendo facturas: $DONE$ de $TOTAL$…",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_progress_sort": {
+    "message": "Ordenando por proveedor y contrato…"
   }
 }

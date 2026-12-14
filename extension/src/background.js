@@ -42,6 +42,7 @@ import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureCo
 import { collectionNet, hasSession } from './lib/collection.js';
 import { browserRefreshSession, mailDeps } from './lib/mailfetchdeps.js';
 import { TESTBENCH_KEY, testbenchAllowed, makeTestbench } from './lib/testbench.js';
+import { PROGRESS_KEY } from './lib/mailprogress.js';
 import { registrableDomain } from './adapters/validate.js';
 import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
@@ -770,7 +771,17 @@ async function indexCollectionNow(id, { user = false } = {}) {
     const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
     const col = (cfg.collections || []).find((c) => c.id === id);
     if (!col) return { status: 'unknown' };
-    const res = await runCollection(col, collectionDeps(cfg, adapters));
+    // Progress for the Mailboxes screen: written at most every 400 ms (and on each change of phase), cleared at the end.
+    let last = 0, lastPhase = '';
+    const onProgress = (p) => {
+      const now = Date.now();
+      if (p.phase === lastPhase && now - last < 400 && !(p.phase === 'read' && p.done === p.total)) return;
+      last = now; lastPhase = p.phase;
+      chrome.storage.local.set({ [PROGRESS_KEY]: { id, ...p, at: now } }).catch(() => {});
+    };
+    let res;
+    try { res = await runCollection(col, collectionDeps(cfg, adapters, { onProgress })); }
+    finally { await chrome.storage.local.remove(PROGRESS_KEY).catch(() => {}); }
     await logDerivedErrors(res.derived);
     const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);
     await appendLog({ kind: 'collection', datasource: id, status: res.status === 'ok' ? 'ok' : res.status, count: res.added || 0, derivedNew: added, user });

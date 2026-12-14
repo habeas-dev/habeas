@@ -42,8 +42,10 @@ export async function runCollection(col, deps) {
   if (!net) return { status: 'notab' };
   const tab = await deps.getTab(net.tabId);
   const auth = await deps.loadAuth(def);
+  const report = (p) => { if (deps.onProgress) { try { deps.onProgress(p); } catch (e) {} } };
   if (!hasSession(def, auth)) {
     // Fresh headers from a background tab of the webmail, then one more try (never a loop).
+    if (deps.refreshSession && !deps.sessionRefreshed) report({ phase: 'session' });
     if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
     return { status: 'nosession' };
   }
@@ -56,15 +58,17 @@ export async function runCollection(col, deps) {
     res = await indexCollection({
       def, collectionId: col.id, account: acct.account, u: acct.u, ctx: acct.ctx || null, auth, net,
       max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
-      readPdf: deps.readPdf, signal: deps.signal,
+      readPdf: deps.readPdf, signal: deps.signal, onProgress: deps.onProgress,
       getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
     });
   } catch (e) {
     // The webmail refusing a request (400/401/403) means the captured session went stale: refresh once, retry.
     if (!/\b(400|401|403)\b/.test(String((e && e.message) || ''))) throw e;
+    if (deps.refreshSession && !deps.sessionRefreshed) report({ phase: 'session' });
     if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
     return { status: 'nosession' };
   }
+  report({ phase: 'sort' });
   await deps.saveCollection({ ...col, account: acct.account, lastScan: new Date(deps.now || Date.now()).toISOString(), entries: res.total });
   await updateContracts(deps);
   const refreshed = await refreshDerived(deps);
