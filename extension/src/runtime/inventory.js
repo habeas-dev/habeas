@@ -450,8 +450,10 @@ async function pageList(adapter, auth, net, group, opts) {
   // the property because it sorts in place.
   const stats = { skippedNoAmount: 0 };
   all.stats = stats;
+  const lookups = list.lookups ? await loadLookups(adapter, auth, net, group) : null;
   const call = async (params, vars) => {
     const data = await fetchList(adapter, auth, params, net, group, vars);
+    if (lookups) annotate(list, data, lookups);
     if (list.detail) await enrichDetail(adapter, auth, net, group, data); // second, batched call per page
     return data;
   };
@@ -579,7 +581,7 @@ async function pageList(adapter, auth, net, group, opts) {
     const days = (s) => Math.max(1, Math.round(windowMs(s) / DAY_MS));
     const span = days(w.span || '30d'), max = days(w.max || list.window || '3y');
     // `format: "epoch"` → Unix seconds at the window's day boundary (Yahoo); else a YYYY/MM/DD-style pattern.
-    const fmt = (d) => (w.format === 'epoch' ? String(d * 86400) : w.format === 'epochMs' ? String(d * DAY_MS) : fmtDateStr(new Date(d * DAY_MS).toISOString().slice(0, 10), w.format || 'YYYY-MM-DD'));
+    const fmt = (d) => (w.format === 'epoch' ? d * 86400 : w.format === 'epochMs' ? d * DAY_MS : fmtDateStr(new Date(d * DAY_MS).toISOString().slice(0, 10), w.format || 'YYYY-MM-DD'));
     const top = Math.floor(Date.now() / DAY_MS) + 1; // exclusive upper bound, in UTC day numbers
     const queue = [];
     for (let to = top; to > top - max; to -= span) queue.push([Math.max(to - span, top - max), to]);
@@ -1668,6 +1670,32 @@ function fillItemJson(node, item, group) {
 // threads; the message headers and attachments come from a second, batched call). Fetch the detail for the
 // page's items in batches and attach each answer to its item under `as` (default `_detail`), BEFORE the
 // items are mapped — so `fields` read it like any other path. Items are matched to answers by id, not order.
+// `list.lookups`: small tables fetched once per listing (iCloud's folder number → folder name) and written onto
+// every listed item under `as`, so templates and fields read them like any other path.
+async function loadLookups(adapter, auth, net, group) {
+  const NET = netFetch(net, adapter);
+  const out = [];
+  for (const lk of adapter.api.list.lookups || []) {
+    const path = fillCtx(tmplDates(tmplGroup(lk.path, group)), auth);
+    const method = (lk.method || (lk.body != null ? 'POST' : 'GET')).toUpperCase();
+    const init = { method, headers: { accept: 'application/json', ...(lk.headers || {}), ...headersFor(auth, path.split('?')[0], true) }, credentials: credOf(adapter) };
+    if (method !== 'GET' && lk.body != null) { init.body = typeof lk.body === 'object' ? JSON.stringify(lk.body) : String(lk.body); init.headers['content-type'] = lk.contentType || 'application/json'; }
+    const map = new Map();
+    try {
+      const res = await NET(adapter.api.host + path, init);
+      if (res.ok) for (const row of [].concat(flattenPath(await res.json(), lk.itemsPath) || [])) if (row) map.set(String(get(row, lk.key)), get(row, lk.value));
+    } catch (e) { /* a missing table leaves its field empty */ }
+    out.push({ lk, map });
+  }
+  return out;
+}
+function annotate(list, data, lookups) {
+  for (const it of collectItems(data, list)) {
+    if (!it || typeof it !== 'object') continue;
+    for (const { lk, map } of lookups) { const v = map.get(String(get(it, lk.itemKey))); if (v !== undefined) it[lk.as] = v; }
+  }
+}
+
 // `detail.onlyIf`: fetch the detail only for items where ANY {path, re} matches (case-insensitive; an array or
 // object value is matched on its JSON) — a webmail whose search cannot pre-filter (Yahoo) lists everything, and
 // opening every message would be thousands of needless requests.
@@ -1689,6 +1717,10 @@ async function enrichDetail(adapter, auth, net, group, data) {
     for (const it of items) {
       const path = fillCtx(tmplDates(tmplGroup(fillItemStr(d.path, it), group)), auth);
       const init = { method: (d.method || 'GET').toUpperCase(), headers: { accept: 'application/json', ...(d.headers || {}), ...headersFor(auth, path.split('?')[0], true) }, credentials: credOf(adapter) };
+      if (init.method !== 'GET' && d.body != null) { // a per-item JSON body (iCloud's message/get), filled from the item
+        init.body = typeof d.body === 'object' ? JSON.stringify(fillItemJson(d.body, it, group)) : fillItemStr(d.body, it);
+        init.headers['content-type'] = d.contentType || 'application/json';
+      }
       const res = await NET(adapter.api.host + path, init);
       if (!res.ok) continue; // one unreadable message must not sink the whole page
       if (it && typeof it === 'object') it[d.as || '_detail'] = await res.json();

@@ -3,7 +3,7 @@
 // Message-ID in the user's own signed-in tab — and the file is downloaded straight from it. Nothing is cached.
 // Dependencies are injected (background/pages supply the real ones; tests a fake webmail).
 import { collectionDef } from './mailbox.js';
-import { messagesFromDocs, resolveAccount, downloadAttachment, isPdf } from './collection.js';
+import { messagesFromDocs, resolveAccount, downloadAttachment, isPdf, withSessionHost } from './collection.js';
 import { normalizeMessageId } from './mailid.js';
 import { listInventory } from '../runtime/inventory.js';
 
@@ -16,14 +16,15 @@ export class MailboxError extends Error { constructor(code) { super('mailbox:' +
 async function findMessage(record, deps) {
   if (!isMailRecord(record)) throw new MailboxError('notmail');
   const x = record.extra;
-  const def = collectionDef(x.mailbox.provider);
-  if (!def) throw new MailboxError('unknown');
+  const baseDef = collectionDef(x.mailbox.provider);
+  if (!baseDef) throw new MailboxError('unknown');
   if (x.messageIdKind === 'computed' || !normalizeMessageId(x.messageId)) throw new MailboxError('noid');
-  const net = await deps.resolveNet(def);
+  const net = await deps.resolveNet(baseDef);
   if (!net) throw new MailboxError('notab');
-  const auth = await deps.loadAuth(def);
-  const acct = await resolveAccount(def, (await deps.getTab(net.tabId)) || {}, net, auth);
+  const auth = await deps.loadAuth(baseDef);
+  const acct = await resolveAccount(baseDef, (await deps.getTab(net.tabId)) || {}, net, auth);
   if (!acct) throw new MailboxError('noaccount');
+  const def = withSessionHost(baseDef, acct.ctx);
   if (x.mailbox.account && acct.account !== x.mailbox.account) throw new MailboxError('otheraccount');
   // What a search can use to find it again: the Message-ID itself, or — for a webmail that cannot search by
   // Message-ID (Yahoo) — the sender and a few days around its date, the Message-ID then confirming the match.
@@ -37,7 +38,7 @@ async function findMessage(record, deps) {
   else if (r.param) list.params = { ...(def.api.list.params || {}), [r.param]: fill(r.q) };
   else list.vars = { ...(def.api.list.vars || {}), ...vals, q: fill(r.q) };
   const eff = { ...def, api: { ...def.api, list } };
-  const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), u: acct.u } };
+  const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), ...(acct.ctx || {}), u: acct.u } };
   const docs = await (deps.list || listInventory)(eff, ctxAuth, net, {});
   const m = messagesFromDocs(def, docs).find((mm) => normalizeMessageId(mm.messageId) === x.messageId);
   if (!m) throw new MailboxError('gone');

@@ -5,13 +5,14 @@
 import gmail from '../adapters/collections/gmail.js';
 import outlook from '../adapters/collections/outlook.js';
 import yahoo from '../adapters/collections/yahoo.js';
+import icloud from '../adapters/collections/icloud.js';
 import { checkHosts } from '../adapters/validate.js';
 import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex } from './collection.js';
 import { isDerived } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
 
-export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook, [yahoo.id]: yahoo };
+export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook, [yahoo.id]: yahoo, [icloud.id]: icloud };
 export const collectionDef = (id) => COLLECTION_DEFS[id] || null;
 export const DAY_MS = 86400000;
 
@@ -45,7 +46,7 @@ export async function runCollection(col, deps) {
   if (col.account && col.account !== acct.account) return { status: 'otheraccount' };
   const derived = derivedSources(deps.cfg, deps.adapters);
   const res = await indexCollection({
-    def, collectionId: col.id, account: acct.account, u: acct.u, auth, net,
+    def, collectionId: col.id, account: acct.account, u: acct.u, ctx: acct.ctx || null, auth, net,
     max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
     readPdf: deps.readPdf, signal: deps.signal,
     getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
@@ -138,10 +139,10 @@ export function validateCollectionDef(def) {
   for (const k of ['list', 'messageId', 'from', 'subject', 'date', 'html', 'attachments']) req(typeof m[k] === 'string', 'message.' + k + ' required');
   req(m.attachment && m.attachment.part && m.attachment.mime, 'message.attachment.part and .mime required');
   const af = (def && def.accountFrom) || {};
-  req(af.title || (af.request && af.request.emailPath), 'accountFrom.title or accountFrom.request.emailPath required');
+  req(af.title || (af.request && af.request.emailPath) || (af.session && af.session.emailPath), 'accountFrom.title, .request.emailPath or .session.emailPath required');
   const r = (def && def.resolve) || {};
   req(r.q || r.body, 'resolve.q or resolve.body required (find a message again)');
   const o = (def && def.open) || {};
-  req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath) || (o.attachmentFromField && m.attachment && m.attachment.url), 'open.attachment, open.attachmentRequest or open.attachmentFromField (with message.attachment.url) required');
+  req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath) || (o.attachmentFromField && m.attachment && m.attachment.url) || (o.attachmentEml && o.attachmentEml.path), 'open.attachment, .attachmentRequest, .attachmentFromField (with message.attachment.url) or .attachmentEml required');
   return { ok: !errors.length, errors };
 }

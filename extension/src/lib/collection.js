@@ -8,6 +8,7 @@ import { chrome } from './ext.js';
 import { normalizeMessageId, computedMessageId, foldText } from './mailid.js';
 import { extractFromMessage } from './extract.js';
 import { listInventory } from '../runtime/inventory.js';
+import { parseMime, mimePart } from './mime.js';
 
 export const isPdf = (a) => /pdf/i.test(String(a && a.mime || '')) || /\.pdf$/i.test(String(a && a.name || ''));
 // A date as a UTC day. Numbers (or digit strings) are epoch: seconds when small (Yahoo), else milliseconds.
@@ -159,10 +160,10 @@ function fillLeaves(node, vals) {
 // POST a JSON request described by the definition (path on api.host, extra headers, JSON body) through the tab.
 async function defRequest(def, net, auth, req, u, vals = {}) {
   const path = fillU(req.path, u);
-  const res = await net(def.api.host + path, {
+  const res = await net((req.host || def.api.host) + path, {
     method: req.method || 'POST', credentials: 'include',
-    headers: { accept: 'application/json', 'content-type': 'application/json; charset=utf-8', ...authHeaders(auth, path.split('?')[0]), ...(req.headers || {}) },
-    body: JSON.stringify(fillLeaves(req.body || {}, vals)),
+    headers: { accept: 'application/json', 'content-type': req.contentType || 'application/json; charset=utf-8', ...authHeaders(auth, path.split('?')[0]), ...(req.headers || {}) },
+    body: req.rawBody != null ? String(req.rawBody) : JSON.stringify(fillLeaves(req.body || {}, vals)),
   });
   if (!res || !res.ok) throw new Error('request ' + (res && res.status));
   return res.json();
@@ -175,6 +176,17 @@ export async function resolveAccount(def, tab, net, auth) {
   if (af.title) return accountOfTab(def, tab);
   const um = af.urlIndex ? new RegExp(af.urlIndex).exec(String((tab && tab.url) || '')) : null;
   const u = um ? um[1] : '0';
+  // A start-up call that also yields per-account values every other call needs (iCloud: dsid, its mail server).
+  if (af.session && net) {
+    try {
+      const j = await defRequest(def, net, auth, af.session, u);
+      const email = [].concat(af.session.emailPath).map((p) => at(j, p)).find(Boolean);
+      if (!email) return null;
+      const ctx = {};
+      for (const [k, p] of Object.entries(af.session.ctx || {})) { const v = at(j, p); if (v != null) ctx[k] = String(v).replace(/:443(?=\/|$)/, '').replace(/\/$/, ''); }
+      return { account: String(email).toLowerCase(), u, ctx };
+    } catch (e) { return null; }
+  }
   if (!af.request || !net) return null;
   try {
     const email = at(await defRequest(def, net, auth, af.request, u), af.request.emailPath);
@@ -188,6 +200,16 @@ export async function downloadAttachment(def, net, auth, { account, thread, part
   const o = def.open || {};
   // The webmail hands each attachment its own download link, on a host the page itself may not call (Yahoo's
   // apis.mail.yahoo.com refuses the page's origin): fetched from the extension, with the host permission.
+  // The attachment only inside the original message (iCloud): fetch the .eml, take the part by its number.
+  if (o.attachmentEml) {
+    const ctx = (auth && (auth.__ctx || auth.ctx)) || {};
+    const path = String(o.attachmentEml.path).replace(/\{ctx\.(\w+)\}/g, (m, k) => encodeURIComponent(ctx[k] == null ? '' : ctx[k])).split('{thread}').join(encodeURIComponent(thread == null ? '' : thread));
+    const res = await net(def.api.host + path, { method: 'GET', credentials: 'include' });
+    if (!res || !res.ok) throw new Error('download ' + (res && res.status));
+    const p = mimePart(parseMime(await res.text()), part);
+    if (!p || !p.bytes) throw new Error('no such part');
+    return p.bytes;
+  }
   if (o.attachmentFromField) {
     if (!fieldUrl) throw new Error('no attachment link');
     const f = o.attachmentVia === 'extension' ? (extFetch || globalThis.fetch.bind(globalThis)) : net;
@@ -227,8 +249,12 @@ export function messagesFromDocs(def, docs) {
       const atts = at(m, mp.attachments);
       const lm = fl ? listed.get(String(at(m, fl.key))) : null;
       const pick = (k) => { const v = lm && fl.fields[k] ? at(lm, fl.fields[k]) : undefined; return v != null && v !== '' ? v : at(m, mp[k]); };
+      // A From given as one header string ("Name <address>", iCloud) is split into address and name.
+      let from = pick('from'), fromName = pick('fromName');
+      const fm = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(String(from || ''));
+      if (fm) { from = fm[2]; if (!fromName && fm[1]) fromName = fm[1].trim(); }
       out.push({
-        messageId: at(m, mp.messageId), from: pick('from'), fromName: pick('fromName'), to: at(m, mp.to),
+        messageId: at(m, mp.messageId), from, fromName, to: at(m, mp.to),
         subject: at(m, mp.subject), date: at(m, mp.date),
         html: pathAll(m, mp.html).filter((x) => typeof x === 'string').join('\n'),
         attachments: (Array.isArray(atts) ? atts : []).map((a) => ({ part: at(a, mp.attachment.part), name: at(a, mp.attachment.name), mime: at(a, mp.attachment.mime), size: at(a, mp.attachment.size), ...(mp.attachment.url ? { url: at(a, mp.attachment.url) } : {}) })),
@@ -260,13 +286,14 @@ export function searchFilter(def, rules) {
 // extract figures, merge into the index (never deleting) and save. A PDF is read — in memory, then dropped —
 // only for a message of a confirmed rule whose body gave no amount. Returns { added, updated, total }.
 //   deps: getIdx/saveIdx (storage), readPdf(bytes) → pdfInfo result, list (listInventory, for tests)
-export async function indexCollection({ def, collectionId, account, u = '0', auth, net, max, rules = [], signal, onProgress, readPdf, extFetch, getIdx = getIndex, saveIdx = saveIndex, list = listInventory }) {
+export async function indexCollection({ def: baseDef, collectionId, account, u = '0', ctx = null, auth, net, max, rules = [], signal, onProgress, readPdf, extFetch, getIdx = getIndex, saveIdx = saveIndex, list = listInventory }) {
+  const def = withSessionHost(baseDef, ctx);
   const span = def.api.list.windows || {};
   const eff = {
     ...def,
     api: { ...def.api, list: { ...def.api.list, windows: { ...span, max: max || span.max }, vars: withFilter(def, rules) } },
   };
-  const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), u } };
+  const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), ...(ctx || {}), u } };
   const startedAt = new Date().toISOString();
   const docs = await list(eff, ctxAuth, net, { signal, onProgress });
   const messages = messagesFromDocs(def, docs);
@@ -297,6 +324,12 @@ export async function indexCollection({ def, collectionId, account, u = '0', aut
   const r = mergeIndex(await getIdx(collectionId), fresh, { from, to, complete: !(signal && signal.aborted), at: startedAt });
   await saveIdx(collectionId, r.index);
   return { added: r.added, updated: r.updated, total: Object.keys(r.index).length, scanned: messages.length };
+}
+// A webmail whose API server differs per account (iCloud's pNN-mccgateway) names it in its start-up call.
+export function withSessionHost(def, ctx) {
+  const k = def && def.api && def.api.hostFromCtx;
+  if (!k || !ctx || !ctx[k]) return def;
+  return { ...def, api: { ...def.api, host: ctx[k] } };
 }
 function windowDays(w) { const m = /^(\d+)\s*([dmy])$/.exec(String(w).trim()); if (!m) return 1095; return +m[1] * (m[2] === 'd' ? 1 : m[2] === 'm' ? 30 : 365); }
 

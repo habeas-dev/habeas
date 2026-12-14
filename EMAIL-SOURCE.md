@@ -1,7 +1,7 @@
 # The mailbox as a collection, and the sources derived from it — design
 
-> Status: **phases 1–7 implemented on 2026-12-14, and phase 8 for Outlook.com and Yahoo (extension 0.10.14.5 →
-> 0.10.14.12), not yet released.** iCloud waits for a signed-in session to verify against. See §14 for what was verified
+> Status: **phases 1–7 implemented on 2026-12-14, and phase 8 for Outlook.com, Yahoo and iCloud (extension
+> 0.10.14.5 → 0.10.14.13), not yet released.** See §14 for what was verified
 > on a real mailbox and what is still open.
 
 ## 1. Why
@@ -199,9 +199,30 @@ How each operation works:
 **Not verified yet:** that this extension-side download carries the session cookies. Check it in the extension
 itself.
 
-**iCloud: blocked by Apple, not by Habeas.** A new Apple Account created on the web only gets "iCloud on the web
-only", which excludes iCloud Mail (checked 2026-12-14). Mail works only for an account that has been used on an
-Apple device (iPhone, iPad or Mac). Verifying it needs such an account.
+**iCloud Mail** (`icloud.com`) was verified read-only on 2026-12-14 and is now `adapters/collections/icloud.js`.
+
+Access first. A new Apple Account created on the web is "iCloud on the web only", which excludes Mail. Signing in
+once on a real Mac (a rented Scaleway Mac mini) enabled it. Spoofing a device or a browser was ruled out.
+
+For the test, four invoices were forwarded into the mailbox, and one message was opened in the web UI, which
+marked it as read.
+
+How each operation works:
+
+- **Start-up call.** `setup.icloud.com/setup/ws/1/validate` gives `dsid`, the iCloud address and the account's own
+  mail server (`pNN-mccgateway.icloud.com`, which differs per account). Every other call goes to that server with
+  `?dsid=` and the session cookies; nothing else is needed.
+- **Folders.** `mailws2/v1/geqs/query {domain:"mailbox"}` maps folder numbers to names.
+- **Search.** `mailws2/v1/message/list` with a predicate. It filters on the date in milliseconds, or on
+  `messageId`, which is an exact match: search by Message-ID works. It returns From, Subject, the folder and the
+  MIME parts. `hasAttachment` cannot be used as a predicate.
+- **Body.** `mailws2/v1/message/get` with `dontMarkAsRead: true`, the HTML part and the folder NAME. It returns
+  the HTML and the message guid.
+- **Attachment.** `message/get` mangles binary parts into JSON text, so the PDF is taken from the original message
+  instead: `mailws2/v1/message/download?guid=` returns the `.eml`, read by `lib/mime.js`.
+
+Nothing in iCloud's traffic is a session value to capture, so indexing starts when a connected webmail's tab
+finishes loading, which works for every webmail.
 
 **outlook.office.com: still to verify** once David signs in to it in the browser.
 
@@ -547,8 +568,8 @@ the Archive tab (`ui/archive.*`) where the user browses documents.
 
 **Open:**
 
-- **Phase 8.** Outlook.com and Yahoo are done (§3.4). iCloud needs an Apple Account used on an Apple device (a
-  web-only account has no iCloud Mail); outlook.office.com is to be verified once David signs in to it. Yahoo's attachment download from the extension is to be confirmed in the
+- **Phase 8.** Outlook.com, Yahoo and iCloud are done (§3.4). outlook.office.com (work and school accounts) is to
+  be verified once David signs in to one. Yahoo's attachment download from the extension is to be confirmed in the
   extension itself.
 - **Not yet tried end to end in the extension itself.** It needs the unpacked extension reloaded and Gmail
   connected in Settings → Mailboxes.

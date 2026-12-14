@@ -398,6 +398,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status !== 'complete' || !tab || !tab.url || !/^https:\/\//.test(tab.url)) return;
   let host; try { host = new URL(tab.url).host; } catch (e) { return; }
   maybeAutoRunForSite(host, tabId, tab.url).catch(() => {});
+  scheduleCollections(host); // a connected webmail opened in a tab: index it (debounced per collection)
 });
 
 const SAMPLE_CAP = 120; // room for a thorough multi-account session (analytics beacons are filtered at the hook, so this holds real API calls + documents)
