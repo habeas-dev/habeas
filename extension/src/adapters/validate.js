@@ -171,6 +171,15 @@ function checkExtraction(a, req, label) {
   req(typeof fields.date === 'string', p + 'fields.date required');
 }
 
+function normalizeRegexes(n) {
+  const out = [];
+  if (!n || typeof n !== 'object') return out;
+  const add = (where, spec) => { if (spec && Array.isArray(spec.re)) for (const r of spec.re) out.push([where, r]); };
+  add('counterparty', n.counterparty);
+  for (const [k, v] of Object.entries(n.fields || {})) add('fields.' + k, v);
+  return out;
+}
+
 function validateDerived(a, req) {
   req(hasNoCode(a), 'adapter must be data only (no functions / code)');
   req(typeof a.id === 'string' && ID_RE.test(a.id), 'id: kebab-case required');
@@ -287,6 +296,9 @@ export function validateAdapter(adapter) {
       req(adapter.domains.every((d) => typeof d === 'string' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(d)), 'domains[] must be registrable domains, e.g. "amazon.es"');
     }
 
+    // Regular expressions a source ships as data (normalize.counterparty.re, normalize.fields.*.re) run on every
+    // record: refuse the shapes that backtrack catastrophically. Not anchored: extraction patterns search.
+    for (const [where, re] of [...normalizeRegexes(adapter.normalize), ...(adapter.streams || []).flatMap((st) => normalizeRegexes(st && st.normalize))]) { const why = unsafeReason(re, { anchored: false }); req(!why, 'normalize ' + where + ' regex ' + JSON.stringify(String(re).slice(0, 60)) + ': ' + why); }
     const h = checkHosts(adapter);
     req(h.ok, h.offenders.length
       ? `hosts outside the source domain (${h.base}): ${h.offenders.join(', ')} — add them to crossDomainHosts to allow with consent`

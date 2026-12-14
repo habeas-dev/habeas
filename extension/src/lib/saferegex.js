@@ -6,11 +6,11 @@
 // Returns null when acceptable, else the reason.
 export const MAX_TEMPLATE_LENGTH = 300;
 
-export function unsafeReason(src) {
+export function unsafeReason(src, { anchored = true } = {}) {
   if (typeof src !== 'string' || !src) return 'empty';
   if (src.length > MAX_TEMPLATE_LENGTH) return 'longer than ' + MAX_TEMPLATE_LENGTH + ' characters';
   try { new RegExp(src); } catch (e) { return 'not a valid regular expression'; }
-  if (!src.startsWith('^') || !/(^|[^\\])\$$/.test(src)) return 'must be anchored with ^ and $';
+  if (anchored && (!src.startsWith('^') || !/(^|[^\\])\$$/.test(src))) return 'must be anchored with ^ and $';
   if (/\\[1-9]|\\k</.test(src)) return 'backreferences are not allowed';
   // Walk the groups: a group that contains a quantifier and is itself quantified is refused.
   const stack = [];

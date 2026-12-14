@@ -29,6 +29,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   stay apart). Invoices whose contract is unclear wait in «To assign». If a provider changes the wording of its
   subjects, the new ones are offered to you instead of being dropped. Cuéntamo's «What is this?» finds these
   invoices like any other document.
+- A source can be shared through the community catalog when it comes from your email; what is shared is only
+  its senders and subject templates, never your contracts or their names.
+- The account selector says «Contracts» or «Cards» when that is what a source has.
+
 - **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
   had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
   showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card
@@ -45,6 +49,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   panel refreshes with the new state once the send finishes.
 
 ### Changed
+- Regular expressions that sources carry as data are now checked when a source is installed, so a shared source
+  cannot freeze the extension with a pattern that takes forever to evaluate.
 - **The Archive's selection checkboxes are always visible**, on every document and every group heading.
   Ticking one starts a selection, so you can send those documents to a destination or act on several at
   once. Before, the checkboxes only appeared after a long-press or the "Select" button, which was easy to

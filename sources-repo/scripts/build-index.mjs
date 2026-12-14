@@ -63,7 +63,7 @@ const entries = readdirSync(dir)
       id: a.id, name: a.name, service: a.service,
       categories: a.categories || [], trust: a.trust || 'community',
       beta: !!a.beta,   // experimental: drafted but not yet verified against a real in-session capture
-      domain: a.domain, country: a.country || null, formats: formatsOf(a), crossDomain: a.crossDomainHosts || [],
+      domain: a.domain, country: a.country || null, formats: formatsOf(a), crossDomain: a.crossDomainHosts || [], ...(a.via ? { via: a.via } : {}),
       version: (a.version || now.slice(0, 10)),
       minVersion: a.minVersion || null,
       gaps: a.gaps || [],   // products this source doesn't cover yet — a user who has one can "Complete" it

@@ -15,7 +15,7 @@ export function derivedSource({ id, name, service, rule, grouped = true, groupNo
     groupNoun,
     rule: { senders: [...(rule && rule.senders || [])], subjects: [...(rule && rule.subjects || [])], ...(rule && rule.rejected && rule.rejected.length ? { rejected: [...rule.rejected] } : {}) },
     ...(rule && rule.contractKey ? { contractKey: rule.contractKey } : {}),
-    match: [], auth: { mode: 'cookie', replayHeaders: [] },
+    auth: { mode: 'cookie', replayHeaders: [] },
     api,
     fields: { internalId: 'id', date: 'date', total: 'amount', currency: 'currency', number: 'invoiceNumber', issuerName: { const: name } },
   };

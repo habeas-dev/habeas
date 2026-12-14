@@ -170,11 +170,61 @@ export const CATEGORIES = [
 ];
 const CATSET = new Set(CATEGORIES);
 
+// Backtracking-safe subset for regular expressions shipped as data (zero-dependency copy of
+// extension/src/lib/saferegex.js — keep the two in step).
+function unsafeReason(src, { anchored = true } = {}) {
+  if (typeof src !== 'string' || !src) return 'empty';
+  if (src.length > 300) return 'longer than 300 characters';
+  try { new RegExp(src); } catch (e) { return 'not a valid regular expression'; }
+  if (anchored && (!src.startsWith('^') || !/(^|[^\\])\$$/.test(src))) return 'must be anchored with ^ and $';
+  if (/\\[1-9]|\\k</.test(src)) return 'backreferences are not allowed';
+  const stack = [];
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '[') { const j = src.indexOf(']', i + 2); if (j < 0) break; i = j; continue; }
+    if (c === '(') { stack.push({ q: false }); continue; }
+    if (c === ')') {
+      const g = stack.pop() || { q: false };
+      const next = src[i + 1];
+      const quantified = next === '*' || next === '+' || next === '{' || next === '?';
+      if (g.q && quantified && next !== '?') return 'nested quantifiers are not allowed';
+      if (stack.length && (g.q || quantified)) stack[stack.length - 1].q = true;
+      continue;
+    }
+    if ((c === '*' || c === '+' || c === '{') && stack.length) stack[stack.length - 1].q = true;
+  }
+  return null;
+}
+
+function validateDerived(a, req) {
+  req(hasNoCode(a), 'adapter must be data only (no functions / code)');
+  req(typeof a.id === 'string' && ID_RE.test(a.id), 'id: kebab-case required');
+  req(typeof a.name === 'string' && a.name.length > 0, 'name required');
+  req(typeof a.service === 'string' && a.service.length > 0, 'service required');
+  req(Array.isArray(a.categories) && a.categories.length > 0 && a.categories.every((c) => CATSET.has(c)), 'categories[] required, from the catalog');
+  const api = a.api || {};
+  req(api.host === 'collection:', 'a derived source has no host of its own (api.host must be "collection:")');
+  req(!a.crossDomainHosts && !(a.match && a.match.length) && !api.pdf && !api.detail && !api.document && !api.csrf && !(a.streams && a.streams.length), 'a derived source must not name sites, documents or streams: it only reads the collection index');
+  const rule = a.rule || {};
+  req(Array.isArray(rule.senders) && rule.senders.length > 0 && rule.senders.every((x) => typeof x === 'string' && x.length > 2), 'rule.senders must list the sender addresses or domains');
+  for (const key of ['subjects', 'rejected']) {
+    if (rule[key] == null) continue;
+    req(Array.isArray(rule[key]), 'rule.' + key + ' must be an array of templates');
+    for (const t of rule[key] || []) { const why = unsafeReason(t); req(!why, 'rule.' + key + ' template ' + JSON.stringify(String(t).slice(0, 60)) + ': ' + why); }
+  }
+  req(a.groupNoun == null || ['account', 'card', 'contract'].includes(a.groupNoun), 'groupNoun must be account, card or contract');
+  checkExtraction(a, req);
+}
+
 export function validateAdapter(adapter) {
   const errors = [];
   const req = (cond, msg) => { if (!cond) errors.push(msg); };
 
   req(adapter && typeof adapter === 'object' && !Array.isArray(adapter), 'adapter must be an object');
+  // A DERIVED source (via: "collection") reads a local mail index, never a website: no host, no session, no
+  // capture. Same rules as the extension's validator (extension/src/adapters/validate.js#validateDerived).
+  if (!errors.length && adapter.via === 'collection') { validateDerived(adapter, req); return { ok: !errors.length, errors }; }
   if (!errors.length) {
     req(hasNoCode(adapter), 'adapter must be data only (no functions / code)');
     req(typeof adapter.id === 'string' && ID_RE.test(adapter.id), 'id: kebab-case required');

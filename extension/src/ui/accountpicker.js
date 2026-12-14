@@ -2,6 +2,7 @@
 // (a transient "which account, this time?" choice), this lets the user pick — and SAVE — which accounts
 // are offered at all. The saved allow-list (datasource.groups) is then enforced everywhere data is offered:
 // listing, auto and sweep only ever touch the chosen accounts. Returns the selected id array, or null on cancel.
+import { nounKey } from '../lib/groupnoun.js';
 import { listGroups } from '../runtime/inventory.js';
 import { t } from '../lib/i18n.js';
 import { esc } from '../lib/esc.js';
@@ -38,8 +39,8 @@ export async function manageAccounts(gAdapters, auth, net, current, opts = {}) {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:10000';
     const box = document.createElement('div'); box.className = 'card'; box.style.cssText = 'min-width:320px;max-width:92%;max-height:82vh;overflow:auto;margin:16px';
-    const h = document.createElement('h3'); h.textContent = t('accounts_pick_title');
-    const p = document.createElement('p'); p.className = 'muted'; p.style.margin = '4px 0 10px'; p.textContent = t('accounts_pick_sub');
+    const h = document.createElement('h3'); h.textContent = t(nounKey('accounts_pick_title', gAdapters));
+    const p = document.createElement('p'); p.className = 'muted'; p.style.margin = '4px 0 10px'; p.textContent = t(nounKey('accounts_pick_sub', gAdapters));
     const list = document.createElement('div');
     list.innerHTML = groups.map((g) => `<label style="display:flex;align-items:center;gap:8px;padding:5px 2px"><input type="checkbox" value="${esc(String(g.id))}" ${checked(g.id) ? 'checked' : ''}><span>${esc(accLabel(g))}</span></label>`).join('');
     const quick = document.createElement('div'); quick.className = 'row'; quick.style.cssText = 'gap:8px;margin:6px 0';

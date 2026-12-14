@@ -8,8 +8,6 @@
     "id",
     "name",
     "service",
-    "match",
-    "auth",
     "api",
     "categories"
   ],
@@ -472,8 +470,8 @@
       "properties": {
         "host": {
           "type": "string",
-          "pattern": "^https://",
-          "description": "API origin, https only."
+          "pattern": "^(https://|collection:$)",
+          "description": "API origin, https only — or \"collection:\" for a derived source (via: collection), which has no host."
         },
         "mtop": {
           "type": "object",
@@ -739,7 +737,11 @@
               ]
             },
             "body": {
-              "type": ["string", "object", "array"],
+              "type": [
+                "string",
+                "object",
+                "array"
+              ],
               "description": "[POST] Body template; {csrf} and any static params are substituted. An object/array is a JSON template filled leaf by leaf (a leaf that is exactly one placeholder keeps the value's type); sent as application/json."
             },
             "contentType": {
@@ -862,7 +864,20 @@
             "windows": {
               "type": "object",
               "description": "[windows] Date-window paging: walk back from today in `span` windows to `max`; a window answering with `fullAt` items or more is bisected (down to a day). `format` shapes {windowFrom}/{windowTo} (YYYY/MM/DD tokens).",
-              "properties": { "span": { "type": "string" }, "max": { "type": "string" }, "fullAt": { "type": "number" }, "format": { "type": "string" } }
+              "properties": {
+                "span": {
+                  "type": "string"
+                },
+                "max": {
+                  "type": "string"
+                },
+                "fullAt": {
+                  "type": "number"
+                },
+                "format": {
+                  "type": "string"
+                }
+              }
             },
             "vars": {
               "type": "object",
@@ -871,7 +886,37 @@
             "detail": {
               "type": "object",
               "description": "A batched per-item detail call merged into each item (under `as`, default _detail) before mapping. body may hold {batch} = one batchItem per item; answers are paired to items by matchPath (answer) = idPath (item).",
-              "properties": { "path": { "type": "string" }, "method": { "type": "string" }, "body": {}, "batchItem": {}, "batchSize": { "type": "number" }, "itemsPath": { "type": "string" }, "matchPath": { "type": "string" }, "idPath": { "type": "string" }, "as": { "type": "string" }, "contentType": { "type": "string" }, "headers": { "type": "object" } }
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "body": {},
+                "batchItem": {},
+                "batchSize": {
+                  "type": "number"
+                },
+                "itemsPath": {
+                  "type": "string"
+                },
+                "matchPath": {
+                  "type": "string"
+                },
+                "idPath": {
+                  "type": "string"
+                },
+                "as": {
+                  "type": "string"
+                },
+                "contentType": {
+                  "type": "string"
+                },
+                "headers": {
+                  "type": "object"
+                }
+              }
             },
             "synthetic": {
               "type": "object",
@@ -1977,6 +2022,48 @@
         }
       ],
       "description": "Identity continuity: when a listed record's id is unknown but matches a stored record by natural key, it inherits the stored id (no duplicates when a site re-identifies its data). Defaults per record shape; false turns it off."
+    },
+    "via": {
+      "enum": [
+        "collection"
+      ],
+      "description": "Transport. Absent: a website source. \"collection\": a DERIVED source that lists the local index of a mail collection (no host, no session, no capture)."
+    },
+    "rule": {
+      "type": "object",
+      "description": "[derived] Which indexed emails belong to this source: sender addresses/domains plus accepted (and rejected) subject templates — anchored, backtracking-safe regular expressions matched on the folded subject.",
+      "properties": {
+        "senders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "subjects": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "senders"
+      ]
+    },
+    "groupNoun": {
+      "enum": [
+        "account",
+        "card",
+        "contract"
+      ],
+      "description": "What this source calls its groups in the interface (accounts for a bank, cards for a card issuer, contracts for a utility)."
     }
   },
   "$defs": {
@@ -2069,6 +2156,45 @@
         "note": {
           "type": "string",
           "description": "Optional one line on what they contributed, e.g. 'mapped the statements stream'."
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "via": {
+        "const": "collection"
+      }
+    },
+    "required": [
+      "via"
+    ]
+  },
+  "then": {
+    "required": [
+      "rule"
+    ],
+    "properties": {
+      "api": {
+        "properties": {
+          "host": {
+            "const": "collection:"
+          }
+        }
+      }
+    }
+  },
+  "else": {
+    "required": [
+      "match",
+      "auth"
+    ],
+    "properties": {
+      "api": {
+        "properties": {
+          "host": {
+            "pattern": "^https://"
+          }
         }
       }
     }

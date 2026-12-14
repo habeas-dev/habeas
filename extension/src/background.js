@@ -38,7 +38,8 @@ import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setSt
 import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
-import { collectionDef, runCollection, refreshDerived } from './lib/mailbox.js';
+import { collectionDef, runCollection, refreshDerived, unionIndex } from './lib/mailbox.js';
+import { collectionNet } from './lib/collection.js';
 import { isDerived } from './lib/derived.js';
 import { isMailRecord } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
@@ -755,6 +756,10 @@ async function indexCollectionNow(id, { user = false } = {}) {
   collectionRuns.set(id, job);
   return job;
 }
+async function derivedNet(ds, adapter) {
+  const cfg = await getConfig();
+  return collectionNet(await unionIndex(cfg.collections || []), adapter.rule, ds.contracts || []);
+}
 async function refreshDerivedNow() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   return refreshDerived(collectionDeps(cfg, adapters));
@@ -1168,7 +1173,8 @@ async function runRoute(ds, adapter, sink, opts = {}) {
     // A brand source instance is pinned to a SINGLE country (ds.brandDomain) — its own store, ledger and
     // schedule. An unattended run (no tab) opens that country; an interactive run still follows the user's tab.
     const countryDs = { brandDomain: opts.brandDomain || ds.brandDomain };
-    const net = opts.net || (opts.interactive ? await ensureSiteFetch(adapter, { open: true, ds: countryDs }) : await resolveSiteFetch(adapter, countryDs));
+    // A derived source (from a mail collection) lists the local index: no site, no tab, no session.
+    const net = opts.net || (isDerived(adapter) ? await derivedNet(ds, adapter) : opts.interactive ? await ensureSiteFetch(adapter, { open: true, ds: countryDs }) : await resolveSiteFetch(adapter, countryDs));
     netRef = net;
     // A page-context source (cross-origin API behind a WAF that checks Origin — ING) can ONLY be fetched through
     // its open site tab; a direct extension fetch would 401 at the edge. With a live session but no tab, report

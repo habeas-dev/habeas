@@ -4224,5 +4224,17 @@
   },
   "mail_open_download": {
     "message": "The mailbox did not return the file. Try again in a moment."
+  },
+  "accounts_pick_title_card": {
+    "message": "Which cards to download"
+  },
+  "accounts_pick_sub_card": {
+    "message": "Only the cards you tick are downloaded and shown."
+  },
+  "accounts_pick_title_contract": {
+    "message": "Which contracts to follow"
+  },
+  "accounts_pick_sub_contract": {
+    "message": "Only the invoices of the contracts you tick are shown and sent."
   }
 }

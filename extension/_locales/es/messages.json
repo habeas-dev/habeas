@@ -4224,5 +4224,17 @@
   },
   "mail_open_download": {
     "message": "El buzón no ha devuelto el fichero. Vuelve a probar en un momento."
+  },
+  "accounts_pick_title_card": {
+    "message": "Qué tarjetas descargar"
+  },
+  "accounts_pick_sub_card": {
+    "message": "Solo se descargan y se muestran las tarjetas que marques."
+  },
+  "accounts_pick_title_contract": {
+    "message": "Qué contratos seguir"
+  },
+  "accounts_pick_sub_contract": {
+    "message": "Solo se muestran y se envían las facturas de los contratos que marques."
   }
 }

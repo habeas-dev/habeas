@@ -18,6 +18,9 @@ import { mountSinkForm, connectSink, needsConnect, storeCapable } from './sinkfo
 import { deliveredSet, getDocMeta, rememberDocMeta } from '../lib/state.js';
 import { isRetrievable, retrieveDelivered } from '../lib/retrieve.js';
 import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
+import { isDerived } from '../lib/derived.js';
+import { collectionNet } from '../lib/collection.js';
+import { unionIndex } from '../lib/mailbox.js';
 import { mailDeps } from '../lib/mailfetchdeps.js';
 import { driveCache } from '../sinks/drive.js';
 import { dropboxCache } from '../sinks/dropbox.js';
@@ -890,6 +893,14 @@ async function deliver(sinkId, opts = {}) {
 async function refreshSource(mode) {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) return;
   const adapter = entry.adapter;
+  // A source from the email lists the local mail index: the background refreshes it (no site, no session here).
+  if (isDerived(adapter)) {
+    $('#astatus').textContent = t('archive_refreshing');
+    await chrome.runtime.sendMessage({ type: 'habeas:derived-refresh' }).catch(() => null);
+    $('#astatus').textContent = '';
+    await reloadFromStore().catch(() => {});
+    return;
+  }
   if (!(await hasConsent(adapter))) { $('#astatus').textContent = t('needs_consent'); return; }
   const auth = await getAuth(adapter);
   if (!auth) { try { await ensureSiteFetch(adapter, { open: true, ds: entry.ds }); } catch (e) {} $('#astatus').textContent = t('archive_refresh_nosession', [entry.name]); return; }
@@ -1140,11 +1151,14 @@ function pickCountry(domains, current) {
 async function onManageAccounts(opts = {}) {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds || !entry.adapter) return false;
   const gAdapters = groupedAdaptersOf(entry.adapter); if (!gAdapters.length) return false;
-  if (!(await hasConsent(entry.adapter))) { $('#astatus').textContent = t('needs_consent'); return false; }
-  const auth = await getAuth(entry.adapter);
+  const derived = isDerived(entry.adapter); // contracts of a source from the email come from the local index
+  if (!derived && !(await hasConsent(entry.adapter))) { $('#astatus').textContent = t('needs_consent'); return false; }
+  const auth = derived ? {} : await getAuth(entry.adapter);
   if (!auth) { try { await ensureSiteFetch(entry.adapter, { open: true, ds: entry.ds }); } catch (e) {} $('#astatus').textContent = t('login_wait'); return false; }
   $('#astatus').textContent = t('accounts_loading');
-  let net; try { net = await ensureSiteFetch(entry.adapter, { open: false, ds: entry.ds }); } catch (e) {}
+  let net;
+  if (derived) net = collectionNet(await unionIndex(CFG.collections || []), entry.adapter.rule, entry.ds.contracts || []);
+  else { try { net = await ensureSiteFetch(entry.adapter, { open: false, ds: entry.ds }); } catch (e) {} }
   let selected;
   try { selected = await manageAccounts(gAdapters, auth, net, (entry.ds.groups) || null, { retired: Object.keys(entry.ds.groupLineage || {}) }); }
   catch (e) { $('#astatus').textContent = t('accounts_failed') + (e && e.message ? ' — ' + e.message : ''); return false; }
