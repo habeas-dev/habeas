@@ -1,0 +1,120 @@
+// Running mail collections (EMAIL-SOURCE.md §3.1): index a signed-in mailbox, then refresh every derived source
+// from the index through the ordinary lister — so their records reach the canonical store (and from there the
+// Archive, routes and query) exactly like any website source's. Dependencies are injected so the whole run is
+// testable without a browser; background.js supplies the real ones.
+import gmail from '../adapters/collections/gmail.js';
+import { indexCollection, accountOfTab, collectionNet, getIndex, saveIndex } from './collection.js';
+import { isDerived } from './derived.js';
+import { ruleMatches } from './collection.js';
+import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
+
+export const COLLECTION_DEFS = { [gmail.id]: gmail };
+export const collectionDef = (id) => COLLECTION_DEFS[id] || null;
+export const DAY_MS = 86400000;
+
+// Every collection index this browser holds, merged: a derived source does not care which mailbox an invoice
+// arrived in, and the same invoice in two mailboxes has the same Message-ID, so it counts once.
+export async function unionIndex(collections, get = getIndex) {
+  const out = {};
+  for (const c of collections || []) Object.assign(out, await get(c.id));
+  return out;
+}
+
+// How far back this scan goes: the definition's full window the first time; afterwards since the last scan, plus
+// a week of overlap (late-arriving mail, a scan interrupted before its end).
+export function scanWindow(col, def, now = Date.now()) {
+  if (!col.lastScan) return (def.api.list.windows || {}).max || '3y';
+  const days = Math.ceil((now - Date.parse(col.lastScan)) / DAY_MS) + 7;
+  return Math.max(8, days) + 'd';
+}
+
+// deps: { cfg, adapters, resolveNet(def), getTab(tabId), loadAuth(def), listInto(adapter, opts), saveCollection(col),
+//         readPdf?(net) → (url) → pdfInfo, getIdx?, saveIdx?, now? }
+export async function runCollection(col, deps) {
+  const def = collectionDef(col.def);
+  if (!def) return { status: 'unknown' };
+  const net = await deps.resolveNet(def);
+  if (!net) return { status: 'notab' };
+  const tab = await deps.getTab(net.tabId);
+  const acct = accountOfTab(def, tab || {});
+  if (!acct) return { status: 'noaccount' };
+  if (col.account && col.account !== acct.account) return { status: 'otheraccount' };
+  const derived = derivedSources(deps.cfg, deps.adapters);
+  const auth = await deps.loadAuth(def);
+  const res = await indexCollection({
+    def, collectionId: col.id, account: acct.account, u: acct.u, auth, net,
+    max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
+    readPdf: deps.readPdf ? deps.readPdf(net) : undefined, signal: deps.signal,
+    getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
+  });
+  await deps.saveCollection({ ...col, account: acct.account, lastScan: new Date(deps.now || Date.now()).toISOString(), entries: res.total });
+  await updateContracts(deps);
+  const refreshed = await refreshDerived(deps);
+  return { status: 'ok', ...res, derived: refreshed };
+}
+
+// The enabled datasources whose adapter is a derived source.
+export function derivedSources(cfg, adapters) {
+  return ((cfg && cfg.datasources) || []).filter((d) => d && d.enabled && isDerived(adapters[d.adapter])).map((ds) => ({ ds, adapter: adapters[ds.adapter] }));
+}
+
+// List every enabled derived source from the union of the indexes into the canonical store.
+export async function refreshDerived(deps) {
+  const derived = derivedSources(deps.cfg, deps.adapters);
+  if (!derived.length) return [];
+  const idx = await unionIndex(deps.cfg.collections, deps.getIdx || getIndex);
+  const out = [];
+  for (const { ds, adapter } of derived) {
+    try {
+      const r = await deps.listInto(adapter, { ds, auth: {}, net: collectionNet(idx, adapter.rule, ds.contracts || []) });
+      out.push({ ds: ds.id, listed: r.listed, new: r.new, accounts: r.accounts });
+    } catch (e) { out.push({ ds: ds.id, error: (e && e.message) || String(e) }); }
+  }
+  return out;
+}
+
+// Merge a fresh discovery into the contracts a datasource already knows: the user's names stay; a discovered
+// contract that continues a known one (its lineage or aliases contain the known id) keeps the known id; new
+// contracts are appended (the lister then announces them like a new bank account).
+export function mergeContracts(known, found) {
+  const out = (known || []).map((c) => ({ ...c }));
+  const idMap = {};
+  for (const f of found || []) {
+    const hit = out.find((k) => k.id === f.id || (f.lineage || []).includes(k.id) || (f.aliases || []).includes(k.id));
+    if (hit) {
+      idMap[f.id] = hit.id;
+      hit.aliases = [...new Set([...(hit.aliases || []), ...(f.aliases || []), ...(f.id !== hit.id ? [f.id] : [])])];
+      if (f.lineage) hit.lineage = [...new Set([...(hit.lineage || []), ...f.lineage])];
+    } else { out.push({ id: f.id, label: f.label, aliases: f.aliases || [f.id], ...(f.lineage ? { lineage: f.lineage } : {}) }); idMap[f.id] = f.id; }
+  }
+  return { contracts: out, idMap };
+}
+
+// For every enabled derived source: rediscover its contracts over the union of the indexes, keep what the user
+// named or assigned, write the assignments back into each collection index, and persist the contract list on
+// the datasource. deps: cfg, adapters, getIdx, saveIdx, saveDs(dsId, patch).
+export async function updateContracts(deps) {
+  const derived = derivedSources(deps.cfg, deps.adapters);
+  if (!derived.length) return [];
+  const get = deps.getIdx || getIndex, save = deps.saveIdx || saveIndex;
+  const cols = deps.cfg.collections || [];
+  const idxs = {}; for (const c of cols) idxs[c.id] = await get(c.id);
+  const out = [];
+  for (const { ds, adapter } of derived) {
+    const mine = []; for (const c of cols) for (const e of Object.values(idxs[c.id])) if (e && !e.gone && ruleMatches(adapter.rule, e)) mine.push(e);
+    const found = discoverContracts(mine);
+    const { contracts, idMap } = mergeContracts(ds.contracts, found.contracts);
+    const assign = {}; for (const [id, c] of Object.entries(found.assign)) assign[id] = idMap[c] || c;
+    for (const c of cols) {
+      let next = applyContracts(idxs[c.id], { assign });
+      next = assignByAliases(next, contracts, (e) => ruleMatches(adapter.rule, e));
+      idxs[c.id] = next;
+      await save(c.id, next);
+    }
+    const added = contracts.filter((k) => !(ds.contracts || []).some((o) => o.id === k.id));
+    if (deps.saveDs && (added.length || JSON.stringify(contracts) !== JSON.stringify(ds.contracts || []))) await deps.saveDs(ds.id, { contracts });
+    ds.contracts = contracts;
+    out.push({ ds: ds.id, contracts: contracts.length, added: added.map((k) => k.id), ambiguous: found.ambiguous.length });
+  }
+  return out;
+}

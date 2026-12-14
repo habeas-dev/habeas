@@ -21,6 +21,14 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   the data some emails carry, from the electronic invoice inside a PDF (Factur-X, ZUGFeRD, UBL), or from the text
   of the email and of digital PDFs, in any language. Scanned PDFs are never read: they keep their place in the
   index with no figures.
+- **Invoices from your email, as sources of their own.** In Settings → Mailboxes you can connect Gmail and press
+  «Find invoices in my email». Habeas reads your mail in your own open Gmail tab and keeps only an index: which
+  message, which attachment, issuer, date and amount. The files stay in your email and open straight from it.
+  Habeas suggests the providers it finds, with their subject templates ticked when they look like invoices; once
+  you confirm one, it becomes a source with each contract as an account (two homes with gas and one with power
+  stay apart). Invoices whose contract is unclear wait in «To assign». If a provider changes the wording of its
+  subjects, the new ones are offered to you instead of being dropped. Cuéntamo's «What is this?» finds these
+  invoices like any other document.
 - **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
   had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
   showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card

@@ -28,6 +28,7 @@ import { esc } from '../lib/esc.js';
 import { nextOccurrence, describeSchedule, validateSpec } from '../lib/schedule.js';
 import { getSubmitter, markSeen, unreadCount } from '../lib/submitter.js';
 import { getMyHandoffs, getHandoffThread, replyHandoff, fetchIndex, installFromEntry } from '../registry/client.js';
+import { renderMailboxes } from './mailboxes.js';
 import { meetsMinVersion } from '../lib/version.js';
 import { formatDiag, clearDiag, readReqCtx, clearReqCtx, formatReqCtx } from '../lib/diag.js';
 import { validateAdapter } from '../adapters/validate.js';
@@ -1065,6 +1066,7 @@ async function renderOverview() {
     try { localStorage.setItem('habeas-settings-nav', name); } catch (e) {}
     if (name === 'home') renderOverview();
     if (name === 'advanced') renderContributions();
+    if (name === 'mail') renderMailboxes(document.getElementById('mailboxes')).catch(() => {});
   };
   window.__optShow = show; // used by data-goto handlers below
   btns().forEach((b) => { b.onclick = () => show(b.dataset.nav); });

@@ -4020,5 +4020,209 @@
   },
   "accounts_retired_head": {
     "message": "No longer listed by the site (their history is kept):"
+  },
+  "opt_nav_mail": {
+    "message": "Mailboxes"
+  },
+  "opt_mail_title": {
+    "message": "Mailboxes"
+  },
+  "opt_mail_intro": {
+    "message": "Habeas can find the invoices that reach your email without copying it: it keeps only an index (which message, which attachment, issuer, date and amount) and opens each document straight from your mailbox. It reads your mail in your own open Gmail tab and never changes anything in it."
+  },
+  "mail_connect": {
+    "message": "Connect $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_none": {
+    "message": "No mailbox connected yet."
+  },
+  "mail_waiting_tab": {
+    "message": "open $NAME$ in this browser to start",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_box_status": {
+    "message": "$N$ entries in the index · last search $WHEN$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "when": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_box_never": {
+    "message": "Not searched yet."
+  },
+  "mail_find_invoices": {
+    "message": "Find invoices in my email"
+  },
+  "mail_searching": {
+    "message": "Searching…"
+  },
+  "mail_status_notab": {
+    "message": "Open your mailbox in a tab of this browser first, signed in."
+  },
+  "mail_status_noaccount": {
+    "message": "Could not tell which account the open mailbox is. Reload its tab and try again."
+  },
+  "mail_status_otheraccount": {
+    "message": "The open mailbox is a different account from the one connected here."
+  },
+  "mail_status_unknown": {
+    "message": "This mailbox type is not supported."
+  },
+  "mail_proposals": {
+    "message": "Suggestions"
+  },
+  "mail_no_proposals": {
+    "message": "No new suggestions. Search again after new invoices arrive."
+  },
+  "mail_connect_first": {
+    "message": "Connect a mailbox to get suggestions."
+  },
+  "mail_prop_counts": {
+    "message": "$C$ possible invoices out of $T$ emails",
+    "placeholders": {
+      "c": {
+        "content": "$1"
+      },
+      "t": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_subject_templates": {
+    "message": "Subject templates (tick the ones that are invoices)"
+  },
+  "mail_create_source": {
+    "message": "Create source"
+  },
+  "mail_ignore_sender": {
+    "message": "Ignore this sender"
+  },
+  "mail_sources": {
+    "message": "Sources from your email"
+  },
+  "mail_no_sources": {
+    "message": "None yet: confirm a suggestion to create one."
+  },
+  "mail_from_email": {
+    "message": "From email"
+  },
+  "mail_src_counts": {
+    "message": "$N$ invoices · $C$ contracts",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "c": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_contracts": {
+    "message": "Contracts (you can rename them)"
+  },
+  "mail_to_assign": {
+    "message": "To assign"
+  },
+  "mail_new_templates": {
+    "message": "New subjects from this sender that look like invoices"
+  },
+  "mail_accept": {
+    "message": "They are invoices"
+  },
+  "mail_reject": {
+    "message": "They are not"
+  },
+  "notify_mail_invoices": {
+    "message": "$N$ new invoices found in your email.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cat_utility": {
+    "message": "Utilities"
+  },
+  "cat_energy": {
+    "message": "Energy"
+  },
+  "cat_water": {
+    "message": "Water"
+  },
+  "cat_telecom": {
+    "message": "Telecom"
+  },
+  "cat_insurance": {
+    "message": "Insurance"
+  },
+  "cat_subscription": {
+    "message": "Subscriptions"
+  },
+  "cat_healthcare": {
+    "message": "Healthcare"
+  },
+  "cat_education": {
+    "message": "Education"
+  },
+  "cat_transport": {
+    "message": "Transport"
+  },
+  "cat_retail": {
+    "message": "Shopping"
+  },
+  "cat_marketplace": {
+    "message": "Marketplace"
+  },
+  "cat_travel": {
+    "message": "Travel"
+  },
+  "cat_government": {
+    "message": "Government"
+  },
+  "archive_mail_view": {
+    "message": "View the invoice (from your email)"
+  },
+  "archive_mail_open": {
+    "message": "Open the email"
+  },
+  "mail_open_notmail": {
+    "message": "This document is not in a mailbox."
+  },
+  "mail_open_unknown": {
+    "message": "This mailbox type is not supported."
+  },
+  "mail_open_noid": {
+    "message": "This email has no Message-ID, so it cannot be found again automatically. Open it from your mailbox."
+  },
+  "mail_open_noattachment": {
+    "message": "This invoice came in the body of the email, with no attachment. Open the email to see it."
+  },
+  "mail_open_notab": {
+    "message": "Open your mailbox in a tab of this browser, signed in, and try again."
+  },
+  "mail_open_noaccount": {
+    "message": "Could not tell which account the open mailbox is. Reload its tab and try again."
+  },
+  "mail_open_otheraccount": {
+    "message": "This invoice is in a different account from the one open in your mailbox tab."
+  },
+  "mail_open_gone": {
+    "message": "The email or its attachment is no longer in the mailbox. Its amount and date stay in your archive."
+  },
+  "mail_open_download": {
+    "message": "The mailbox did not return the file. Try again in a moment."
   }
 }

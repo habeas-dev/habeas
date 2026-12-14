@@ -17,6 +17,8 @@ import { useDriveStore, useFolderStore, useSinkStore, useHttpStore, folderStoreA
 import { mountSinkForm, connectSink, needsConnect, storeCapable } from './sinkform.js';
 import { deliveredSet, getDocMeta, rememberDocMeta } from '../lib/state.js';
 import { isRetrievable, retrieveDelivered } from '../lib/retrieve.js';
+import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
+import { mailDeps } from '../lib/mailfetchdeps.js';
 import { driveCache } from '../sinks/drive.js';
 import { dropboxCache } from '../sinks/dropbox.js';
 import { detailView, hasDetail } from '../lib/detailview.js';
@@ -759,6 +761,12 @@ function openDrawer(r) {
   // rode the manifest — so it gets an honest note, not a broken "open". Nothing delivered → the sync note.
   const acts = [];
   if (r.formats.length) for (const sink of r.delivered) for (const f of r.formats) { const pv = PREVIEWABLE.has((f.ext || '').toLowerCase()); acts.push(actBtn(pv ? '👁' : '⬇', t(pv ? 'archive_preview_from' : 'open_from', [sinkLabel(sink)]), (r.formats.length > 1 ? f.name : f.ext.toUpperCase()), `open:${sink.id}:${f.ext}`, true)); }
+  // A document that lives in a mailbox: never copied, so it opens straight from the mail (EMAIL-SOURCE.md §6).
+  if (isMailRecord(r.record)) {
+    const x = r.record.extra;
+    if (x.attachment) acts.push(actBtn('👁', t('archive_mail_view'), (x.attachment.name || 'PDF'), 'mail:view', true));
+    if (x.messageUrl) acts.push(`<a class="refbtn" target="_blank" rel="noopener" href="${esc(x.messageUrl)}">✉ ${esc(t('archive_mail_open'))}</a>`);
+  }
   if (acts.length) body += `<div class="actions">${acts.join('')}</div>`;
   else {
     // No openable file. Distinguish a DOCUMENT stream (statement/invoice — it should have a PDF, just not here
@@ -787,6 +795,7 @@ function openDrawer(r) {
     sendDocs(el.dataset.dwsend, [r]);
   }; });
   b.querySelectorAll('[data-act]').forEach((el) => { el.onclick = () => {
+    if (el.dataset.act === 'mail:view') { previewMail(r); return; }
     const [, sinkId, ext] = el.dataset.act.split(':');
     const sink = (CFG.sinks || []).find((s) => s.id === sinkId);
     if (sink && PREVIEWABLE.has((ext || '').toLowerCase())) previewFile(r, sink, ext); // inline preview in the Archive
@@ -1064,6 +1073,27 @@ async function previewFile(r, sink, ext) {
       : `<iframe class="pv-frame" src="${PV_URL}"></iframe>`;
   } catch (e) { body.innerHTML = `<div class="pv-msg">${esc((e && e.message) || String(e))}</div>`; }
 }
+// Preview a document that lives in the user's mailbox: resolved by Message-ID in the open webmail tab and shown
+// from memory. Nothing is stored; a missing tab or another signed-in account says so instead of failing silently.
+async function previewMail(r) {
+  PV_CTX = { r };
+  const ov = $('#preview'); const body = $('#pv-body'); const title = $('#pv-title');
+  if (!ov || !body) return;
+  if (title) title.textContent = titleOf(r.record) + (r.record.date ? ' · ' + String(r.record.date).slice(0, 10) : '');
+  body.innerHTML = `<div class="pv-msg"><span class="thb big"></span> ${esc(t('archive_preview_loading'))}</div>`;
+  ov.hidden = false;
+  try {
+    const res = await fetchFromMailbox(r.record, mailDeps());
+    if (PV_CTX && PV_CTX.r !== r) return;
+    if (PV_URL) { try { URL.revokeObjectURL(PV_URL); } catch (e) {} }
+    PV_URL = URL.createObjectURL(res.blob);
+    body.innerHTML = `<iframe class="pv-frame" src="${PV_URL}"></iframe>`;
+  } catch (e) {
+    const code = (e && e.code) || '';
+    body.innerHTML = `<div class="pv-msg">${esc(code ? t('mail_open_' + code) : ((e && e.message) || String(e)))}</div>`;
+  }
+}
+
 // Manage which accounts a grouped source tracks (the persisted allow-list), straight from the Archive — so
 // the popup's account picker is no longer needed. Enumerates every grouped stream's accounts, saves ds.groups
 // + ds.groupLabels, then reloads (the tree + what's shown honor the new allow-list).

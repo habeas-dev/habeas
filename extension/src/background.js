@@ -38,6 +38,11 @@ import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setSt
 import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
+import { collectionDef, runCollection, refreshDerived } from './lib/mailbox.js';
+import { isDerived } from './lib/derived.js';
+import { isMailRecord } from './lib/mailfetch.js';
+import { listSourceInto } from './runtime/lister.js';
+import { pdfInfo } from './lib/extract.js';
 import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, queryAccepts } from './lib/exthooks.js';
 import { canonicalize } from './lib/normalize.js';
 import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant } from './lib/grants.js';
@@ -221,7 +226,7 @@ function onWebRequestHeaders(details) {
           const want = new Set(((a.auth && a.auth.replayHeaders) || [tokenHeader]).map((h) => h.toLowerCase()));
           const hdrs = { [tokenHeader]: tok.value };
           for (const h of reqH) { const ln = h.name.toLowerCase(); if (want.has(ln) && h.value) hdrs[ln] = h.value; }
-          saveAuth(u.host, u.pathname, hdrs).then(() => { scheduleAutoRun(u.host); runPendingExternalCollects(u.host); });
+          saveAuth(u.host, u.pathname, hdrs).then(() => { scheduleAutoRun(u.host); scheduleCollections(u.host); runPendingExternalCollects(u.host); });
         }
       }
       // Cookie source (no token to gate on): capture the declared non-cookie headers it needs replayed
@@ -230,7 +235,7 @@ function onWebRequestHeaders(details) {
         const want = new Set(a.auth.replayHeaders.map((h) => h.toLowerCase()));
         const hdrs = {};
         for (const h of reqH) { const ln = h.name.toLowerCase(); if (want.has(ln) && h.value) hdrs[ln] = h.value; }
-        if (Object.keys(hdrs).length) saveAuth(u.host, u.pathname, hdrs).then(() => { scheduleAutoRun(u.host); runPendingExternalCollects(u.host); });
+        if (Object.keys(hdrs).length) saveAuth(u.host, u.pathname, hdrs).then(() => { scheduleAutoRun(u.host); scheduleCollections(u.host); runPendingExternalCollects(u.host); });
       }
       for (const c of (a.auth && a.auth.context) || []) {
         let m; try { m = new RegExp(c.match).exec(details.url); } catch (e) { continue; }
@@ -269,6 +274,13 @@ async function syncWebRequestCapture() {
     if (a.api && a.api.host) add(a.api.host, a);
     for (const ch of a.crossDomainHosts || []) add(ch, a);
     for (const m of a.match || []) add(m, a);
+  }
+  // Mail collections capture like a cookie source with replayed headers (Gmail's x-gmail-btai + xsrf token).
+  for (const c of (cfg.collections || []).filter((x) => x && x.enabled !== false)) {
+    const def = collectionDef(c.def);
+    if (!def) continue;
+    add(def.api.host, def);
+    for (const m of def.match || []) add(m, def);
   }
   WR_MAP = map;
   try { chrome.webRequest.onSendHeaders.removeListener(onWebRequestHeaders); } catch (e) {}
@@ -555,9 +567,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               merchantName: adapter.name || ds.id,
               externalId: r.externalId != null ? r.externalId : (r.number != null ? r.number : null),
               internalId: r.internalId,       // what show-document keys on to re-open it in Habeas
-              sourceUrl: r.sourceUrl || r.url || null,
+              // A mail invoice (derived source): its link is the message in the webmail, and it is an invoice,
+              // not an order — Cuéntamo labels the chip from docType ("Documento de …" rather than "Pedido de …").
+              sourceUrl: r.sourceUrl || r.url || (isMailRecord(r) ? r.extra.messageUrl || null : null),
               date: r.date || null,
-              docType: r.type || null,
+              docType: r.type || (isMailRecord(r) ? 'invoice' : null),
             });
             deliveredIds.push(r.internalId);
           }
@@ -578,6 +592,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       await appendLog({ kind: 'ext-query-route', origin: req.origin, sink: originHost(req.origin), status: 'ok', count: routed });
       return { ok: true, routed };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+  if (msg.type === 'habeas:collection-index' && msg.id) { // Settings → Mailboxes → "Find invoices in my email" (user-initiated: no debounce)
+    indexCollectionNow(msg.id, { user: true }).then((r) => sendResponse({ ok: true, ...r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
+    return true;
+  }
+  if (msg.type === 'habeas:derived-refresh') { // a derived source was created/changed: list it from the index now
+    refreshDerivedNow().then((r) => sendResponse({ ok: true, derived: r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
   if (msg.type === 'habeas:sched-run' && msg.id) { onScheduleAlarm(msg.id).then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) })); return true; } // run a schedule now
@@ -681,6 +703,63 @@ const runAutoRoutes = serialized(async function runAutoRoutesOnce(matches, tabId
     sourceQueue.set(ds.id, job);
   }
 });
+// ── Mail collections (EMAIL-SOURCE.md) ─────────────────────────────────────────────────────────────────────────
+// A signed-in webmail tab whose session headers were just captured → index that mailbox (settle-delayed like the
+// auto-run, at most once per COLLECTION_DEBOUNCE_MS), then refresh the derived sources from the index. Reads
+// only; nothing in the mailbox is changed and nothing is copied out of it.
+const COLLECTION_DEBOUNCE_MS = 30 * 60 * 1000;
+const collectionTimers = new Map();
+function scheduleCollections(host) {
+  const prev = collectionTimers.get(host); if (prev) clearTimeout(prev);
+  collectionTimers.set(host, setTimeout(async () => {
+    collectionTimers.delete(host);
+    const cfg = await getConfig();
+    for (const c of (cfg.collections || []).filter((x) => x && x.enabled !== false)) {
+      const def = collectionDef(c.def);
+      if (!def || hostOf(def) !== host) continue;
+      const k = 'colLast:' + c.id;
+      const st = await chrome.storage.session.get(k);
+      if (st[k] && Date.now() - st[k] < COLLECTION_DEBOUNCE_MS) continue;
+      await chrome.storage.session.set({ [k]: Date.now() });
+      indexCollectionNow(c.id).catch(() => {});
+    }
+  }, AUTO_CAPTURE_SETTLE_MS));
+}
+const collectionRuns = new Map();
+function collectionDeps(cfg, adapters, extra = {}) {
+  return {
+    cfg, adapters,
+    resolveNet: (def) => resolveSiteFetch(def),
+    getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
+    loadAuth: (def) => loadAuth(def),
+    readPdf: (net) => async (url) => pdfInfo(new Uint8Array(await (await (await net(url, { method: 'GET', credentials: 'include' })).blob()).arrayBuffer())),
+    listInto: (adapter, opts) => listSourceInto(adapter, opts),
+    saveDs: (dsId, patch) => persistDsPatch(dsId, patch),
+    saveCollection: async (col) => { const c2 = await getConfig(); c2.collections = (c2.collections || []).map((x) => (x.id === col.id ? { ...x, ...col } : x)); await saveConfig(c2); },
+    ...extra,
+  };
+}
+async function indexCollectionNow(id, { user = false } = {}) {
+  if (collectionRuns.has(id)) return collectionRuns.get(id);
+  const job = (async () => {
+    const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
+    const col = (cfg.collections || []).find((c) => c.id === id);
+    if (!col) return { status: 'unknown' };
+    const res = await runCollection(col, collectionDeps(cfg, adapters));
+    const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);
+    await appendLog({ kind: 'collection', datasource: id, status: res.status === 'ok' ? 'ok' : res.status, count: res.added || 0, derivedNew: added, user });
+    for (const d of res.derived || []) { const a = adapters[(cfg.datasources.find((x) => x.id === d.ds) || {}).adapter]; if (a && d.accounts) await announceAccounts(cfg.datasources.find((x) => x.id === d.ds), a.name, d.accounts); }
+    if (added) notify(t('notify_mail_invoices', [String(added)]), 'ok');
+    return res;
+  })().finally(() => collectionRuns.delete(id));
+  collectionRuns.set(id, job);
+  return job;
+}
+async function refreshDerivedNow() {
+  const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
+  return refreshDerived(collectionDeps(cfg, adapters));
+}
+
 // Record an auto-run's outcome: a completed run clears the failure backoff; a failure releases the run debounce
 // (a fresh login can retry) and bumps a growing per-route cooldown so a source that keeps failing stops hammering.
 async function onAutoResult(routeId, status) {
@@ -1393,7 +1472,10 @@ async function showDocumentForOrigin(origin, payload) {
 
   // Rendered from a destination that can actually be read back — never the consumer's own, which is
   // typically an HTTP endpoint and holds nothing retrievable.
-  const from = (cfg.sinks || []).find((s) => s.id !== sinkId && isRetrievable(s));
+  // A document that lives in a mailbox (a derived source) opens from the mail itself; nothing else holds it.
+  const adapters = await getAdapters();
+  const fromMail = isDerived(adapters[ds.adapter]);
+  const from = fromMail ? { id: 'mailbox' } : (cfg.sinks || []).find((s) => s.id !== sinkId && isRetrievable(s));
   if (!from) return denied;
   const url = chrome.runtime.getURL('src/ui/docview.html')
     + `?sink=${encodeURIComponent(from.id)}&src=${encodeURIComponent(base)}&id=${encodeURIComponent(String(internalId))}`

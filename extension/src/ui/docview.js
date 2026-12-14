@@ -8,6 +8,8 @@ import { getAdapters } from '../adapters/index.js';
 import { listSources, getSource } from '../lib/store.js';
 import { getDocMeta } from '../lib/state.js';
 import { retrieveDelivered } from '../lib/retrieve.js';
+import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
+import { mailDeps } from '../lib/mailfetchdeps.js';
 
 const qs = new URLSearchParams(location.search);
 const sinkId = qs.get('sink'), base = qs.get('src'), id = qs.get('id'), preferExt = qs.get('ext') || undefined;
@@ -22,7 +24,8 @@ const fail = (m) => { mount.innerHTML = ''; const p = document.createElement('p'
     const ADAPTERS = await getAdapters();
     const ds = cfg.datasources.find((d) => d.adapter === base) || cfg.datasources.find((d) => d.id === base);
     const adapter = (ds && ADAPTERS[ds.adapter]) || ADAPTERS[base] || null;
-    if (!sink || !adapter) return fail('No se encontró el destino o la fuente en la configuración.');
+    const fromMail = sinkId === 'mailbox'; // a document that lives in the user's mailbox (EMAIL-SOURCE.md §6)
+    if ((!sink && !fromMail) || !adapter) return fail('No se encontró el destino o la fuente en la configuración.');
 
     // Find the store key (base or base:stream) that holds this internalId, and take its record.
     let record = null;
@@ -40,11 +43,16 @@ const fail = (m) => { mount.innerHTML = ''; const p = document.createElement('p'
       if (typeof known.total === 'number' && record.total == null) record = { ...record, total: known.total };
     }
 
-    const label = `${base} · ${(record.date || '').slice(0, 10)} · ${sink.id}`;
+    const label = `${base} · ${(record.date || '').slice(0, 10)} · ${fromMail ? 'mail' : sink.id}`;
     bar.textContent = label + ' — cargando…';
     document.title = `${base} ${(record.date || '').slice(0, 10)}`;
 
-    const res = await retrieveDelivered(sink, adapter, record, preferExt);
+    let res;
+    if (fromMail) {
+      if (!isMailRecord(record)) return fail('Este documento no está en un buzón.');
+      try { res = await fetchFromMailbox(record, mailDeps()); }
+      catch (e) { return fail(chrome.i18n.getMessage('mail_open_' + ((e && e.code) || 'download')) || String(e && e.message || e)); }
+    } else res = await retrieveDelivered(sink, adapter, record, preferExt);
     if (!res || !res.blob) {
       const tried = (res && res.tried && res.tried.length) ? '\n\nRutas probadas:\n' + res.tried.join('\n') : '';
       const hint = (res && res.reason) ? ' (' + res.reason + ')' : ' — si fue entregado por una versión antigua, prueba a re-descargarlo (toggle «Re-descargar del sitio») para regenerar la ruta.';

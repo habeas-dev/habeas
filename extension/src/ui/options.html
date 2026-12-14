@@ -67,6 +67,13 @@
     .oe-ic { font-size: 20px; flex: none; line-height: 1.2; opacity: .85 }
     .oe-item b { display: block; font-family: var(--font-head); font-size: 14px; margin-bottom: 3px }
     .oe-item .p { font-size: 13px; color: var(--muted); line-height: 1.5 }
+    /* mailboxes */
+    .mbox, .mprop, .msrc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px }
+    .mbox { flex-direction: row; justify-content: space-between; align-items: center }
+    .msub { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin-top: 6px }
+    .mtpl, .mctr, .massign { display: flex; align-items: center; gap: 8px; font-size: 13px }
+    .mtpl code { font-size: 12.5px }
+    .mctr input { flex: 1; max-width: 320px }
   </style>
 </head>
 <body>
@@ -87,6 +94,7 @@
         <button role="tab" data-nav="services"><span class="ic">🔌</span> <span data-i18n="opt_nav_services"></span></button>
         <button role="tab" data-nav="storage"><span class="ic">🗄️</span> <span data-i18n="opt_nav_storage"></span></button>
         <button role="tab" data-nav="dests"><span class="ic">📤</span> <span data-i18n="opt_nav_dests"></span></button>
+        <button role="tab" data-nav="mail"><span class="ic">📬</span> <span data-i18n="opt_nav_mail"></span></button>
         <button role="tab" data-nav="auto"><span class="ic">🔄</span> <span data-i18n="opt_nav_auto"></span></button>
         <button role="tab" data-nav="privacy"><span class="ic">🛡️</span> <span data-i18n="opt_nav_privacy"></span></button>
         <button role="tab" data-nav="advanced"><span class="ic">🎬</span> <span data-i18n="opt_nav_advanced"></span></button>
@@ -145,6 +153,12 @@
             <button id="paste" data-i18n="paste_source"></button>
             <input id="importfile" type="file" accept="application/json" hidden />
           </div>
+        </section>
+
+        <!-- ══ MAILBOXES (mail collections: an index, never a copy) ══ -->
+        <section class="osec" data-sec="mail" role="tabpanel">
+          <div class="ohead"><h2 data-i18n="opt_mail_title"></h2><p data-i18n="opt_mail_intro"></p></div>
+          <div id="mailboxes"></div>
         </section>
 
         <!-- ══ STORAGE (canonical store) ══ -->

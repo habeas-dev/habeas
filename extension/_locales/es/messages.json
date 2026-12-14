@@ -4020,5 +4020,209 @@
   },
   "accounts_retired_head": {
     "message": "Ya no aparecen en la web (se conserva su historial):"
+  },
+  "opt_nav_mail": {
+    "message": "Buzones"
+  },
+  "opt_mail_title": {
+    "message": "Buzones"
+  },
+  "opt_mail_intro": {
+    "message": "Habeas puede encontrar las facturas que te llegan por correo sin copiarlo: guarda solo un índice (qué mensaje, qué adjunto, emisor, fecha e importe) y abre cada documento directamente desde tu buzón. Lee el correo en tu propia pestaña de Gmail abierta y nunca cambia nada en él."
+  },
+  "mail_connect": {
+    "message": "Conectar $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_none": {
+    "message": "Todavía no hay ningún buzón conectado."
+  },
+  "mail_waiting_tab": {
+    "message": "abre $NAME$ en este navegador para empezar",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_box_status": {
+    "message": "$N$ entradas en el índice · última búsqueda $WHEN$",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "when": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_box_never": {
+    "message": "Aún sin buscar."
+  },
+  "mail_find_invoices": {
+    "message": "Buscar facturas en el correo"
+  },
+  "mail_searching": {
+    "message": "Buscando…"
+  },
+  "mail_status_notab": {
+    "message": "Abre antes tu buzón en una pestaña de este navegador, con la sesión iniciada."
+  },
+  "mail_status_noaccount": {
+    "message": "No se ha podido saber qué cuenta es el buzón abierto. Recarga su pestaña y vuelve a probar."
+  },
+  "mail_status_otheraccount": {
+    "message": "El buzón abierto es una cuenta distinta de la conectada aquí."
+  },
+  "mail_status_unknown": {
+    "message": "Este tipo de buzón no está soportado."
+  },
+  "mail_proposals": {
+    "message": "Propuestas"
+  },
+  "mail_no_proposals": {
+    "message": "No hay propuestas nuevas. Vuelve a buscar cuando lleguen facturas nuevas."
+  },
+  "mail_connect_first": {
+    "message": "Conecta un buzón para recibir propuestas."
+  },
+  "mail_prop_counts": {
+    "message": "$C$ posibles facturas de $T$ correos",
+    "placeholders": {
+      "c": {
+        "content": "$1"
+      },
+      "t": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_subject_templates": {
+    "message": "Plantillas de asunto (marca las que son facturas)"
+  },
+  "mail_create_source": {
+    "message": "Crear fuente"
+  },
+  "mail_ignore_sender": {
+    "message": "Ignorar este remitente"
+  },
+  "mail_sources": {
+    "message": "Fuentes del correo"
+  },
+  "mail_no_sources": {
+    "message": "Ninguna todavía: confirma una propuesta para crear una."
+  },
+  "mail_from_email": {
+    "message": "Del correo"
+  },
+  "mail_src_counts": {
+    "message": "$N$ facturas · $C$ contratos",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      },
+      "c": {
+        "content": "$2"
+      }
+    }
+  },
+  "mail_contracts": {
+    "message": "Contratos (puedes cambiarles el nombre)"
+  },
+  "mail_to_assign": {
+    "message": "Por asignar"
+  },
+  "mail_new_templates": {
+    "message": "Asuntos nuevos de este remitente que parecen facturas"
+  },
+  "mail_accept": {
+    "message": "Son facturas"
+  },
+  "mail_reject": {
+    "message": "No lo son"
+  },
+  "notify_mail_invoices": {
+    "message": "$N$ facturas nuevas encontradas en tu correo.",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "cat_utility": {
+    "message": "Suministros"
+  },
+  "cat_energy": {
+    "message": "Energía"
+  },
+  "cat_water": {
+    "message": "Agua"
+  },
+  "cat_telecom": {
+    "message": "Telecomunicaciones"
+  },
+  "cat_insurance": {
+    "message": "Seguros"
+  },
+  "cat_subscription": {
+    "message": "Suscripciones"
+  },
+  "cat_healthcare": {
+    "message": "Salud"
+  },
+  "cat_education": {
+    "message": "Educación"
+  },
+  "cat_transport": {
+    "message": "Transporte"
+  },
+  "cat_retail": {
+    "message": "Compras"
+  },
+  "cat_marketplace": {
+    "message": "Marketplace"
+  },
+  "cat_travel": {
+    "message": "Viajes"
+  },
+  "cat_government": {
+    "message": "Administración"
+  },
+  "archive_mail_view": {
+    "message": "Ver la factura (desde el correo)"
+  },
+  "archive_mail_open": {
+    "message": "Abrir el correo"
+  },
+  "mail_open_notmail": {
+    "message": "Este documento no está en un buzón."
+  },
+  "mail_open_unknown": {
+    "message": "Este tipo de buzón no está soportado."
+  },
+  "mail_open_noid": {
+    "message": "Este correo no tiene Message-ID, así que no se puede volver a encontrar automáticamente. Ábrelo desde tu buzón."
+  },
+  "mail_open_noattachment": {
+    "message": "Esta factura venía en el cuerpo del correo, sin adjunto. Abre el correo para verla."
+  },
+  "mail_open_notab": {
+    "message": "Abre tu buzón en una pestaña de este navegador, con la sesión iniciada, y vuelve a probar."
+  },
+  "mail_open_noaccount": {
+    "message": "No se ha podido saber qué cuenta es el buzón abierto. Recarga su pestaña y vuelve a probar."
+  },
+  "mail_open_otheraccount": {
+    "message": "Esta factura está en una cuenta distinta de la que tienes abierta en el buzón."
+  },
+  "mail_open_gone": {
+    "message": "El correo o su adjunto ya no está en el buzón. Su importe y su fecha se quedan en tu archivo."
+  },
+  "mail_open_download": {
+    "message": "El buzón no ha devuelto el fichero. Vuelve a probar en un momento."
   }
 }
