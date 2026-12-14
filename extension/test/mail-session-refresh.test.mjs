@@ -29,10 +29,11 @@ test('refreshMailSession: opens the webmail page in the background, waits for NE
 // IT to a harmless search (fragment only: no reload), alternating two so each is a real change.
 test('refreshMailSession: a webmail that needs a nudge gets searches in ITS background tab once loaded', async () => {
   const updates = [];
-  let auth = NONE, status = 'loading', polls = 0;
+  let auth = NONE, status = 'loading', polls = 0, injected = 0;
   const ok = await refreshMailSession(gmail, { url: 'https://mail.google.com/mail/u/0/#inbox' }, {
     create: async () => ({ id: 9 }), remove: async () => {},
-    getTab: async () => ({ id: 9, status }), update: async (id, o) => { updates.push([id, o.url]); if (updates.length === 2) auth = S('new'); },
+    getTab: async () => ({ id: 9, status }), update: async (id, o) => { assert.equal(injected, 1, 'capture scripts are in before the first search'); updates.push([id, o.url]); if (updates.length === 2) auth = S('new'); },
+    inject: async (id) => { assert.equal(id, 9); injected++; },
     load: async () => { if (++polls === 2) status = 'complete'; return auth; }, sleep: async () => {}, timeoutMs: 1000, nudgeEvery: 0,
   });
   assert.equal(ok, true);
@@ -40,6 +41,7 @@ test('refreshMailSession: a webmail that needs a nudge gets searches in ITS back
   assert.ok(updates.every(([id]) => id === 9), 'only its own tab');
   assert.equal(new URL(updates[0][1]).hash !== new URL(updates[1][1]).hash, true, 'alternating, so each is a change');
   assert.ok(updates.every(([, u]) => u.startsWith('https://mail.google.com/mail/u/0/#search/')));
+  assert.equal(injected, 1, 'injected once, not before every search');
 });
 
 test('refreshMailSession: gives up after the timeout, and still closes its tab', async () => {

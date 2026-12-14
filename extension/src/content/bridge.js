@@ -2,6 +2,8 @@
 // path) to the background, and — when the user has armed record/learn mode for this domain —
 // arms the hook and relays response SAMPLES for adapter drafting. Nothing is stored on disk.
 (function () {
+  if (globalThis.__habeasBridge) return; // registered AND injected on demand: run once per page
+  globalThis.__habeasBridge = true;
   const chrome = globalThis.browser ?? globalThis.chrome;
   const MULTI = new Set(['co.uk', 'org.uk', 'com.es', 'com.br', 'com.mx', 'com.ar', 'co.jp', 'com.au']);
   function regDomain(host) {

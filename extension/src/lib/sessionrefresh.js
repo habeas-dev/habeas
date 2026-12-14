@@ -15,6 +15,7 @@ const snapshot = (def, auth) => {
 // A webmail whose first page sends no request worth capturing (Gmail renders it from embedded data) declares
 // `session.nudge`: fragments that make its page search, set on the background tab once loaded (no reload).
 // io: create({url, active}) → {id}, remove(id), load() → auth, sleep(ms), getTab(id)?, update(id, {url})?,
+//     inject(id)? (puts the capture scripts in the tab once it has loaded: never rely on their registration),
 //     now()?, timeoutMs?, nudgeEvery? (ms between searches, default 2000: time for the page to answer)
 export async function refreshMailSession(def, tab, io) {
   if (!tab || !tab.url) return false;
@@ -26,7 +27,7 @@ export async function refreshMailSession(def, tab, io) {
   const created = await io.create({ url, active: false });
   const start = now();
   const nudges = (def.session && def.session.nudge) || [];
-  let n = 0, lastNudge = -Infinity;
+  let n = 0, lastNudge = -Infinity, injected = false;
   const every = io.nudgeEvery ?? 2000;
   try {
     while (now() - start < limit) {
@@ -35,6 +36,7 @@ export async function refreshMailSession(def, tab, io) {
       if (hasSession(def, auth) && snapshot(def, auth) !== before) return true;
       if (nudges.length && io.update && io.getTab && created && created.id != null) {
         const t = await io.getTab(created.id).catch(() => null);
+        if (t && t.status === 'complete' && !injected && io.inject) { injected = true; await io.inject(created.id).catch(() => {}); }
         if (t && t.status === 'complete' && now() - lastNudge >= every) {
           lastNudge = now();
           await io.update(created.id, { url: url + nudges[n++ % nudges.length] }).catch(() => {});

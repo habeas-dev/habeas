@@ -5,6 +5,8 @@
 //   2. LEARN mode (opt-in, armed by bridge.js): additionally capture request/response SAMPLES so
 //      the record-mode author UI can auto-draft an adapter. Off by default.
 (function () {
+  if (window.__habeasHook) return; // registered AND injected on demand: wrap fetch/XHR once per page
+  window.__habeasHook = true;
   const KEYS = ['authorization', 'x-xsrf-token', 'x-csrf-token', 'requestorigin', 'sessionid'];
   // Capture the app-specific request headers (auth, csrf, and custom ones like dkt-ecom-*) so the
   // draft can replay them. Skip standard headers the browser sets itself (and can't be replayed).

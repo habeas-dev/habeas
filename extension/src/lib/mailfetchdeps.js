@@ -15,6 +15,12 @@ export function browserRefreshSession(def) {
     return refreshMailSession(def, tab, {
       create: (o) => chrome.tabs.create(o), remove: (id) => chrome.tabs.remove(id),
       getTab: (id) => chrome.tabs.get(id), update: (id, o) => chrome.tabs.update(id, o),
+      // The capture scripts, put in directly: their registration may be missing (it was, on a real profile), and
+      // this tab is ours. Bridge first (it listens), then the hook in the page's world, which announces itself.
+      inject: async (id) => {
+        await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/bridge.js'] });
+        await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/hook.js'], world: 'MAIN' });
+      },
       load: () => loadAuth(def), sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     });
   })().catch(() => false).finally(() => inflight.delete(def.id));
