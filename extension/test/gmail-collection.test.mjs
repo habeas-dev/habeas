@@ -102,7 +102,7 @@ test('indexCollection: a PDF is read (in memory) only for messages of a confirme
   };
   let saved = null;
   await indexCollection({
-    def: gmail, collectionId: 'c', account: 'me@example.com', u: '0', auth: {}, net, max: '60d',
+    def: gmail, collectionId: 'c', account: 'me@example.com', u: '0', auth: {}, net, extFetch: net, max: '60d', // the file comes through the extension's fetch
     getIdx: async () => ({}), saveIdx: async (id, idx) => { saved = idx; },
     rules: [{ senders: ['energy.example'] }],
     readPdf: async (bytes) => { assert.equal(new TextDecoder().decode(bytes), '%PDF-1.7 bytes', 'read from the bytes Gmail returned'); return { hasText: true, text: 'Contract 778899\nTotal 12,00 EUR', xml: null }; },
@@ -191,7 +191,7 @@ test('fetchFromMailbox: resolves the Message-ID by one search in the signed-in t
     return base(url, init);
   }, { tabId: 3 });
   const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
-  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION };
+  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION, extFetch: (u, i) => net(u, i) };
   const r = await fetchFromMailbox(record, deps);
   assert.equal(r.ext, 'pdf');
   assert.equal(await r.blob.text(), '%PDF-1.7');
@@ -283,7 +283,7 @@ test('fetchFromMailbox: a failed download keeps its cause', async () => {
   const base = fakeGmail([]);
   const net = Object.assign(async (url, init) => (url.includes('view=att') ? { ok: false, status: 302 } : base(url, init)), { tabId: 3 });
   const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
-  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION };
+  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION, extFetch: (u, i) => net(u, i) };
   await assert.rejects(fetchFromMailbox(record, deps), (e) => e.code === 'download' && /302/.test(e.detail));
 });
 
@@ -296,4 +296,10 @@ test('downloadAttachment: a definition (or a caller probing it) can send the fil
   assert.equal(new TextDecoder().decode(bytes), '%PDF-1.4');
   assert.equal(pageCalls.length, 0); assert.equal(extCalls.length, 1);
   assert.match(extCalls[0], /view=att/);
+});
+
+// Measured on a real Gmail (2026-12-14): from the page the file cannot be read (the link redirects to another
+// Google host); from the extension it arrives, a 372 KB PDF in about two seconds.
+test('Gmail attachments are fetched by the extension, not the page', () => {
+  assert.equal(gmail.open.attachmentVia, 'extension');
 });

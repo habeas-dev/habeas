@@ -62,5 +62,8 @@ export default {
   open: {
     message: 'https://mail.google.com/mail/?authuser={account}#search/rfc822msgid%3A{messageId}',
     attachment: 'https://mail.google.com/mail/?authuser={account}&ui=2&view=att&th={ref:hex}&attid={part}',
+    // Fetched by the extension: the link redirects to another Google host the page cannot read from (status 0),
+    // while the extension gets the file (checked on a real mailbox: a 372 KB PDF in about two seconds).
+    attachmentVia: 'extension',
   },
 };

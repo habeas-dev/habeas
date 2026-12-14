@@ -50,6 +50,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **PDFs from Gmail open.** Gmail hands the file over from another of its addresses, which the Gmail tab could not
+  read, so opening an invoice from the Archive always failed. Habeas now fetches it itself. Invoices whose
+  amount is only in the attached PDF can now have it read when searching your email too.
 - **A renewed Gmail session is used everywhere at once.** After renewing an expired session, opening a PDF could
   still be refused, because the search kept the old session details it had stored for itself.
 - **A large mailbox can be searched again.** Searching three years of email could fill the browser's storage

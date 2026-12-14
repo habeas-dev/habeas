@@ -58,7 +58,7 @@ export async function runCollection(col, deps) {
     res = await indexCollection({
       def, collectionId: col.id, account: acct.account, u: acct.u, ctx: acct.ctx || null, auth, net,
       max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
-      readPdf: deps.readPdf, signal: deps.signal, onProgress: deps.onProgress,
+      readPdf: deps.readPdf, extFetch: deps.extFetch, signal: deps.signal, onProgress: deps.onProgress,
       getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
     });
   } catch (e) {
