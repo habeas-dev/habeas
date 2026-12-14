@@ -4,13 +4,14 @@
 // testable without a browser; background.js supplies the real ones.
 import gmail from '../adapters/collections/gmail.js';
 import outlook from '../adapters/collections/outlook.js';
+import yahoo from '../adapters/collections/yahoo.js';
 import { checkHosts } from '../adapters/validate.js';
 import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex } from './collection.js';
 import { isDerived } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
 
-export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook };
+export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook, [yahoo.id]: yahoo };
 export const collectionDef = (id) => COLLECTION_DEFS[id] || null;
 export const DAY_MS = 86400000;
 
@@ -132,15 +133,15 @@ export function validateCollectionDef(def) {
   const h = checkHosts(def || {});
   req(h.ok, 'hosts outside the webmail domain: ' + (h.offenders || []).join(', '));
   const l = (def && def.api && def.api.list) || {};
-  req(l.detail && l.detail.idPath && l.detail.matchPath, 'api.list.detail with idPath and matchPath required');
+  req(l.detail && (l.detail.perItem || (l.detail.idPath && l.detail.matchPath)), 'api.list.detail with idPath and matchPath (or perItem) required');
   const m = (def && def.message) || {};
   for (const k of ['list', 'messageId', 'from', 'subject', 'date', 'html', 'attachments']) req(typeof m[k] === 'string', 'message.' + k + ' required');
   req(m.attachment && m.attachment.part && m.attachment.mime, 'message.attachment.part and .mime required');
   const af = (def && def.accountFrom) || {};
   req(af.title || (af.request && af.request.emailPath), 'accountFrom.title or accountFrom.request.emailPath required');
   const r = (def && def.resolve) || {};
-  req(r.q || r.body, 'resolve.q or resolve.body required (find a message by its Message-ID)');
+  req(r.q || r.body, 'resolve.q or resolve.body required (find a message again)');
   const o = (def && def.open) || {};
-  req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath), 'open.attachment or open.attachmentRequest required');
+  req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath) || (o.attachmentFromField && m.attachment && m.attachment.url), 'open.attachment, open.attachmentRequest or open.attachmentFromField (with message.attachment.url) required');
   return { ok: !errors.length, errors };
 }

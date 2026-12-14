@@ -240,7 +240,7 @@ function onWebRequestHeaders(details) {
       }
       for (const c of (a.auth && a.auth.context) || []) {
         let m; try { m = new RegExp(c.match).exec(details.url); } catch (e) { continue; }
-        if (m && m[1]) saveContext(u.host, c.name, m[1]);
+        if (m && m[1]) { saveContext(u.host, c.name, m[1]); if (a.kind === 'mailbox') scheduleCollections(u.host); } // a webmail whose session lives in URL values (Yahoo)
       }
     }
   } catch (e) {}

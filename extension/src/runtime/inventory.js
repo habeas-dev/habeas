@@ -578,7 +578,8 @@ async function pageList(adapter, auth, net, group, opts) {
     const w = list.windows || {};
     const days = (s) => Math.max(1, Math.round(windowMs(s) / DAY_MS));
     const span = days(w.span || '30d'), max = days(w.max || list.window || '3y');
-    const fmt = (d) => fmtDateStr(new Date(d * DAY_MS).toISOString().slice(0, 10), w.format || 'YYYY-MM-DD');
+    // `format: "epoch"` → Unix seconds at the window's day boundary (Yahoo); else a YYYY/MM/DD-style pattern.
+    const fmt = (d) => (w.format === 'epoch' ? String(d * 86400) : w.format === 'epochMs' ? String(d * DAY_MS) : fmtDateStr(new Date(d * DAY_MS).toISOString().slice(0, 10), w.format || 'YYYY-MM-DD'));
     const top = Math.floor(Date.now() / DAY_MS) + 1; // exclusive upper bound, in UTC day numbers
     const queue = [];
     for (let to = top; to > top - max; to -= span) queue.push([Math.max(to - span, top - max), to]);
@@ -1667,11 +1668,33 @@ function fillItemJson(node, item, group) {
 // threads; the message headers and attachments come from a second, batched call). Fetch the detail for the
 // page's items in batches and attach each answer to its item under `as` (default `_detail`), BEFORE the
 // items are mapped — so `fields` read it like any other path. Items are matched to answers by id, not order.
+// `detail.onlyIf`: fetch the detail only for items where ANY {path, re} matches (case-insensitive; an array or
+// object value is matched on its JSON) — a webmail whose search cannot pre-filter (Yahoo) lists everything, and
+// opening every message would be thousands of needless requests.
+const detailWanted = (d, it) => !Array.isArray(d.onlyIf) || !d.onlyIf.length || d.onlyIf.some((c) => {
+  const v = get(it, c.path);
+  if (v == null) return false;
+  let re; try { re = new RegExp(c.re, 'i'); } catch (e) { return false; }
+  return re.test(typeof v === 'object' ? JSON.stringify(v) : String(v));
+});
+// {field.path} placeholders from one item (URL-encoded), leaving {ctx.*}/{group.*} for their own fillers.
+const fillItemStr = (str, item) => String(str).replace(/\{([^}]+)\}/g, (m, k) => (/^(ctx|group)\./.test(k) ? m : (get(item, k) == null ? m : encodeURIComponent(String(get(item, k))))));
 async function enrichDetail(adapter, auth, net, group, data) {
   const list = adapter.api.list, d = list.detail;
-  const items = collectItems(data, list);
+  const items = collectItems(data, list).filter((it) => detailWanted(d, it));
   if (!items.length) return;
   const NET = netFetch(net, adapter);
+  // `perItem`: one GET per item, its path templated from the item; the answer IS that item's detail.
+  if (d.perItem) {
+    for (const it of items) {
+      const path = fillCtx(tmplDates(tmplGroup(fillItemStr(d.path, it), group)), auth);
+      const init = { method: (d.method || 'GET').toUpperCase(), headers: { accept: 'application/json', ...(d.headers || {}), ...headersFor(auth, path.split('?')[0], true) }, credentials: credOf(adapter) };
+      const res = await NET(adapter.api.host + path, init);
+      if (!res.ok) continue; // one unreadable message must not sink the whole page
+      if (it && typeof it === 'object') it[d.as || '_detail'] = await res.json();
+    }
+    return;
+  }
   const size = Math.max(1, d.batchSize || 20);
   const method = (d.method || (d.body != null ? 'POST' : 'GET')).toUpperCase();
   const path = fillCtx(tmplDates(tmplGroup(d.path, group)), auth);

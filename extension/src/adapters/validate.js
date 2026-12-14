@@ -153,7 +153,7 @@ function checkExtraction(a, req, label) {
     if (list.detail != null) {
       const d = list.detail;
       req(d && typeof d.path === 'string' && d.path.startsWith('/'), p + 'api.list.detail.path required (a path on api.host)');
-      req(d && typeof d.itemsPath === 'string' && typeof d.matchPath === 'string' && typeof d.idPath === 'string', p + 'api.list.detail needs itemsPath, matchPath and idPath (to pair each answer with its item)');
+      req(d && (d.perItem || (typeof d.itemsPath === 'string' && typeof d.matchPath === 'string' && typeof d.idPath === 'string')), p + 'api.list.detail needs itemsPath, matchPath and idPath (to pair each answer with its item), or perItem');
     }
     if (list.vars != null) req(typeof list.vars === 'object' && !Array.isArray(list.vars), p + 'api.list.vars must be an object of template variables');
     if (list.paging === 'years' || list.years) {

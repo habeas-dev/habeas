@@ -22,6 +22,7 @@ export function originsFor(adapter) {
   for (const m of adapter.match || []) out.add(m);
   if (adapter.api && adapter.api.host) out.add(asOrigin(adapter.api.host));
   for (const h of adapter.crossDomainHosts || []) out.add(asOrigin(h));
+  for (const h of adapter.hosts || []) out.add(asOrigin(h)); // same-domain sibling hosts the extension itself fetches (a webmail's attachment host)
   return [...out];
 }
 

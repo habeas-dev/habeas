@@ -25,11 +25,17 @@ async function findMessage(record, deps) {
   const acct = await resolveAccount(def, (await deps.getTab(net.tabId)) || {}, net, auth);
   if (!acct) throw new MailboxError('noaccount');
   if (x.mailbox.account && acct.account !== x.mailbox.account) throw new MailboxError('otheraccount');
-  const vals = { messageId: x.messageId, messageIdBare: x.messageId.slice(1, -1) };
+  // What a search can use to find it again: the Message-ID itself, or — for a webmail that cannot search by
+  // Message-ID (Yahoo) — the sender and a few days around its date, the Message-ID then confirming the match.
+  const t = Date.parse((record.date || '').slice(0, 10) + 'T00:00:00Z');
+  const vals = { messageId: x.messageId, messageIdBare: x.messageId.slice(1, -1), from: x.from || '',
+    dayFrom: Number.isFinite(t) ? String(Math.floor(t / 1000) - 2 * 86400) : '0', dayTo: Number.isFinite(t) ? String(Math.floor(t / 1000) + 3 * 86400) : String(Math.floor(Date.now() / 1000)) };
+  const fill = (str) => String(str || '').replace(/\{(messageIdBare|messageId|from|dayFrom|dayTo)\}/g, (m, k) => vals[k]);
   const r = def.resolve || {};
   const list = { ...def.api.list, paging: 'none', windows: undefined };
   if (r.body) { list.body = r.body; list.vars = { ...vals }; }
-  else list.vars = { ...(def.api.list.vars || {}), ...vals, q: String(r.q || '').split('{messageIdBare}').join(vals.messageIdBare).split('{messageId}').join(vals.messageId) };
+  else if (r.param) list.params = { ...(def.api.list.params || {}), [r.param]: fill(r.q) };
+  else list.vars = { ...(def.api.list.vars || {}), ...vals, q: fill(r.q) };
   const eff = { ...def, api: { ...def.api, list } };
   const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), u: acct.u } };
   const docs = await (deps.list || listInventory)(eff, ctxAuth, net, {});
@@ -44,7 +50,7 @@ export async function fetchFromMailbox(record, deps) {
   const a = (m.attachments || []).filter(isPdf)[(x.attachment.position || 1) - 1];
   if (!a) throw new MailboxError('gone');
   let bytes;
-  try { bytes = await downloadAttachment(def, net, auth, { account: acct.account, thread: m.thread, part: a.part, u: acct.u }); }
+  try { bytes = await downloadAttachment(def, net, auth, { account: acct.account, thread: m.thread, part: a.part, u: acct.u, url: a.url }, deps.extFetch); }
   catch (e) { throw new MailboxError('download'); }
   return { blob: new Blob([bytes], { type: 'application/pdf' }), ext: 'pdf', name: a.name };
 }

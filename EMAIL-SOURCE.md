@@ -1,7 +1,7 @@
 # The mailbox as a collection, and the sources derived from it — design
 
-> Status: **phases 1–7 implemented on 2026-12-14, and phase 8 for Outlook.com (extension 0.10.14.5 → 0.10.14.11),
-> not yet released.** Yahoo and iCloud wait for a signed-in session to verify against. See §14 for what was verified
+> Status: **phases 1–7 implemented on 2026-12-14, and phase 8 for Outlook.com and Yahoo (extension 0.10.14.5 →
+> 0.10.14.12), not yet released.** iCloud waits for a signed-in session to verify against. See §14 for what was verified
 > on a real mailbox and what is still open.
 
 ## 1. Why
@@ -174,7 +174,32 @@ Limits:
 - Only the inbox is searched.
 - `outlook.office.com` (work and school accounts) is another host, not covered yet.
 
-**Yahoo and iCloud: still to verify** once David signs in to them in the browser.
+**Yahoo Mail** (`mail.yahoo.com`) was verified read-only on 2026-12-14. The mailbox was new, so four invoices
+were forwarded into it for the test; opening one in the web interface marked it as read. It is now
+`adapters/collections/yahoo.js`.
+
+How each operation works:
+
+- **Session.** Cookies plus a `wssid` query parameter; the mailbox id sits in every API path. Both are captured
+  from the webmail's own requests as context values.
+- **Search.** `GET /ws/v3/mailboxes/@.id==<mailbox>/messages/@.select==q?q=…`. The query language accepts:
+  - `date:[<epoch s> TO <epoch s>]`
+  - `from:<address>`
+  - `count:N offset:N` (paging lives inside the query)
+
+  The LIST carries subject, From (address and name), date in epoch seconds and `messageIdRfc822`, plus each
+  attachment's type and its own download link.
+- **Find a message again.** There is no search by Message-ID: every syntax tried was refused. A message is found
+  again by sender and a few days around its date, then confirmed by its Message-ID.
+- **Body.** `…/messages/@.id==<id>/content/simplebody/full`, one request per message, and only for likely invoices:
+  a PDF attached, or an invoice word in the subject. The search cannot pre-filter by attachment type.
+- **Attachment.** Its `downloadUrl` is on `apis.mail.yahoo.com`, which refuses the page's origin, so the extension
+  fetches it itself with a host permission on the same registrable domain.
+
+**Not verified yet:** that this extension-side download carries the session cookies. Check it in the extension
+itself.
+
+**iCloud and outlook.office.com: still to verify** once David signs in to them in the browser.
 
 ## 4. The index record
 
@@ -518,8 +543,9 @@ the Archive tab (`ui/archive.*`) where the user browses documents.
 
 **Open:**
 
-- **Phase 8.** Outlook.com is done (§3.4). Yahoo, iCloud and outlook.office.com are to be verified once David signs
-  in to each in the browser.
+- **Phase 8.** Outlook.com and Yahoo are done (§3.4). iCloud and outlook.office.com are to be verified once David
+  signs in to each in the browser. Yahoo's attachment download from the extension is to be confirmed in the
+  extension itself.
 - **Not yet tried end to end in the extension itself.** It needs the unpacked extension reloaded and Gmail
   connected in Settings → Mailboxes.
 - **Live catalog.** The live catalog repo (`habeas-dev/sources`) still has the old validator and schema. Sync

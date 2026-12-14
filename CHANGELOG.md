@@ -29,8 +29,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   stay apart). Invoices whose contract is unclear wait in «To assign». If a provider changes the wording of its
   subjects, the new ones are offered to you instead of being dropped. Cuéntamo's «What is this?» finds these
   invoices like any other document.
-- **Outlook.com too.** Settings → Mailboxes can also connect Outlook (outlook.live.com), with the same index,
-  suggestions and contracts as Gmail. Its invoices open from your Outlook tab.
+- **Outlook.com and Yahoo Mail too.** Settings → Mailboxes can also connect Outlook (outlook.live.com) and Yahoo
+  Mail, with the same index, suggestions and contracts as Gmail. Their invoices open from your own mailbox tab.
 - A source can be shared through the community catalog when it comes from your email; what is shared is only
   its senders and subject templates, never your contracts or their names.
 - The account selector says «Contracts» or «Cards» when that is what a source has.

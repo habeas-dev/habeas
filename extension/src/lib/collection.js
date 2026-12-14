@@ -10,7 +10,9 @@ import { extractFromMessage } from './extract.js';
 import { listInventory } from '../runtime/inventory.js';
 
 export const isPdf = (a) => /pdf/i.test(String(a && a.mime || '')) || /\.pdf$/i.test(String(a && a.name || ''));
-const dayOf = (d) => { const t = typeof d === 'number' ? d : Date.parse(d); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+// A date as a UTC day. Numbers (or digit strings) are epoch: seconds when small (Yahoo), else milliseconds.
+const toMs = (d) => { if (d == null || d === '') return NaN; if (typeof d === 'number' || /^\d+$/.test(String(d))) { const n = Number(d); return n < 1e11 ? n * 1000 : n; } return Date.parse(d); };
+const dayOf = (d) => { const t = toMs(d); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 
 // Messages (already mapped from the webmail's answer by the collection definition) → index entries. One entry
 // per PDF attachment, numbered 1..n by their order among the PDFs; a message with no PDF gives one entry,
@@ -182,8 +184,17 @@ export async function resolveAccount(def, tab, net, auth) {
 
 // The bytes of one attachment, fetched in the tab: a plain link (Gmail) or a request whose answer carries the
 // file in base64 (Outlook). Read in memory by the caller and dropped — never stored.
-export async function downloadAttachment(def, net, auth, { account, thread, part, u = '0' }) {
+export async function downloadAttachment(def, net, auth, { account, thread, part, u = '0', url: fieldUrl }, extFetch) {
   const o = def.open || {};
+  // The webmail hands each attachment its own download link, on a host the page itself may not call (Yahoo's
+  // apis.mail.yahoo.com refuses the page's origin): fetched from the extension, with the host permission.
+  if (o.attachmentFromField) {
+    if (!fieldUrl) throw new Error('no attachment link');
+    const f = o.attachmentVia === 'extension' ? (extFetch || globalThis.fetch.bind(globalThis)) : net;
+    const res = await f(fieldUrl, { method: 'GET', credentials: 'include' });
+    if (!res || !res.ok) throw new Error('download ' + (res && res.status));
+    return new Uint8Array(await (await res.blob()).arrayBuffer());
+  }
   if (o.attachmentRequest) {
     const r = o.attachmentRequest;
     const b64 = at(await defRequest(def, net, auth, r, u, { part, thread }), r.contentPath);
@@ -206,8 +217,8 @@ export function messagesFromDocs(def, docs) {
   const mp = def.message, out = [];
   for (const d of docs || []) {
     const raw = d && (d._raw || d);
-    const list = at(raw, mp.list);
-    const thread = at(raw, def.api.list.detail.idPath);
+    const list = mp.list === '.' ? [raw] : at(raw, mp.list); // '.': the listed item IS the message (Yahoo)
+    const threadOf = (m) => (mp.thread ? at(m, mp.thread) : at(raw, def.api.list.detail.idPath));
     // Some fields live only in the search list (Gmail's sender display name): join them in by message id.
     const fl = mp.fromList;
     const listed = new Map();
@@ -220,8 +231,8 @@ export function messagesFromDocs(def, docs) {
         messageId: at(m, mp.messageId), from: pick('from'), fromName: pick('fromName'), to: at(m, mp.to),
         subject: at(m, mp.subject), date: at(m, mp.date),
         html: pathAll(m, mp.html).filter((x) => typeof x === 'string').join('\n'),
-        attachments: (Array.isArray(atts) ? atts : []).map((a) => ({ part: at(a, mp.attachment.part), name: at(a, mp.attachment.name), mime: at(a, mp.attachment.mime), size: at(a, mp.attachment.size) })),
-        thread,
+        attachments: (Array.isArray(atts) ? atts : []).map((a) => ({ part: at(a, mp.attachment.part), name: at(a, mp.attachment.name), mime: at(a, mp.attachment.mime), size: at(a, mp.attachment.size), ...(mp.attachment.url ? { url: at(a, mp.attachment.url) } : {}) })),
+        thread: threadOf(m),
       });
     }
   }
@@ -249,7 +260,7 @@ export function searchFilter(def, rules) {
 // extract figures, merge into the index (never deleting) and save. A PDF is read — in memory, then dropped —
 // only for a message of a confirmed rule whose body gave no amount. Returns { added, updated, total }.
 //   deps: getIdx/saveIdx (storage), readPdf(bytes) → pdfInfo result, list (listInventory, for tests)
-export async function indexCollection({ def, collectionId, account, u = '0', auth, net, max, rules = [], signal, onProgress, readPdf, getIdx = getIndex, saveIdx = saveIndex, list = listInventory }) {
+export async function indexCollection({ def, collectionId, account, u = '0', auth, net, max, rules = [], signal, onProgress, readPdf, extFetch, getIdx = getIndex, saveIdx = saveIndex, list = listInventory }) {
   const span = def.api.list.windows || {};
   const eff = {
     ...def,
@@ -270,7 +281,7 @@ export async function indexCollection({ def, collectionId, account, u = '0', aut
       const first = extractFromMessage(m, null);
       if (first.amount == null) {
         for (const a of (m.attachments || []).filter(isPdf)) {
-          try { pdfFor.set(a, await readPdf(await downloadAttachment(def, net, ctxAuth, { account, thread: m.thread, part: a.part, u }))); } catch (e) { /* unreadable: index without figures */ }
+          try { pdfFor.set(a, await readPdf(await downloadAttachment(def, net, ctxAuth, { account, thread: m.thread, part: a.part, u, url: a.url }, extFetch))); } catch (e) { /* unreadable: index without figures */ }
         }
       }
     }
