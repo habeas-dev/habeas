@@ -286,3 +286,14 @@ test('fetchFromMailbox: a failed download keeps its cause', async () => {
   const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION };
   await assert.rejects(fetchFromMailbox(record, deps), (e) => e.code === 'download' && /302/.test(e.detail));
 });
+
+test('downloadAttachment: a definition (or a caller probing it) can send the file request from the extension', async () => {
+  const pageCalls = [], extCalls = [];
+  const net = Object.assign(async (url) => { pageCalls.push(url); return { ok: false, status: 0 }; }, { tabId: 1 });
+  const extFetch = async (url) => { extCalls.push(url); return { ok: true, status: 200, blob: async () => new Blob(['%PDF-1.4']) }; };
+  const { downloadAttachment } = await import('../src/lib/collection.js');
+  const bytes = await downloadAttachment(gmail, net, SESSION, { account: 'me@example.com', part: '0.1', ref: '123456789012' }, extFetch, { via: 'extension' });
+  assert.equal(new TextDecoder().decode(bytes), '%PDF-1.4');
+  assert.equal(pageCalls.length, 0); assert.equal(extCalls.length, 1);
+  assert.match(extCalls[0], /view=att/);
+});

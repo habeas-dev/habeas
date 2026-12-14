@@ -208,8 +208,9 @@ export async function resolveAccount(def, tab, net, auth) {
 
 // The bytes of one attachment, fetched in the tab: a plain link (Gmail) or a request whose answer carries the
 // file in base64 (Outlook). Read in memory by the caller and dropped — never stored.
-export async function downloadAttachment(def, net, auth, { account, thread, part, ref, u = '0', url: fieldUrl }, extFetch) {
+export async function downloadAttachment(def, net, auth, { account, thread, part, ref, u = '0', url: fieldUrl }, extFetch, { via } = {}) {
   const o = def.open || {};
+  const fromExt = (via || o.attachmentVia) === 'extension'; // the file fetched by the extension, not the page (a host the page may not read)
   // The webmail hands each attachment its own download link, on a host the page itself may not call (Yahoo's
   // apis.mail.yahoo.com refuses the page's origin): fetched from the extension, with the host permission.
   // The attachment only inside the original message (iCloud): fetch the .eml, take the part by its number.
@@ -224,7 +225,7 @@ export async function downloadAttachment(def, net, auth, { account, thread, part
   }
   if (o.attachmentFromField) {
     if (!fieldUrl) throw new Error('no attachment link');
-    const f = o.attachmentVia === 'extension' ? (extFetch || globalThis.fetch.bind(globalThis)) : net;
+    const f = fromExt ? (extFetch || globalThis.fetch.bind(globalThis)) : net;
     const res = await f(fieldUrl, { method: 'GET', credentials: 'include' });
     if (!res || !res.ok) throw new Error('download ' + (res && res.status));
     return new Uint8Array(await (await res.blob()).arrayBuffer());
@@ -240,8 +241,8 @@ export async function downloadAttachment(def, net, auth, { account, thread, part
   }
   const url = attachmentUrl(def, { account, thread, part, ref });
   if (!url) throw new Error('no attachment link');
-  const res = await net(url, { method: 'GET', credentials: 'include' });
-  if (!res || !res.ok) throw new Error('download ' + (res && res.status));
+  const res = await (fromExt ? (extFetch || globalThis.fetch.bind(globalThis)) : net)(url, { method: 'GET', credentials: 'include' });
+  if (!res || !res.ok) { const e = new Error('download ' + (res && res.status)); if (res && res.status === 0 && res.text) e.cause = await res.text().catch(() => ''); throw e; }
   return new Uint8Array(await (await res.blob()).arrayBuffer());
 }
 

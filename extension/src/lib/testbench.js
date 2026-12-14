@@ -117,7 +117,7 @@ export function makeTestbench(deps) {
       return { ok: true, total: recs.length, records: recs.slice(0, Math.max(1, Math.min(100, limit))).map((r) => ({ id: r.internalId, date: r.date })) };
     },
 
-    'open-mail-pdf': async ({ datasource, id } = {}) => {
+    'open-mail-pdf': async ({ datasource, id, via } = {}) => {
       if (!datasource || !id) return fail('datasource and id required');
       const rec = (await deps.getRecords(datasource)).find((r) => r && r.internalId === id);
       if (!rec) return fail('no such record');
@@ -125,7 +125,7 @@ export function makeTestbench(deps) {
       const refreshSession = (def) => deps.refreshSession(def, (t) => renewals.push(t));
       const t0 = Date.now();
       try {
-        const res = await deps.fetchFromMailbox(rec, { refreshSession });
+        const res = await deps.fetchFromMailbox(rec, { refreshSession, ...(via ? { via } : {}) }); // via: 'extension' probes fetching the file from the extension
         const buf = await res.blob.arrayBuffer();
         const head = new TextDecoder().decode(new Uint8Array(buf).slice(0, 5));
         const sha = hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 16);
