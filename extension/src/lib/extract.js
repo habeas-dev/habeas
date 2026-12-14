@@ -82,13 +82,19 @@ export function pickTotal(text) {
 
 // ── Identifiers ──────────────────────────────────────────────────────────────────────────────────────────────
 const DATE_LIKE = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})$/;
+// A billing period (2026-04, 04/2026) and a date written with its month as a word (01-Apr-2026, Apr-15-2026,
+// 2026-Apr-30), in any language: the word is any 3–9 letters, so the day and year ranges carry the check.
+const PERIOD = /^((19|20)\d{2}[-/.](0?[1-9]|1[0-2])|(0?[1-9]|1[0-2])[-/.](19|20)\d{2})$/;
+const DAY = '(0?[1-9]|[12]\\d|3[01])', YEAR = '((19|20)\\d{2}|\\d{2})';
+const WORD_DATE = new RegExp(`^(${DAY}[-/. ]\\p{L}{3,9}\\.?[-/. ]${YEAR}|\\p{L}{3,9}\\.?[-/. ]${DAY}[-/., ]+${YEAR}|(19|20)\\d{2}[-/.]\\p{L}{3,9}[-/.]${DAY})$`, 'u');
+export const isDateLike = (t) => { const s = String(t || '').trim(); return DATE_LIKE.test(s) || PERIOD.test(s) || WORD_DATE.test(s); };
 // Tokens that look like an identifier: 5–30 characters of letters, digits, "-" or "/", with at least four
 // digits; dates excluded. Language-free on purpose — contract discovery decides which ones matter.
 export function identifierTokens(text, max = 60) {
   const out = new Set();
   for (const m of String(text || '').matchAll(/(?<![\p{L}\p{N}/-])[\p{L}\p{N}][\p{L}\p{N}/-]{4,29}(?![\p{L}\p{N}/-])/gu)) {
     const t = m[0].replace(/[-/]+$/, '');
-    if ((t.match(/\d/g) || []).length < 4 || DATE_LIKE.test(t)) continue;
+    if ((t.match(/\d/g) || []).length < 4 || isDateLike(t)) continue;
     out.add(t);
     if (out.size >= max) break;
   }
@@ -102,7 +108,7 @@ export function labelPairs(text, max = 40) {
     for (const m of line.matchAll(/([\p{L}][\p{L}\p{M} .ºª°#'’-]{1,60}?)\s*[:：]\s*([\p{L}\p{N}][^\s:]{0,40}(?:\s+\d[\d]{1,5})*)/gu)) {
       const label = m[1].trim().split(/\s+/).slice(-5).join(' ').replace(/^[.#-]+/, '');
       const value = m[2].replace(/\s+/g, ' ').trim().replace(/[.,;]+$/, '');
-      if (value.length < 3 || !/\d/.test(value) || /^[\d.,]+$/.test(value) && /[.,]\d{1,2}$/.test(value)) continue; // a bare amount is not an identifier
+      if (value.length < 3 || !/\d/.test(value) || isDateLike(value) || /^[\d.,]+$/.test(value) && /[.,]\d{1,2}$/.test(value)) continue; // a bare amount is not an identifier
       out.push({ label, value });
       if (out.length >= max) return out;
     }

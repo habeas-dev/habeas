@@ -11,6 +11,7 @@ import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex, ha
 import { isDerived, healDerivedLabels } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
+import { isDateLike } from './extract.js';
 
 export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook, [yahoo.id]: yahoo, [icloud.id]: icloud };
 export const collectionDef = (id) => COLLECTION_DEFS[id] || null;
@@ -121,7 +122,12 @@ export async function updateContracts(deps) {
   for (const { ds, adapter } of derived) {
     const mine = []; for (const c of cols) for (const e of Object.values(idxs[c.id])) if (e && !e.gone && ruleMatches(adapter.rule, e)) mine.push(e);
     const found = discoverContracts(mine);
-    const { contracts, idMap } = mergeContracts(ds.contracts, found.contracts);
+    // A date taken for a contract by an earlier build (a billing period repeated in an invoice and its receipt) goes,
+    // and so does filing under it — except where the user put an invoice there themselves.
+    const known = (ds.contracts || []).filter((k) => !isDateLike(k.id));
+    const dropped = new Set((ds.contracts || []).filter((k) => isDateLike(k.id)).map((k) => k.id));
+    if (dropped.size) for (const c of cols) for (const [id, e] of Object.entries(idxs[c.id])) if (e && dropped.has(e.contract) && e.contractBy !== 'user') { const { contract, ...rest } = e; idxs[c.id] = { ...idxs[c.id], [id]: rest }; }
+    const { contracts, idMap } = mergeContracts(known, found.contracts);
     const assign = {}; for (const [id, c] of Object.entries(found.assign)) assign[id] = idMap[c] || c;
     for (const c of cols) {
       let next = applyContracts(idxs[c.id], { assign });

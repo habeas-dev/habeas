@@ -50,6 +50,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **Months are no longer taken for contracts.** Providers that repeat the billing month in an invoice and its
+  receipt (Cloudways, DigitalOcean) ended up with one "contract" per month, such as 2026-04. Those go away on the
+  next update, and the invoices filed under them return to the list.
 - **Connected mailboxes, schedules and email rules no longer disappear.** Saving a copy of your setup to the
   archive rebuilt this browser's settings from that copy, which only holds sources, destinations and routes, so
   everything else was lost. A lost Gmail mailbox is also why renewing its session never worked. If your mailbox

@@ -238,3 +238,17 @@ test('a stale session (Gmail answers 400) gives the same "reload the tab" answer
   const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
   await assert.rejects(fetchFromMailbox(record, { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/' }), loadAuth: async () => SESSION }), (e) => e.code === 'nosession');
 });
+
+// An index built before periods were excluded still holds them as tokens, and a source already saved them as
+// contracts: discovery must ignore them, and the next update must drop those contracts and their assignments.
+test('updateContracts drops date-like contracts found by an earlier build, and ignores period tokens', async () => {
+  const mk = (id, period, d) => ({ id, from: 'billing@host.example', subject: 'Invoice', date: d, tokens: [period, 'CUST9999'], pairs: [], contract: period });
+  const idx = { a: mk('a', '2026-04', '2026-04-01'), b: mk('b', '2026-04', '2026-04-02'), c: mk('c', '2026-05', '2026-05-01'), d: mk('d', '2026-05', '2026-05-02') };
+  const store = { g: idx };
+  const saved = {};
+  const host = derivedSource({ id: 'mail-host', name: 'H', service: 'host.example', rule: { senders: ['host.example'] } });
+  const cfg = { collections: [{ id: 'g' }], datasources: [{ id: 'mail-host', adapter: 'mail-host', enabled: true, contracts: [{ id: '2026-04', label: '2026-04', aliases: ['2026-04'] }, { id: '2026-05', label: '2026-05', aliases: ['2026-05'] }] }] };
+  await updateContracts({ cfg, adapters: { 'mail-host': host }, getIdx: async (id) => store[id], saveIdx: async (id, x) => { store[id] = x; }, saveDs: async (id, patch) => { saved[id] = patch; } });
+  assert.deepEqual(saved['mail-host'].contracts, [], 'no month is a contract');
+  for (const k of ['a', 'b', 'c', 'd']) assert.equal(store.g[k].contract, undefined, k + ' is no longer filed under a month');
+});

@@ -8,8 +8,10 @@
 //    contract: the history continues instead of splitting, and the numbers it went through are its lineage.
 // Pure: no I/O.
 
+import { isDateLike } from './extract.js';
+
 const MIN_KEY_LENGTH = 6;
-const tokensOf = (e) => new Set([...(e.tokens || []), ...((e.pairs || []).map((p) => p.value))].filter((t) => String(t).length >= MIN_KEY_LENGTH));
+const tokensOf = (e) => new Set([...(e.tokens || []), ...((e.pairs || []).map((p) => p.value))].filter((t) => String(t).length >= MIN_KEY_LENGTH && !isDateLike(t))); // a period is never a key, even in an index built before it was excluded
 
 // entries: the invoices of ONE provider (entries matching its rule). Returns
 //   { contracts: [{ id, label, aliases, lineage?, count }], assign: { entryId: contractId }, ambiguous: [entryId], customer: [token] }

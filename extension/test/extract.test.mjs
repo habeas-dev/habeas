@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { htmlToText, parseAmount, findMoney, pickTotal, identifierTokens, labelPairs, structuredData, pdfInfo, extractFromMessage } from '../src/lib/extract.js';
+import { htmlToText, parseAmount, findMoney, pickTotal, identifierTokens, labelPairs, structuredData, pdfInfo, extractFromMessage, isDateLike } from '../src/lib/extract.js';
 
 test('htmlToText: tags out, blocks as lines, entities decoded, styles dropped', () => {
   const t = htmlToText('<style>.x{color:red}</style><p>Total&nbsp;a&nbsp;pagar:</p><div>12,30&nbsp;&euro;</div><td>A&amp;B &#8364; &#x20AC;</td>');
@@ -99,4 +99,16 @@ test('extractFromMessage: structured beats xml beats text; nothing found is expl
   const none = extractFromMessage({ html: '<p>Hello</p>' }, { hasText: false, text: '' });
   assert.equal(none.extraction, 'none');
   assert.equal('amount' in none, false);
+});
+
+// A billing period is not an identifier. Cloudways and DigitalOcean mail carry "2026-04" style periods, the same
+// in an invoice and its receipt, which contract discovery then took for one contract per month.
+test('periods and dates with a month name are not identifiers either', () => {
+  const t = 'Billing period 2026-04 (04/2026, 2026/04, 4.2026) invoice 01-Apr-2026, due Apr-15-2026, ref 2026-Apr-30. Account AC-1234567';
+  const tok = identifierTokens(t);
+  for (const d of ['2026-04', '04/2026', '2026/04', '4.2026', '01-Apr-2026', 'Apr-15-2026', '2026-Apr-30']) assert.ok(!tok.includes(d), d);
+  assert.ok(tok.includes('AC-1234567'), 'a real identifier stays');
+  assert.ok(isDateLike('2026-04') && isDateLike('15-Mar-2026') && !isDateLike('2026-0412') && !isDateLike('AB-12-2026'));
+  const pairs = labelPairs('Period: 2026-04\nInvoice date: 01-Apr-2026\nContract: AC-1234567');
+  assert.deepEqual(pairs.map((p) => p.value), ['AC-1234567']);
 });
