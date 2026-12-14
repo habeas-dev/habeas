@@ -41,7 +41,11 @@ async function connect() {
   if (!r.ok) { st.textContent = 'Habeas is not answering: ' + (r.error || 'unknown'); st.className = 'bad'; return false; }
   st.textContent = `Habeas ${r.version} (${r.installType})`; st.className = 'ok';
   const [c, d] = await Promise.all([call('collections'), call('datasources')]);
-  fillSelect($('in-collection'), (c.collections || []).map((x) => ({ id: x.id, label: `${x.id} — ${x.provider}${x.session ? '' : ' (no session)'}` })), (x) => /gmail/.test(x.id));
+  const boxes = [
+    ...(c.collections || []).map((x) => ({ id: x.id, label: `${x.id} — ${x.provider}${x.session ? '' : ' (no session)'}` })),
+    ...(c.webmails || []).map((x) => ({ id: x.id, label: `${x.id} (webmail)${x.session ? '' : ' (no session)'}` })),
+  ];
+  fillSelect($('in-collection'), boxes, (x) => /gmail/.test(x.id));
   fillSelect($('in-datasource'), (d.datasources || []).map((x) => ({ id: x.id, label: `${x.name || x.id} — ${x.id}` })), (x) => /curenerg/i.test(x.label));
   return true;
 }

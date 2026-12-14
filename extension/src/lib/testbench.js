@@ -22,7 +22,7 @@ const hostOf = (s) => String(s || '').replace(/^[a-z]+:\/\//i, '').replace(/[:/]
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 // deps: version, installType, getLog(), getConfig(), collectionDef(provider), sessionAll(), sessionRemove(keys),
-// sessionSet(obj), registrableDomain(host), hasSession(def, auth), loadAuth(def), getRecords(dsId),
+// sessionSet(obj), webmails (definition ids), registrableDomain(host), hasSession(def, auth), loadAuth(def), getRecords(dsId),
 // fetchFromMailbox(record, {refreshSession}), refreshSession(def, trace) → bool, reload(), later(fn).
 export function makeTestbench(deps) {
   const fail = (error, extra) => ({ ok: false, error, ...extra });
@@ -30,8 +30,10 @@ export function makeTestbench(deps) {
   async function collectionOf(id) {
     const cfg = await deps.getConfig();
     const col = (cfg.collections || []).find((c) => c.id === id);
-    const def = col && deps.collectionDef(col.provider);
-    return col && def ? { col, def } : null;
+    // A configured mailbox names its webmail definition in `def`; a webmail may also be named directly ('gmail'),
+    // which is all opening a document needs — the record carries its webmail, not the mailbox.
+    const def = col ? deps.collectionDef(col.def) : deps.collectionDef(id);
+    return def ? { col: col || null, def } : null;
   }
   // The storage.session keys holding this webmail's capture: every host sharing its registrable domain.
   async function sessionKeys(def) {
@@ -58,14 +60,21 @@ export function makeTestbench(deps) {
       const cfg = await deps.getConfig();
       const out = [];
       for (const c of cfg.collections || []) {
-        const def = deps.collectionDef(c.provider);
-        if (!def) { out.push({ id: c.id, provider: c.provider, enabled: !!c.enabled, session: false, present: [], missing: [] }); continue; }
+        const def = deps.collectionDef(c.def);
+        if (!def) { out.push({ id: c.id, provider: c.def, enabled: !!c.enabled, session: false, present: [], missing: [] }); continue; }
         const auth = await deps.loadAuth(def);
         const merged = (auth && auth.merged) || {};
         const present = replayed(def).filter((h) => merged[h]);
-        out.push({ id: c.id, provider: c.provider, enabled: c.enabled !== false, session: !!deps.hasSession(def, auth), present, missing: replayed(def).filter((h) => !merged[h]) });
+        out.push({ id: c.id, provider: c.def, enabled: c.enabled !== false, session: !!deps.hasSession(def, auth), present, missing: replayed(def).filter((h) => !merged[h]) });
       }
-      return { ok: true, collections: out };
+      const webmails = [];
+      for (const id of deps.webmails || []) {
+        const def = deps.collectionDef(id); if (!def) continue;
+        const auth = await deps.loadAuth(def);
+        const merged = (auth && auth.merged) || {};
+        webmails.push({ id, session: !!deps.hasSession(def, auth), present: replayed(def).filter((h) => merged[h]), missing: replayed(def).filter((h) => !merged[h]) });
+      }
+      return { ok: true, collections: out, webmails };
     },
 
     'forget-session': async ({ collection } = {}) => {

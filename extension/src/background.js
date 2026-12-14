@@ -38,7 +38,7 @@ import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setSt
 import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
-import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig } from './lib/mailbox.js';
+import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig, COLLECTION_DEFS } from './lib/mailbox.js';
 import { collectionNet, hasSession } from './lib/collection.js';
 import { browserRefreshSession, mailDeps } from './lib/mailfetchdeps.js';
 import { TESTBENCH_KEY, testbenchAllowed, makeTestbench } from './lib/testbench.js';
@@ -803,6 +803,7 @@ async function testbenchCall(cmd, args, origin) {
   return makeTestbench({
     version: chrome.runtime.getManifest().version, installType,
     getLog, getConfig, collectionDef, registrableDomain, hasSession, loadAuth, getRecords,
+    webmails: Object.keys(COLLECTION_DEFS),
     sessionAll: () => chrome.storage.session.get(null),
     sessionRemove: (keys) => chrome.storage.session.remove(keys),
     sessionSet: (obj) => chrome.storage.session.set(obj),

@@ -33,7 +33,7 @@ function fakeDeps(extra = {}) {
   const deps = {
     version: '9.9.9.9', installType: 'development',
     getLog: async () => [{ t: '2026-01-02', kind: 'mail-session', ok: false }, { t: '2026-01-01', kind: 'collection', ok: true }],
-    getConfig: async () => ({ collections: [{ id: 'gmail-x', provider: 'gmail', enabled: true }], datasources: [{ id: 'ds1', adapter: 'a1', name: 'Shop' }] }),
+    getConfig: async () => ({ collections: [{ id: 'gmail-x', def: 'gmail', enabled: true }], datasources: [{ id: 'ds1', adapter: 'a1', name: 'Shop' }] }),
     collectionDef: (p) => (p === 'gmail' ? DEF : null),
     sessionAll: async () => session,
     sessionRemove: async (keys) => { for (const k of keys) delete session[k]; },
@@ -75,6 +75,7 @@ test('collections report header NAMES present, never their values', async () => 
   const { deps } = fakeDeps();
   const r = await makeTestbench(deps)('collections');
   assert.deepEqual(r.collections, [{ id: 'gmail-x', provider: 'gmail', enabled: true, session: true, present: ['x-gmail-btai', 'x-framework-xsrf-token'], missing: [] }]);
+  assert.deepEqual(r.webmails, []);
   assert.ok(!JSON.stringify(r).includes(SECRET));
 });
 
@@ -135,4 +136,18 @@ test('reload answers first, then reloads', async () => {
   const { deps } = fakeDeps({ reload: () => order.push('reload'), later: (fn) => { order.push('scheduled'); fn(); } });
   const r = await makeTestbench(deps)('reload');
   assert.equal(r.ok, true); assert.deepEqual(order, ['scheduled', 'reload']);
+});
+
+test('a webmail can be named directly when no mailbox is configured for it', async () => {
+  const { deps, session } = fakeDeps({ getConfig: async () => ({ collections: [], datasources: [] }) });
+  const r = await makeTestbench(deps)('forget-session', { collection: 'gmail' });
+  assert.deepEqual(r, { ok: true, removed: 1 });
+  assert.ok(!session['auth:mail.google.com']);
+});
+
+test('collections also lists the webmails the records point at, so a missing mailbox config shows', async () => {
+  const { deps } = fakeDeps({ getConfig: async () => ({ collections: [], datasources: [] }), webmails: ['gmail'] });
+  const r = await makeTestbench(deps)('collections');
+  assert.deepEqual(r.collections, []);
+  assert.deepEqual(r.webmails, [{ id: 'gmail', session: true, present: ['x-gmail-btai', 'x-framework-xsrf-token'], missing: [] }]);
 });

@@ -13,7 +13,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Added
 - **A testbench for development builds.** If you load Habeas unpacked and turn on the switch in Settings →
   Advanced, a test page served on your own machine (`npm run testbench`) can run checks against your real
-  session, such as opening a PDF from your email after the session has expired. Store installs never offer it.
+  session, such as opening a PDF from your email after the session has expired. It can also name a webmail directly
+  when no mailbox is configured for it. Store installs never offer it.
 - **Sources can page a search by date ranges and ask for each item's details in a second step.** This is
   groundwork for reading invoices that arrive by email; it also lets future sources describe services whose
   answers are lists of values rather than named fields.
