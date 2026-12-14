@@ -151,3 +151,10 @@ test('collections also lists the webmails the records point at, so a missing mai
   assert.deepEqual(r.collections, []);
   assert.deepEqual(r.webmails, [{ id: 'gmail', session: true, present: ['x-gmail-btai', 'x-framework-xsrf-token'], missing: [] }]);
 });
+
+test('contracts lists what a derived source found as contracts: id, label, invoice count', async () => {
+  const { deps } = fakeDeps({ getConfig: async () => ({ collections: [], datasources: [{ id: 'mail-x', adapter: 'mail-x', contracts: [{ id: 'C-1234567', label: 'Contract C-1234567', aliases: ['C-1234567'], count: 4 }] }] }) });
+  const r = await makeTestbench(deps)('contracts', { datasource: 'mail-x' });
+  assert.deepEqual(r, { ok: true, contracts: [{ id: 'C-1234567', label: 'Contract C-1234567', aliases: ['C-1234567'], count: 4 }] });
+  assert.equal((await makeTestbench(deps)('contracts', { datasource: 'nope' })).ok, false);
+});

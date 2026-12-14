@@ -104,6 +104,12 @@ export function makeTestbench(deps) {
       return { ok: true, keys: keys.length, spoiled };
     },
 
+    contracts: async ({ datasource } = {}) => {
+      const ds = ((await deps.getConfig()).datasources || []).find((d) => d.id === datasource);
+      if (!ds) return fail('unknown datasource');
+      return { ok: true, contracts: (ds.contracts || []).map((c) => ({ id: c.id, label: c.label, aliases: c.aliases || [], count: c.count })) };
+    },
+
     records: async ({ datasource, limit = 10, mail = false } = {}) => {
       if (!datasource) return fail('datasource required');
       let recs = await deps.getRecords(datasource);

@@ -79,7 +79,8 @@ $('refresh').addEventListener('click', connect);
 $('reload').addEventListener('click', async () => {
   out('reload', await call('reload'));
   $('status').textContent = 'Reloading Habeas…'; $('status').className = '';
-  setTimeout(async () => { for (let i = 0; i < 20 && !(await connect()); i++) await new Promise((r) => setTimeout(r, 1000)); }, 2000);
+  // The reload orphans this page's bridge: only a fresh page load gets the new one.
+  setTimeout(() => location.reload(), 3000);
 });
 $('send').addEventListener('click', async () => {
   let args = {};
