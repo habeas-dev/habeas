@@ -6,6 +6,8 @@ import gmail from '../src/adapters/collections/gmail.js';
 import { indexCollection, messagesFromDocs, accountOfTab } from '../src/lib/collection.js';
 
 const DAY = 24 * 3600 * 1000;
+// The session headers Gmail's own page sends, as captured (synthetic values).
+const SESSION = { byPath: {}, merged: { 'x-gmail-btai': 'synthetic-btai', 'x-framework-xsrf-token': 'synthetic-xsrf' }, ctx: {} };
 const NOW = Date.now();
 // One Gmail message: [msgId, d] with d positions as in the definition.
 function gmsg({ id, from, name, subject, ts, html, msgid, atts = [] }) {
@@ -131,7 +133,7 @@ test('runCollection: indexes the signed-in mailbox, then refreshes each enabled 
     cfg, adapters: { 'mail-energy': energy }, now: NOW,
     resolveNet: async () => Object.assign(fakeGmail([]), { tabId: 7 }),
     getTab: async (id) => (id === 7 ? { title: 'Inbox - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/#inbox' } : null),
-    loadAuth: async () => ({}),
+    loadAuth: async () => SESSION,
     getIdx: async (id) => idxs[id] || {}, saveIdx: async (id, idx) => { idxs[id] = idx; },
     saveCollection: async (c) => { savedCol = c; },
     listInto: async (adapter, opts) => {
@@ -150,7 +152,7 @@ test('runCollection: indexes the signed-in mailbox, then refreshes each enabled 
 });
 
 test('runCollection: no Gmail tab, or another account signed in → nothing runs', async () => {
-  const base = { cfg: { collections: [], datasources: [] }, adapters: {}, loadAuth: async () => ({}), saveCollection: async () => { throw new Error('must not save'); }, listInto: async () => ({}) };
+  const base = { cfg: { collections: [], datasources: [] }, adapters: {}, loadAuth: async () => SESSION, saveCollection: async () => { throw new Error('must not save'); }, listInto: async () => ({}) };
   assert.equal((await runCollection({ id: 'g', def: 'gmail' }, { ...base, resolveNet: async () => null, getTab: async () => null })).status, 'notab');
   assert.equal((await runCollection({ id: 'g', def: 'gmail', account: 'other@example.com' }, { ...base, resolveNet: async () => Object.assign(async () => ({}), { tabId: 1 }), getTab: async () => ({ title: 'x - me@example.com - Gmail', url: '' }) })).status, 'otheraccount');
 });
@@ -189,7 +191,7 @@ test('fetchFromMailbox: resolves the Message-ID by one search in the signed-in t
     return base(url, init);
   }, { tabId: 3 });
   const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
-  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => ({}) };
+  const deps = { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/2/' }), loadAuth: async () => SESSION };
   const r = await fetchFromMailbox(record, deps);
   assert.equal(r.ext, 'pdf');
   assert.equal(await r.blob.text(), '%PDF-1.7');
@@ -214,4 +216,25 @@ test("indexCollection: the account's own sent mail is never indexed (and Gmail i
   await indexCollection({ def: gmail, collectionId: 'c', account: 'me@example.com', u: '0', auth: {}, net, max: '60d', getIdx: async () => ({}), saveIdx: async (id, idx) => { saved = idx; } });
   assert.match(JSON.parse(calls.find((c) => c.url.includes('/i/bv')).body)[0][3], /-from:me/);
   assert.deepEqual(Object.values(saved).map((e) => e.from), ['billing@energy.example']);
+});
+
+// After the extension reloads, the captured headers are gone until the Gmail tab makes a request of its own.
+// Without them Gmail answers 400: say so plainly ("reload the mailbox tab"), never send the request.
+test('no captured session yet → "nosession", before any request to Gmail', async () => {
+  const calls = [];
+  const net = Object.assign(async (url, init) => { calls.push(url); return fakeGmail([])(url, init); }, { tabId: 3 });
+  const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
+  const tab = async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/' });
+  for (const empty of [null, { byPath: {}, merged: {}, ctx: {} }]) {
+    await assert.rejects(fetchFromMailbox(record, { resolveNet: async () => net, getTab: tab, loadAuth: async () => empty }), (e) => e.code === 'nosession');
+  }
+  const res = await runCollection({ id: 'g', def: 'gmail' }, { cfg: { collections: [], datasources: [] }, adapters: {}, resolveNet: async () => net, getTab: tab, loadAuth: async () => ({ byPath: {}, merged: {}, ctx: {} }), saveCollection: async () => { throw new Error('must not save'); }, listInto: async () => ({}) });
+  assert.equal(res.status, 'nosession');
+  assert.equal(calls.length, 0, 'nothing is sent without the session');
+});
+
+test('a stale session (Gmail answers 400) gives the same "reload the tab" answer, not the raw error', async () => {
+  const net = Object.assign(async () => ({ ok: false, status: 400, json: async () => ['er'], text: async () => '["er"]' }), { tabId: 3 });
+  const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
+  await assert.rejects(fetchFromMailbox(record, { resolveNet: async () => net, getTab: async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/' }), loadAuth: async () => SESSION }), (e) => e.code === 'nosession');
 });

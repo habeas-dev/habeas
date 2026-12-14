@@ -3,7 +3,7 @@
 // Message-ID in the user's own signed-in tab — and the file is downloaded straight from it. Nothing is cached.
 // Dependencies are injected (background/pages supply the real ones; tests a fake webmail).
 import { collectionDef } from './mailbox.js';
-import { messagesFromDocs, resolveAccount, downloadAttachment, isPdf, withSessionHost } from './collection.js';
+import { messagesFromDocs, resolveAccount, downloadAttachment, isPdf, withSessionHost, hasSession } from './collection.js';
 import { normalizeMessageId } from './mailid.js';
 import { listInventory } from '../runtime/inventory.js';
 
@@ -22,6 +22,7 @@ async function findMessage(record, deps) {
   const net = await deps.resolveNet(baseDef);
   if (!net) throw new MailboxError('notab');
   const auth = await deps.loadAuth(baseDef);
+  if (!hasSession(baseDef, auth)) throw new MailboxError('nosession'); // reload the webmail tab, then retry
   const acct = await resolveAccount(baseDef, (await deps.getTab(net.tabId)) || {}, net, auth);
   if (!acct) throw new MailboxError('noaccount');
   const def = withSessionHost(baseDef, acct.ctx);
@@ -39,7 +40,13 @@ async function findMessage(record, deps) {
   else list.vars = { ...(def.api.list.vars || {}), ...vals, q: fill(r.q) };
   const eff = { ...def, api: { ...def.api, list } };
   const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), ...(acct.ctx || {}), u: acct.u } };
-  const docs = await (deps.list || listInventory)(eff, ctxAuth, net, {});
+  let docs;
+  try { docs = await (deps.list || listInventory)(eff, ctxAuth, net, {}); }
+  catch (e) {
+    // The webmail refusing the search (400/401/403) means the captured session is stale: same remedy as none.
+    if (/\b(400|401|403)\b/.test(String((e && e.message) || ''))) throw new MailboxError('nosession');
+    throw e;
+  }
   const m = messagesFromDocs(def, docs).find((mm) => normalizeMessageId(mm.messageId) === x.messageId);
   if (!m) throw new MailboxError('gone');
   return { def, net, auth: ctxAuth, acct, m, x };

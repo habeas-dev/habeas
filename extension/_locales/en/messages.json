@@ -4268,5 +4268,11 @@
         "content": "$1"
       }
     }
+  },
+  "mail_status_nosession": {
+    "message": "Habeas doesn't have your mailbox's session yet (this happens after the extension reloads). Reload the mailbox tab and try again."
+  },
+  "mail_open_nosession": {
+    "message": "Habeas doesn't have your mailbox's session yet (this happens after the extension reloads). Reload the mailbox tab and try again."
   }
 }

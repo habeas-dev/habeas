@@ -7,7 +7,7 @@ import outlook from '../adapters/collections/outlook.js';
 import yahoo from '../adapters/collections/yahoo.js';
 import icloud from '../adapters/collections/icloud.js';
 import { checkHosts } from '../adapters/validate.js';
-import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex } from './collection.js';
+import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex, hasSession } from './collection.js';
 import { isDerived, healDerivedLabels } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
@@ -41,6 +41,7 @@ export async function runCollection(col, deps) {
   if (!net) return { status: 'notab' };
   const tab = await deps.getTab(net.tabId);
   const auth = await deps.loadAuth(def);
+  if (!hasSession(def, auth)) return { status: 'nosession' };
   const acct = await resolveAccount(def, tab || {}, net, auth);
   if (!acct) return { status: 'noaccount' };
   if (col.account && col.account !== acct.account) return { status: 'otheraccount' };

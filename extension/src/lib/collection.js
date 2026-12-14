@@ -97,6 +97,18 @@ export function ruleMatches(rule, entry) {
 // A fetch-shaped function answering a DERIVED source's requests from the index, so the ordinary engine
 // (listInventory → listSourceInto) lists it: `/entries[?contract=ID]` → the live entries matching the rule
 // (optionally one contract), `/contracts` → the contracts known for it. Nothing leaves the browser.
+// Whether the headers a webmail's own page sends (and Habeas replays) have been captured yet. They live only in
+// memory: after the extension reloads they are back only once the webmail tab makes a request of its own. A
+// definition that replays none (iCloud: cookies only) always has its session.
+export function hasSession(def, auth) {
+  const need = (def && def.auth && def.auth.replayHeaders) || [];
+  if (!need.length) return true;
+  const have = new Set();
+  const add = (h) => { for (const k of Object.keys(h || {})) have.add(k.toLowerCase()); };
+  if (auth) { add(auth.merged); for (const v of Object.values(auth.byPath || {})) add(v && (v.headers || v)); }
+  return need.some((h) => have.has(String(h).toLowerCase()));
+}
+
 export function collectionNet(index, rule, contracts) {
   const reply = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
   return async (url) => {
