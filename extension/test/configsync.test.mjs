@@ -142,3 +142,21 @@ test('an older snapshot with nothing new is a no-op', async () => {
   SNAP = { v: 1, savedAt: 500, datasources: [], sinks: [{ id: 'dbx-mine', type: 'dropbox' }], routes: [] };
   assert.equal(await applyStoredConfigIfNewer(), false);
 });
+
+// What the snapshot does NOT carry (mailboxes, schedules, mail rules…) is this device's own. Adopting a peer's
+// sources must never drop it: a local config rebuilt on top of the remote snapshot lost every mailbox, and with
+// it the Gmail capture, so the session renewal could never capture anything.
+test('writeSnapshotIfChanged keeps the local-only parts of the config when it adopts the remote', async () => {
+  reset();
+  SNAP = { v: 1, savedAt: 500, datasources: [{ id: 'peer', enabled: true }], sinks: [], routes: [] };
+  mem['habeas:config'] = { version: 1, datasources: [{ id: 'a', enabled: true }], sinks: [], routes: [],
+    collections: [{ id: 'gmail-x', def: 'gmail', enabled: true }], schedules: [{ id: 'sc1' }], mailRules: [{ id: 'm1' }] };
+  assert.equal(await writeSnapshotIfChanged(null, 1000), true);
+  const c = cfgOf();
+  assert.ok(c.datasources.find((d) => d.id === 'peer'), 'the peer source is adopted');
+  assert.deepEqual(c.collections, [{ id: 'gmail-x', def: 'gmail', enabled: true }], 'mailboxes survive');
+  assert.deepEqual(c.schedules, [{ id: 'sc1' }], 'schedules survive');
+  assert.deepEqual(c.mailRules, [{ id: 'm1' }], 'mail rules survive');
+  assert.equal(c.version, 1);
+  assert.ok(!('savedAt' in c) && !('v' in c), 'no snapshot bookkeeping leaks into the config');
+});

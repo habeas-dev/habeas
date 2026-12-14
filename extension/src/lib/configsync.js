@@ -123,7 +123,9 @@ export async function writeSnapshotIfChanged(cfg, nowMs) {
   let toWrite = c;
   try {
     const remote = await getConfigSnapshot(); // adopt what's already there so a smaller local view can't clobber it
-    if (remote && (remote.datasources || remote.sinks || remote.routes)) toWrite = mergeSnapshot(remote, c);
+    // Only the three synced lists come from the merge; everything else (mailboxes, schedules, mail rules…) is this
+    // device's own and stays as it is. Spreading the REMOTE snapshot as the base dropped all of it on the next save.
+    if (remote && (remote.datasources || remote.sinks || remote.routes)) { const m = mergeSnapshot(remote, c); toWrite = { ...c, datasources: m.datasources, sinks: m.sinks, routes: m.routes }; }
   } catch (e) { /* store unreadable → write the local copy (best-effort, same as before) */ }
   const ok = await putConfigSnapshot(buildSnapshot(toWrite, at));
   if (!ok) return false;
