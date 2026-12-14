@@ -739,8 +739,8 @@
               ]
             },
             "body": {
-              "type": "string",
-              "description": "[POST] Body template; {csrf} and any static params are substituted."
+              "type": ["string", "object", "array"],
+              "description": "[POST] Body template; {csrf} and any static params are substituted. An object/array is a JSON template filled leaf by leaf (a leaf that is exactly one placeholder keeps the value's type); sent as application/json."
             },
             "contentType": {
               "type": "string",
@@ -854,9 +854,24 @@
                 "cursor",
                 "none",
                 "years",
-                "synthetic"
+                "synthetic",
+                "windows"
               ],
-              "description": "Pagination strategy. Defaults to offsets if offsetsPath present, else cursor if nextPath present, else none. 'years' partitions by year; 'synthetic' builds items locally (no list API — documents that exist once per period/account, e.g. monthly statements)."
+              "description": "Pagination strategy. Defaults to offsets if offsetsPath present, else cursor if nextPath present, else none. 'years' partitions by year; 'synthetic' builds items locally (no list API — documents that exist once per period/account, e.g. monthly statements); 'windows' pages a search by date windows, exposing {windowFrom}/{windowTo} to vars, params and body."
+            },
+            "windows": {
+              "type": "object",
+              "description": "[windows] Date-window paging: walk back from today in `span` windows to `max`; a window answering with `fullAt` items or more is bisected (down to a day). `format` shapes {windowFrom}/{windowTo} (YYYY/MM/DD tokens).",
+              "properties": { "span": { "type": "string" }, "max": { "type": "string" }, "fullAt": { "type": "number" }, "format": { "type": "string" } }
+            },
+            "vars": {
+              "type": "object",
+              "description": "Template variables substituted into params and body (and able to use {windowFrom}/{windowTo}), never sent as query parameters."
+            },
+            "detail": {
+              "type": "object",
+              "description": "A batched per-item detail call merged into each item (under `as`, default _detail) before mapping. body may hold {batch} = one batchItem per item; answers are paired to items by matchPath (answer) = idPath (item).",
+              "properties": { "path": { "type": "string" }, "method": { "type": "string" }, "body": {}, "batchItem": {}, "batchSize": { "type": "number" }, "itemsPath": { "type": "string" }, "matchPath": { "type": "string" }, "idPath": { "type": "string" }, "as": { "type": "string" }, "contentType": { "type": "string" }, "headers": { "type": "object" } }
             },
             "synthetic": {
               "type": "object",

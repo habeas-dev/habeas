@@ -450,7 +450,11 @@ async function pageList(adapter, auth, net, group, opts) {
   // the property because it sorts in place.
   const stats = { skippedNoAmount: 0 };
   all.stats = stats;
-  const call = (params) => fetchList(adapter, auth, params, net, group);
+  const call = async (params, vars) => {
+    const data = await fetchList(adapter, auth, params, net, group, vars);
+    if (list.detail) await enrichDetail(adapter, auth, net, group, data); // second, batched call per page
+    return data;
+  };
 
   // list.paths: the items come from SEVERAL endpoints merged (Raisin's deposits live in dashboard/active AND
   // dashboard/inactive). Fetch each with the base params and union — analogous to paramSets but varying the PATH.
@@ -565,6 +569,34 @@ async function pageList(adapter, auth, net, group, opts) {
       // declared, continue only while it equals `moreValue` (default "S"); else keep going while a cursor exists.
       const more = list.morePath ? String(get(data, list.morePath)) === String(list.moreValue ?? 'S') : true;
       if (!added || !cursor || !more) break;
+    }
+  } else if (paging === 'windows') {
+    // Page a SEARCH by date windows (a webmail search has no usable offset; its query text takes dates).
+    // Walk back from today in `span` windows to `max`, newest first, exposing {windowFrom}/{windowTo} (the
+    // `before` bound is exclusive: tomorrow, so today is included) to vars/params/body. A window that comes
+    // back with `fullAt` items or more may have been cut at the server's page size: bisect it, down to a day.
+    const w = list.windows || {};
+    const days = (s) => Math.max(1, Math.round(windowMs(s) / DAY_MS));
+    const span = days(w.span || '30d'), max = days(w.max || list.window || '3y');
+    const fmt = (d) => fmtDateStr(new Date(d * DAY_MS).toISOString().slice(0, 10), w.format || 'YYYY-MM-DD');
+    const top = Math.floor(Date.now() / DAY_MS) + 1; // exclusive upper bound, in UTC day numbers
+    const queue = [];
+    for (let to = top; to > top - max; to -= span) queue.push([Math.max(to - span, top - max), to]);
+    const tolerate = list.stopAfterEmpty;
+    let dry = 0, page = 0;
+    while (queue.length) {
+      if (stop()) break;
+      const [from, to] = queue.shift();
+      const data = await call({ ...range, ...baseParams }, { windowFrom: fmt(from), windowTo: fmt(to) });
+      const n = getItems(data, list).length;
+      const added = collect(adapter, data, seen, all, group, stats);
+      report({ page: ++page });
+      if (w.fullAt && n >= w.fullAt && to - from > 1) {
+        const mid = from + Math.floor((to - from) / 2);
+        queue.unshift([mid, to], [from, mid]); // newest half first, before the older windows
+        continue;
+      }
+      if (tolerate != null) { if (!added) { if (++dry > tolerate) break; } else dry = 0; }
     }
   } else if (paging === 'synthetic') {
     // No API list to page — the documents exist once per GROUP (a per-account report over the window) or
@@ -1600,17 +1632,86 @@ async function fetchAbsList(adapter, auth, rawUrl, net) {
   return await res.json();
 }
 
-async function fetchList(adapter, auth, params, net, group) {
+// `list.vars` + pager-supplied vars (a date window): template variables for the params and the body that are
+// never sent as query parameters themselves. A var may reference the pager's vars ({windowFrom}) and the
+// calendar/ctx templates, so a search text like "invoice after:{windowFrom}" is built per request.
+function resolveVars(list, extraVars, group, auth) {
+  const base = { ...(extraVars || {}) };
+  const out = {};
+  for (const [k, v] of Object.entries(list.vars || {})) out[k] = typeof v === 'string' ? fillCtx(tmplDates(fillTmpl(v, group, auth, base)), auth) : v;
+  return { ...out, ...base };
+}
+const fillVarsStr = (s, vars) => { let r = String(s); for (const k of Object.keys(vars)) r = r.split('{' + k + '}').join(vars[k] == null ? '' : String(vars[k])); return r; };
+// A body given as a JSON VALUE (object/array) rather than a string: fill it leaf by leaf, so the result is
+// always valid JSON whatever the substituted text holds (a search query with quotes), and a leaf that is
+// exactly one placeholder takes the value with its own type (a page size stays a number, a batch an array).
+// Positional bodies (a webmail's search request is an array addressed by index) need exactly this.
+function fillJson(node, group, auth, vars) {
+  if (Array.isArray(node)) return node.map((x) => fillJson(x, group, auth, vars));
+  if (node && typeof node === 'object') { const o = {}; for (const k of Object.keys(node)) o[k] = fillJson(node[k], group, auth, vars); return o; }
+  if (typeof node !== 'string' || node.indexOf('{') < 0) return node;
+  const one = /^\{([^}]+)\}$/.exec(node);
+  if (one && Object.prototype.hasOwnProperty.call(vars, one[1])) return vars[one[1]];
+  return fillTmpl(node, group, auth, vars);
+}
+// The same, but each leaf is resolved against one LIST ITEM (a batch entry built from the item it stands for).
+// Only strings carrying a placeholder are read from the item; anything else is a literal.
+function fillItemJson(node, item, group) {
+  if (Array.isArray(node)) return node.map((x) => fillItemJson(x, item, group));
+  if (node && typeof node === 'object') { const o = {}; for (const k of Object.keys(node)) o[k] = fillItemJson(node[k], item, group); return o; }
+  if (typeof node !== 'string' || node.indexOf('{') < 0) return node;
+  return resolveField(node, item, group);
+}
+
+// `list.detail`: the list answer does not carry everything a record needs (a webmail's search returns
+// threads; the message headers and attachments come from a second, batched call). Fetch the detail for the
+// page's items in batches and attach each answer to its item under `as` (default `_detail`), BEFORE the
+// items are mapped — so `fields` read it like any other path. Items are matched to answers by id, not order.
+async function enrichDetail(adapter, auth, net, group, data) {
+  const list = adapter.api.list, d = list.detail;
+  const items = collectItems(data, list);
+  if (!items.length) return;
+  const NET = netFetch(net, adapter);
+  const size = Math.max(1, d.batchSize || 20);
+  const method = (d.method || (d.body != null ? 'POST' : 'GET')).toUpperCase();
+  const path = fillCtx(tmplDates(tmplGroup(d.path, group)), auth);
+  for (let i = 0; i < items.length; i += size) {
+    const batch = items.slice(i, i + size);
+    const init = { method, headers: { accept: 'application/json', ...(d.headers || {}), ...headersFor(auth, path.split('?')[0], true) }, credentials: credOf(adapter) };
+    if (method !== 'GET' && d.body != null) {
+      const vars = { batch: batch.map((it) => fillItemJson(d.batchItem != null ? d.batchItem : '{' + d.idPath + '}', it, group)) };
+      init.body = typeof d.body === 'object' ? JSON.stringify(fillJson(d.body, group, auth, vars)) : fillTmpl(d.body, group, auth, vars);
+      init.headers['content-type'] = d.contentType || (typeof d.body === 'object' ? 'application/json' : 'application/x-www-form-urlencoded');
+    }
+    const url = adapter.api.host + path;
+    const res = await NET(url, init);
+    if (!res.ok) {
+      const err = new Error('detail ' + res.status + ' — ' + (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160));
+      err.http = res.status; err.op = 'detail'; err.url = url;
+      throw err;
+    }
+    const rows = flattenPath(await res.json(), d.itemsPath);
+    const byId = new Map();
+    for (const r of Array.isArray(rows) ? rows : []) byId.set(String(get(r, d.matchPath)), r);
+    for (const it of batch) {
+      const r = byId.get(String(get(it, d.idPath)));
+      if (r !== undefined && it && typeof it === 'object') it[d.as || '_detail'] = r;
+    }
+  }
+}
+
+async function fetchList(adapter, auth, params, net, group, extraVars) {
   const NET = netFetch(net, adapter);
   const list = adapter.api.list;
   const html = list.from === 'html';
+  const V = resolveVars(list, extraVars, group, auth);
   // {group.*} in the list path / param values / referer → the account (group) currently being listed.
   // {today}/{monthStart}/{monthEnd}[:FORMAT] → computed calendar dates (e.g. a statement list's ?date_bill).
   // Resolve {group.*}, calendar dates AND {ctx.*} (captured context, e.g. a customerId) in the list path +
   // params. Without fillCtx a list param like `customer_id={ctx.customer_id}` was sent LITERALLY → the upstream
   // rejected it (Raisin's dbff/dbs returned 403). A no-op for any string without a {ctx.*} token.
   const path = fillCtx(tmplDates(tmplGroup(list.path, group)), auth);
-  const gparams = {}; for (const k of Object.keys(params || {})) gparams[k] = fillLocale(fillCtx(tmplDates(tmplGroup(params[k], group)), auth));
+  const gparams = {}; for (const k of Object.keys(params || {})) gparams[k] = fillLocale(fillCtx(tmplDates(tmplGroup(fillVarsStr(params[k], V), group)), auth));
   const qs = new URLSearchParams(gparams).toString();
   const url = adapter.api.host + path + (qs ? '?' + qs : '');
   // Run in the site's tab (page context) so cookies + cf_clearance + fingerprint carry through and
@@ -1626,8 +1727,14 @@ async function fetchList(adapter, auth, params, net, group) {
   // POST list (AEM/WiZink send params in the body; CaixaBank posts a JSON body with a date window):
   // fill {group.*} + {ctx.*} + {csrf} + {paramName} + the {fromDate}/{toDate} window (from list.window).
   if (method === 'POST' && list.body != null) {
-    init.body = fillTmpl(list.body, group, auth, { ...gparams, ...bodyDates(list) });
-    init.headers['content-type'] = list.contentType || 'application/x-www-form-urlencoded';
+    const tvars = { ...gparams, ...bodyDates(list), ...V };
+    if (typeof list.body === 'object') { // a JSON template (object/array), filled leaf by leaf → always valid JSON
+      init.body = JSON.stringify(fillJson(list.body, group, auth, tvars));
+      init.headers['content-type'] = list.contentType || 'application/json';
+    } else {
+      init.body = fillTmpl(list.body, group, auth, tvars);
+      init.headers['content-type'] = list.contentType || 'application/x-www-form-urlencoded';
+    }
   }
   // list.referer: some endpoints only honour the offset/page when the Referer reflects the page the
   // SPA was on. Template it per request with {from}/{offset}/{page} (+ {group.*}); set via DNR (fetch can't).
@@ -2197,6 +2304,7 @@ function get(obj, path) {
     return Array.isArray(arr) ? arr.find((e) => e != null && String(get(e, m[2])) === m[3]) : undefined;
   }, obj);
 }
+const DAY_MS = 24 * 3600 * 1000;
 function windowMs(w) {
   // Accept days / months / years — e.g. "90d" (WiZink: only the last 90 days need no extra auth), "6m", "3y".
   const m = /^(\d+)\s*([dmy])$/.exec(String(w || '3y').trim());

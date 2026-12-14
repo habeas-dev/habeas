@@ -96,7 +96,7 @@ function hasNoCode(v, seen = new Set()) {
 
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SCHEMA_RE = /^[a-z_]+@\d+$/;
-const PAGING = new Set(['offsets', 'offset', 'page', 'cursor', 'none', 'years']);
+const PAGING = new Set(['offsets', 'offset', 'page', 'cursor', 'none', 'years', 'windows']);
 
 // Validate one extraction (a base source, or a resolved stream/format output): its list, schema, fields.
 function checkExtraction(a, req, label) {
@@ -141,7 +141,20 @@ function checkExtraction(a, req, label) {
     // A list reads from a single `path`, OR from several `paths[]` merged (e.g. deposits from active + inactive).
     req((typeof list.path === 'string' && list.path.startsWith('/')) || (Array.isArray(list.paths) && list.paths.length > 0 && list.paths.every((x) => typeof x === 'string' && x.startsWith('/'))), p + 'api.list.path (or api.list.paths[]) required');
     req(list.from === 'html' || (typeof list.itemsPath === 'string' && list.itemsPath.length > 0) || (Array.isArray(list.itemsPath) && list.itemsPath.length > 0 && list.itemsPath.every((x) => typeof x === 'string' && x)), p + 'api.list.itemsPath required — a dotted path, or an array of candidate paths (unless list.from is "html")');
-    req(!list.paging || PAGING.has(list.paging), p + 'api.list.paging must be offsets|offset|page|cursor|none|years');
+    req(!list.paging || PAGING.has(list.paging), p + 'api.list.paging must be offsets|offset|page|cursor|none|years|windows');
+    // Date-window paging over a search (webmail collections): spans are durations like "30d", "6m", "3y".
+    if (list.paging === 'windows') {
+      const w = list.windows || {}, dur = (x) => x == null || /^\d+\s*[dmy]$/.test(String(x).trim());
+      req(dur(w.span), p + 'api.list.windows.span must be a duration like "30d", "6m" or "1y"');
+      req(dur(w.max), p + 'api.list.windows.max must be a duration like "3y"');
+      req(w.fullAt == null || Number(w.fullAt) > 0, p + 'api.list.windows.fullAt must be a positive number');
+    }
+    if (list.detail != null) {
+      const d = list.detail;
+      req(d && typeof d.path === 'string' && d.path.startsWith('/'), p + 'api.list.detail.path required (a path on api.host)');
+      req(d && typeof d.itemsPath === 'string' && typeof d.matchPath === 'string' && typeof d.idPath === 'string', p + 'api.list.detail needs itemsPath, matchPath and idPath (to pair each answer with its item)');
+    }
+    if (list.vars != null) req(typeof list.vars === 'object' && !Array.isArray(list.vars), p + 'api.list.vars must be an object of template variables');
     if (list.paging === 'years' || list.years) {
       const y = list.years || {};
       req(typeof y.param === 'string' && y.param && typeof y.format === 'string' && y.format.includes('{y}'), p + 'api.list.years.param and years.format (with {y}) must be declared');

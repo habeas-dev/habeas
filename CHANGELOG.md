@@ -11,6 +11,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ## [Unreleased]
 
 ### Added
+- **Sources can page a search by date ranges and ask for each item's details in a second step.** This is
+  groundwork for reading invoices that arrive by email; it also lets future sources describe services whose
+  answers are lists of values rather than named fields.
 - **A card re-issued with a new number is followed, not lost.** When a bank or card issuer replaces a card you
   had selected, Habeas recognises the new one as its successor: it starts downloading it straight away, keeps
   showing the old card's history, and tells you what it did. Movements the issuer carries over to the new card
