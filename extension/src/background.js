@@ -613,7 +613,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'habeas:mail-session' && msg.def) { // renew a webmail's captured session HERE, so the worker stays awake while it runs
     const def = collectionDef(msg.def);
-    (def ? syncWebRequestCapture().then(() => browserRefreshSession(def)) : Promise.resolve(false)).then((ok) => sendResponse({ ok: !!ok }), () => sendResponse({ ok: false }));
+    (def ? syncWebRequestCapture().then(() => browserRefreshSession(def, { trace: logSessionTrace(def) })) : Promise.resolve(false)).then((ok) => sendResponse({ ok: !!ok }), () => sendResponse({ ok: false }));
     return true;
   }
   if (msg.type === 'habeas:derived-refresh') { // a derived source was created/changed: list it from the index now
@@ -750,7 +750,7 @@ function collectionDeps(cfg, adapters, extra = {}) {
     resolveNet: (def) => resolveSiteFetch(def),
     getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
     loadAuth: (def) => loadAuth(def),
-    refreshSession: (def) => browserRefreshSession(def), // stale/missing webmail headers → a background tab gets new ones
+    refreshSession: (def) => browserRefreshSession(def, { trace: logSessionTrace(def) }), // stale/missing webmail headers → a background tab gets new ones
     readPdf: (bytes) => pdfInfo(bytes), // the file is fetched by the collection layer, read here in memory, then dropped
     listInto: (adapter, opts) => listSourceInto(adapter, opts),
     saveDs: (dsId, patch) => persistDsPatch(dsId, patch),
@@ -779,6 +779,10 @@ async function derivedNet(ds, adapter) {
   const cfg = await getConfig();
   return collectionNet(await unionIndex(cfg.collections || []), adapter.rule, ds.contracts || []);
 }
+// Each webmail session renewal leaves how far it got in the activity log (loaded, scripts injected, searches made,
+// captured, time) — no header values, only the steps — so a failure says where it stopped.
+const logSessionTrace = (def) => (r) => appendLog({ kind: 'mail-session', datasource: def.id, status: r.ok ? 'ok' : 'error', ok: !!r.ok,
+  msg: `loaded=${r.loaded} injected=${r.injected}${r.injectError ? ' (' + r.injectError + ')' : ''} searches=${r.nudges} captured=${r.captured} ${Math.round(r.ms / 1000)}s` }).catch(() => {});
 async function refreshDerivedNow() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   const out = await refreshDerived(collectionDeps(cfg, adapters));

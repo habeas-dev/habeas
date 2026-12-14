@@ -48,7 +48,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Fixed
 - **Gmail's session is picked up reliably.** Habeas only noticed it while its background worker happened to be
   awake, so after a while (or a reload) it had nothing to use. The Gmail page itself now hands it over, and the
-  session renewal runs where it can see the result, putting what it needs into its own tab directly.
+  session renewal runs where it can see the result, putting what it needs into its own tab directly. It waits up
+  to a minute (Gmail ignores searches until it has started up), and each renewal leaves its steps in the activity log.
 - **Habeas renews your mailbox's session by itself.** Right after the extension reloads, or when the session has
   expired, opening an invoice or searching the mailbox used to fail with an error code. Habeas now opens the
   mailbox briefly in a background tab to pick up a fresh session (for Gmail, by running a search in that tab),

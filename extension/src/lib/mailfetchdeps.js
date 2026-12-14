@@ -7,7 +7,7 @@ import { loadAuth } from './authstore.js';
 import { refreshMailSession } from './sessionrefresh.js';
 
 const inflight = new Map(); // one refresh per webmail at a time: concurrent callers share it
-export function browserRefreshSession(def) {
+export function browserRefreshSession(def, { trace } = {}) {
   if (inflight.has(def.id)) return inflight.get(def.id);
   const job = (async () => {
     const net = await resolveSiteFetch(def);
@@ -21,7 +21,7 @@ export function browserRefreshSession(def) {
         await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/bridge.js'] });
         await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/hook.js'], world: 'MAIN' });
       },
-      load: () => loadAuth(def), sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      load: () => loadAuth(def), sleep: (ms) => new Promise((r) => setTimeout(r, ms)), trace,
     });
   })().catch(() => false).finally(() => inflight.delete(def.id));
   inflight.set(def.id, job);

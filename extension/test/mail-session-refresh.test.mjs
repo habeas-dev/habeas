@@ -107,3 +107,19 @@ test('mailCaptureConfig: what the in-page hook copies for each connected cookie-
   assert.deepEqual(c[0].replay, ['x-gmail-btai', 'x-framework-xsrf-token']);
   assert.deepEqual(mailCaptureConfig({}), []);
 });
+
+test('refreshMailSession: reports how far it got (for the activity log), success or not', async () => {
+  let t = 0; const trace = [];
+  await refreshMailSession(gmail, { url: 'https://mail.google.com/mail/u/0/' }, {
+    create: async () => ({ id: 5 }), remove: async () => {}, getTab: async () => ({ status: 'complete' }), update: async () => {},
+    inject: async () => { throw new Error('Cannot access contents of the page'); },
+    load: async () => NONE, sleep: async (ms) => { t += ms; }, now: () => t, timeoutMs: 6000, nudgeEvery: 2000,
+    trace: (x) => trace.push(x),
+  });
+  const last = trace.at(-1);
+  assert.equal(last.ok, false);
+  assert.equal(last.loaded, true);
+  assert.match(last.injectError, /Cannot access/);
+  assert.ok(last.nudges >= 2);
+  assert.equal(last.captured, false);
+});

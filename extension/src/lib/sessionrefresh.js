@@ -16,34 +16,40 @@ const snapshot = (def, auth) => {
 // `session.nudge`: fragments that make its page search, set on the background tab once loaded (no reload).
 // io: create({url, active}) → {id}, remove(id), load() → auth, sleep(ms), getTab(id)?, update(id, {url})?,
 //     inject(id)? (puts the capture scripts in the tab once it has loaded: never rely on their registration),
+//     trace(report)? (how far it got: loaded, injected/injectError, nudges, captured, ms — for the activity log),
 //     now()?, timeoutMs?, nudgeEvery? (ms between searches, default 2000: time for the page to answer)
 export async function refreshMailSession(def, tab, io) {
   if (!tab || !tab.url) return false;
   let url;
   try { const u = new URL(tab.url); u.hash = ''; url = u.toString(); } catch (e) { return false; }
   const now = io.now || (() => Date.now());
-  const limit = io.timeoutMs || 25000;
+  // Generous: a background tab is throttled, and Gmail ignores searches until it has finished starting up.
+  const limit = io.timeoutMs || 60000;
   const before = snapshot(def, await io.load());
   const created = await io.create({ url, active: false });
   const start = now();
   const nudges = (def.session && def.session.nudge) || [];
   let n = 0, lastNudge = -Infinity, injected = false;
+  const rep = { loaded: false, injected: false, injectError: null, nudges: 0, captured: false };
+  const done = (ok) => { if (io.trace) io.trace({ ...rep, ok, ms: now() - start }); return ok; };
   const every = io.nudgeEvery ?? 2000;
   try {
     while (now() - start < limit) {
       await io.sleep(500);
       const auth = await io.load();
-      if (hasSession(def, auth) && snapshot(def, auth) !== before) return true;
+      if (hasSession(def, auth) && snapshot(def, auth) !== before) { rep.captured = true; return done(true); }
       if (nudges.length && io.update && io.getTab && created && created.id != null) {
         const t = await io.getTab(created.id).catch(() => null);
-        if (t && t.status === 'complete' && !injected && io.inject) { injected = true; await io.inject(created.id).catch(() => {}); }
+        if (t && t.status === 'complete') rep.loaded = true;
+        if (t && t.status === 'complete' && !injected && io.inject) { injected = true; try { await io.inject(created.id); rep.injected = true; } catch (e) { rep.injectError = String((e && e.message) || e).slice(0, 200); } }
         if (t && t.status === 'complete' && now() - lastNudge >= every) {
           lastNudge = now();
+          rep.nudges++;
           await io.update(created.id, { url: url + nudges[n++ % nudges.length] }).catch(() => {});
         }
       }
     }
-    return false;
+    return done(false);
   } finally {
     if (created && created.id != null) await io.remove(created.id).catch(() => {});
   }
