@@ -3,12 +3,14 @@
 // Archive, routes and query) exactly like any website source's. Dependencies are injected so the whole run is
 // testable without a browser; background.js supplies the real ones.
 import gmail from '../adapters/collections/gmail.js';
-import { indexCollection, accountOfTab, collectionNet, getIndex, saveIndex } from './collection.js';
+import outlook from '../adapters/collections/outlook.js';
+import { checkHosts } from '../adapters/validate.js';
+import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex } from './collection.js';
 import { isDerived } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
 
-export const COLLECTION_DEFS = { [gmail.id]: gmail };
+export const COLLECTION_DEFS = { [gmail.id]: gmail, [outlook.id]: outlook };
 export const collectionDef = (id) => COLLECTION_DEFS[id] || null;
 export const DAY_MS = 86400000;
 
@@ -36,15 +38,15 @@ export async function runCollection(col, deps) {
   const net = await deps.resolveNet(def);
   if (!net) return { status: 'notab' };
   const tab = await deps.getTab(net.tabId);
-  const acct = accountOfTab(def, tab || {});
+  const auth = await deps.loadAuth(def);
+  const acct = await resolveAccount(def, tab || {}, net, auth);
   if (!acct) return { status: 'noaccount' };
   if (col.account && col.account !== acct.account) return { status: 'otheraccount' };
   const derived = derivedSources(deps.cfg, deps.adapters);
-  const auth = await deps.loadAuth(def);
   const res = await indexCollection({
     def, collectionId: col.id, account: acct.account, u: acct.u, auth, net,
     max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
-    readPdf: deps.readPdf ? deps.readPdf(net) : undefined, signal: deps.signal,
+    readPdf: deps.readPdf, signal: deps.signal,
     getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
   });
   await deps.saveCollection({ ...col, account: acct.account, lastScan: new Date(deps.now || Date.now()).toISOString(), entries: res.total });
@@ -117,4 +119,28 @@ export async function updateContracts(deps) {
     out.push({ ds: ds.id, contracts: contracts.length, added: added.map((k) => k.id), ambiguous: found.ambiguous.length });
   }
   return out;
+}
+
+// A collection definition is bundled data, but checked like a source: same-registrable-domain hosts (the session
+// it replays never leaves the webmail's own domain), and every piece the common layer reads is declared.
+export function validateCollectionDef(def) {
+  const errors = [];
+  const req = (c, m) => { if (!c) errors.push(m); };
+  req(def && def.kind === 'mailbox', 'kind must be "mailbox"');
+  req(def && typeof def.id === 'string' && def.id, 'id required');
+  req(def && def.api && /^https:\/\//.test(def.api.host || ''), 'api.host must be https');
+  const h = checkHosts(def || {});
+  req(h.ok, 'hosts outside the webmail domain: ' + (h.offenders || []).join(', '));
+  const l = (def && def.api && def.api.list) || {};
+  req(l.detail && l.detail.idPath && l.detail.matchPath, 'api.list.detail with idPath and matchPath required');
+  const m = (def && def.message) || {};
+  for (const k of ['list', 'messageId', 'from', 'subject', 'date', 'html', 'attachments']) req(typeof m[k] === 'string', 'message.' + k + ' required');
+  req(m.attachment && m.attachment.part && m.attachment.mime, 'message.attachment.part and .mime required');
+  const af = (def && def.accountFrom) || {};
+  req(af.title || (af.request && af.request.emailPath), 'accountFrom.title or accountFrom.request.emailPath required');
+  const r = (def && def.resolve) || {};
+  req(r.q || r.body, 'resolve.q or resolve.body required (find a message by its Message-ID)');
+  const o = (def && def.open) || {};
+  req(o.attachment || (o.attachmentRequest && o.attachmentRequest.contentPath), 'open.attachment or open.attachmentRequest required');
+  return { ok: !errors.length, errors };
 }

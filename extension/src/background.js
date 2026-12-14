@@ -733,7 +733,7 @@ function collectionDeps(cfg, adapters, extra = {}) {
     resolveNet: (def) => resolveSiteFetch(def),
     getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
     loadAuth: (def) => loadAuth(def),
-    readPdf: (net) => async (url) => pdfInfo(new Uint8Array(await (await (await net(url, { method: 'GET', credentials: 'include' })).blob()).arrayBuffer())),
+    readPdf: (bytes) => pdfInfo(bytes), // the file is fetched by the collection layer, read here in memory, then dropped
     listInto: (adapter, opts) => listSourceInto(adapter, opts),
     saveDs: (dsId, patch) => persistDsPatch(dsId, patch),
     saveCollection: async (col) => { const c2 = await getConfig(); c2.collections = (c2.collections || []).map((x) => (x.id === col.id ? { ...x, ...col } : x)); await saveConfig(c2); },

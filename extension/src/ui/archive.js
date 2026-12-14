@@ -17,7 +17,7 @@ import { useDriveStore, useFolderStore, useSinkStore, useHttpStore, folderStoreA
 import { mountSinkForm, connectSink, needsConnect, storeCapable } from './sinkform.js';
 import { deliveredSet, getDocMeta, rememberDocMeta } from '../lib/state.js';
 import { isRetrievable, retrieveDelivered } from '../lib/retrieve.js';
-import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
+import { isMailRecord, fetchFromMailbox, messageUrlAtClick } from '../lib/mailfetch.js';
 import { isDerived } from '../lib/derived.js';
 import { collectionNet } from '../lib/collection.js';
 import { unionIndex } from '../lib/mailbox.js';
@@ -769,6 +769,7 @@ function openDrawer(r) {
     const x = r.record.extra;
     if (x.attachment) acts.push(actBtn('👁', t('archive_mail_view'), (x.attachment.name || 'PDF'), 'mail:view', true));
     if (x.messageUrl) acts.push(`<a class="refbtn" target="_blank" rel="noopener" href="${esc(x.messageUrl)}">✉ ${esc(t('archive_mail_open'))}</a>`);
+    else if (x.messageIdKind !== 'computed') acts.push(actBtn('✉', t('archive_mail_open'), '', 'mail:open', false)); // webmails with no link by Message-ID: resolved now
   }
   if (acts.length) body += `<div class="actions">${acts.join('')}</div>`;
   else {
@@ -799,6 +800,14 @@ function openDrawer(r) {
   }; });
   b.querySelectorAll('[data-act]').forEach((el) => { el.onclick = () => {
     if (el.dataset.act === 'mail:view') { previewMail(r); return; }
+    if (el.dataset.act === 'mail:open') {
+      el.disabled = true;
+      messageUrlAtClick(r.record, mailDeps())
+        .then((url) => { if (url) chrome.tabs.create({ url }); else $('#astatus').textContent = t('mail_open_gone'); })
+        .catch((e) => { $('#astatus').textContent = t('mail_open_' + ((e && e.code) || 'download')); })
+        .finally(() => { el.disabled = false; });
+      return;
+    }
     const [, sinkId, ext] = el.dataset.act.split(':');
     const sink = (CFG.sinks || []).find((s) => s.id === sinkId);
     if (sink && PREVIEWABLE.has((ext || '').toLowerCase())) previewFile(r, sink, ext); // inline preview in the Archive

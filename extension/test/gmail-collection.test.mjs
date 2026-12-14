@@ -94,6 +94,7 @@ test('indexCollection: a PDF is read (in memory) only for messages of a confirme
   const net = async (url, init) => {
     const reply = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
     calls.push(url);
+    if (url.includes('view=att')) { fetched.push(url); return { ok: true, status: 200, blob: async () => new Blob(['%PDF-1.7 bytes']) }; }
     if (url.includes('/i/bv')) return reply([0, null, noAmount.map((t) => [['s', 'n', NOW, t.tid, t.msgs.map((m) => m.listMsg)], 0])]);
     return reply([0, noAmount.map((t) => [t.tid, null, t.msgs])]);
   };
@@ -102,7 +103,7 @@ test('indexCollection: a PDF is read (in memory) only for messages of a confirme
     def: gmail, collectionId: 'c', account: 'me@example.com', u: '0', auth: {}, net, max: '60d',
     getIdx: async () => ({}), saveIdx: async (id, idx) => { saved = idx; },
     rules: [{ senders: ['energy.example'] }],
-    readPdf: async (url) => { fetched.push(url); return { hasText: true, text: 'Contract 778899\nTotal 12,00 EUR', xml: null }; },
+    readPdf: async (bytes) => { assert.equal(new TextDecoder().decode(bytes), '%PDF-1.7 bytes', 'read from the bytes Gmail returned'); return { hasText: true, text: 'Contract 778899\nTotal 12,00 EUR', xml: null }; },
   });
   assert.equal(fetched.length, 1);
   assert.equal(fetched[0], 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=thread-f%3A9&attid=0.1');

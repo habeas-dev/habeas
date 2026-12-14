@@ -1,7 +1,7 @@
 # The mailbox as a collection, and the sources derived from it — design
 
-> Status: **phases 1–7 implemented on 2026-12-14 (extension 0.10.14.5 → 0.10.14.10), not yet released.**
-> Phase 8 (other webmails) waits for a signed-in session to verify against. See §14 for what was verified
+> Status: **phases 1–7 implemented on 2026-12-14, and phase 8 for Outlook.com (extension 0.10.14.5 → 0.10.14.11),
+> not yet released.** Yahoo and iCloud wait for a signed-in session to verify against. See §14 for what was verified
 > on a real mailbox and what is still open.
 
 ## 1. Why
@@ -147,17 +147,34 @@ These are generic additions to `runtime/`, useful beyond mail:
 and needs updating. This is the main fragility of the whole feature, and why the definition is
 data that is cheap to fix.
 
-### 3.4 Other webmails: pending verification
+### 3.4 Outlook.com (verified 2026-12-14) and the other webmails
 
-Outlook/Hotmail, Yahoo and iCloud have **not** been checked.
+**Outlook.com** (`outlook.live.com`) was verified read-only in a real signed-in session. It is now
+`adapters/collections/outlook.js`.
 
-What is believed, **unverified**:
-- Outlook stores the Internet Message-ID as a message property and its service can filter by it. Its
-  search box and its deep links use internal ids instead.
-- Yahoo and iCloud: no Message-ID search is known. Whether their detail responses expose headers is
-  unknown.
+How each operation works:
 
-**Pending task:** verify each one once David signs in to it in the browser (§10, phase 8).
+- **Every call.** `POST /owa/N/service.svc?action=<A>` with the header `action: <A>` and an Exchange JSON body.
+  Only the captured `authorization: MSAuth1.0 …` header is needed; without it the answer is 401.
+- **Which account.** `GetOwaUserConfiguration` → `SessionSettings.UserEmailAddress`. The tab title does not show
+  the address.
+- **Search.** `FindItem` on the inbox with a Restriction: a date window, `HasAttachments`, `Subject` contains
+  invoice words. The LIST already carries `InternetMessageId`, From, Subject and date.
+- **Detail.** `GetItem` (batched) → HTML body plus attachments with their ids.
+- **Attachment.** `GetAttachment` → base64 content.
+- **Find a message by Message-ID.** `FindItem` with `IsEqualTo InternetMessageId` returns exactly that message.
+- **Link.** `/mail/N/deeplink/read/<ItemId>`. The ItemId is internal, so the link is resolved at click time and
+  never stored. For the same reason Cuéntamo gets no `sourceUrl` for an Outlook invoice; it opens through
+  `show-document`.
+
+Limits:
+
+- The free-text `QueryString` of `FindItem` returns nothing here. Outlook's own search box uses a separate service
+  called from a worker, which is why the prefilter is a Restriction.
+- Only the inbox is searched.
+- `outlook.office.com` (work and school accounts) is another host, not covered yet.
+
+**Yahoo and iCloud: still to verify** once David signs in to them in the browser.
 
 ## 4. The index record
 
@@ -501,8 +518,8 @@ the Archive tab (`ui/archive.*`) where the user browses documents.
 
 **Open:**
 
-- **Phase 8.** Outlook/Hotmail, Yahoo and iCloud are to be verified once David signs in to each in the browser
-  (§3.4).
+- **Phase 8.** Outlook.com is done (§3.4). Yahoo, iCloud and outlook.office.com are to be verified once David signs
+  in to each in the browser.
 - **Not yet tried end to end in the extension itself.** It needs the unpacked extension reloaded and Gmail
   connected in Settings → Mailboxes.
 - **Live catalog.** The live catalog repo (`habeas-dev/sources`) still has the old validator and schema. Sync

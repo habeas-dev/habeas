@@ -139,6 +139,67 @@ export function accountOfTab(def, tab) {
   return { account: m[1].toLowerCase(), u: u ? u[1] : '0' };
 }
 
+// The captured headers to replay for a path: exact path first, else everything captured for the host.
+export function authHeaders(auth, path) {
+  if (!auth) return {};
+  if (auth.byPath || auth.merged) return (path && auth.byPath && auth.byPath[path]) || auth.merged || {};
+  return auth;
+}
+const fillU = (s, u) => String(s).split('{ctx.u}').join(String(u)).split('{u}').join(String(u));
+// Replace whole-leaf placeholders of a JSON template ({part}, {messageId}…) with values, keeping types.
+function fillLeaves(node, vals) {
+  if (Array.isArray(node)) return node.map((x) => fillLeaves(x, vals));
+  if (node && typeof node === 'object') { const o = {}; for (const k of Object.keys(node)) o[k] = fillLeaves(node[k], vals); return o; }
+  if (typeof node !== 'string') return node;
+  const one = /^\{(\w+)\}$/.exec(node);
+  return one && Object.prototype.hasOwnProperty.call(vals, one[1]) ? vals[one[1]] : node;
+}
+// POST a JSON request described by the definition (path on api.host, extra headers, JSON body) through the tab.
+async function defRequest(def, net, auth, req, u, vals = {}) {
+  const path = fillU(req.path, u);
+  const res = await net(def.api.host + path, {
+    method: req.method || 'POST', credentials: 'include',
+    headers: { accept: 'application/json', 'content-type': 'application/json; charset=utf-8', ...authHeaders(auth, path.split('?')[0]), ...(req.headers || {}) },
+    body: JSON.stringify(fillLeaves(req.body || {}, vals)),
+  });
+  if (!res || !res.ok) throw new Error('request ' + (res && res.status));
+  return res.json();
+}
+
+// Which account the open webmail tab is, and its account index. From the tab title when the webmail shows it
+// there (Gmail); otherwise from a request the definition describes (Outlook: the session's own settings).
+export async function resolveAccount(def, tab, net, auth) {
+  const af = (def && def.accountFrom) || {};
+  if (af.title) return accountOfTab(def, tab);
+  const um = af.urlIndex ? new RegExp(af.urlIndex).exec(String((tab && tab.url) || '')) : null;
+  const u = um ? um[1] : '0';
+  if (!af.request || !net) return null;
+  try {
+    const email = at(await defRequest(def, net, auth, af.request, u), af.request.emailPath);
+    return email ? { account: String(email).toLowerCase(), u } : null;
+  } catch (e) { return null; }
+}
+
+// The bytes of one attachment, fetched in the tab: a plain link (Gmail) or a request whose answer carries the
+// file in base64 (Outlook). Read in memory by the caller and dropped — never stored.
+export async function downloadAttachment(def, net, auth, { account, thread, part, u = '0' }) {
+  const o = def.open || {};
+  if (o.attachmentRequest) {
+    const r = o.attachmentRequest;
+    const b64 = at(await defRequest(def, net, auth, r, u, { part, thread }), r.contentPath);
+    if (typeof b64 !== 'string') throw new Error('no attachment content');
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  const url = attachmentUrl(def, { account, thread, part });
+  if (!url) throw new Error('no attachment link');
+  const res = await net(url, { method: 'GET', credentials: 'include' });
+  if (!res || !res.ok) throw new Error('download ' + (res && res.status));
+  return new Uint8Array(await (await res.blob()).arrayBuffer());
+}
+
 // Listed thread docs → plain messages, by the definition's `message` paths. `thread` (the webmail's own id) is
 // kept only for this run — to read an attachment now — and never reaches the index.
 export function messagesFromDocs(def, docs) {
@@ -172,6 +233,13 @@ export function attachmentUrl(def, { account, thread, part }) { return def.open 
 
 // The search text: the definition's prefilter, plus every sender of a confirmed rule (a rule's invoices may
 // carry none of the prefilter's words).
+// The list's vars with {filter} expanded — only for a definition whose search is a query TEXT (Gmail). A webmail
+// whose search is a structured restriction (Outlook) carries its prefilter in the body instead.
+function withFilter(def, rules) {
+  const v = { ...(def.api.list.vars || {}) };
+  if (typeof v.q === 'string' && v.q.includes('{filter}')) v.q = v.q.split('{filter}').join(searchFilter(def, rules));
+  return v;
+}
 export function searchFilter(def, rules) {
   const senders = [...new Set((rules || []).flatMap((r) => r.senders || []))];
   return senders.length ? `${def.prefilter} OR from:(${senders.join(' OR ')})` : def.prefilter;
@@ -180,12 +248,12 @@ export function searchFilter(def, rules) {
 // Index a mailbox: list it through the ordinary engine (date windows + batched detail), map the messages,
 // extract figures, merge into the index (never deleting) and save. A PDF is read — in memory, then dropped —
 // only for a message of a confirmed rule whose body gave no amount. Returns { added, updated, total }.
-//   deps: getIdx/saveIdx (storage), readPdf(url) → pdfInfo result, list (listInventory, for tests)
+//   deps: getIdx/saveIdx (storage), readPdf(bytes) → pdfInfo result, list (listInventory, for tests)
 export async function indexCollection({ def, collectionId, account, u = '0', auth, net, max, rules = [], signal, onProgress, readPdf, getIdx = getIndex, saveIdx = saveIndex, list = listInventory }) {
   const span = def.api.list.windows || {};
   const eff = {
     ...def,
-    api: { ...def.api, list: { ...def.api.list, windows: { ...span, max: max || span.max }, vars: { ...(def.api.list.vars || {}), q: String((def.api.list.vars || {}).q || '{filter}').split('{filter}').join(searchFilter(def, rules)) } } },
+    api: { ...def.api, list: { ...def.api.list, windows: { ...span, max: max || span.max }, vars: withFilter(def, rules) } },
   };
   const ctxAuth = { ...(auth || {}), __ctx: { ...((auth && (auth.__ctx || auth.ctx)) || {}), u } };
   const startedAt = new Date().toISOString();
@@ -202,7 +270,7 @@ export async function indexCollection({ def, collectionId, account, u = '0', aut
       const first = extractFromMessage(m, null);
       if (first.amount == null) {
         for (const a of (m.attachments || []).filter(isPdf)) {
-          try { pdfFor.set(a, await readPdf(attachmentUrl(def, { account, thread: m.thread, part: a.part }))); } catch (e) { /* unreadable: index without figures */ }
+          try { pdfFor.set(a, await readPdf(await downloadAttachment(def, net, ctxAuth, { account, thread: m.thread, part: a.part, u }))); } catch (e) { /* unreadable: index without figures */ }
         }
       }
     }
