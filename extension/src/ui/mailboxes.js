@@ -10,7 +10,7 @@ import { collectionDef, COLLECTION_DEFS, unionIndex } from '../lib/mailbox.js';
 import { getIndex, saveIndex, ruleMatches } from '../lib/collection.js';
 import { proposals, ruleFromChoice, driftTemplates, nativeDomains } from '../lib/mailrules.js';
 import { discoverContracts, applyContracts, assignEntry } from '../lib/contracts.js';
-import { derivedSource, isDerived } from '../lib/derived.js';
+import { derivedSource, isDerived, contractSelection } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
 import { esc } from '../lib/esc.js';
 
@@ -123,7 +123,7 @@ export async function renderMailboxes(root) {
     const dsId = inp.closest('[data-ds]').dataset.ds;
     const c2 = await getConfig(); const ds = c2.datasources.find((d) => d.id === dsId); if (!ds) return;
     ds.contracts = (ds.contracts || []).map((c) => (c.id === inp.dataset.ctr ? { ...c, label: inp.value.trim() || c.id } : c));
-    ds.groupLabels = Object.fromEntries(ds.contracts.map((c) => [c.id, c.label]));
+    ds.groupLabels = (ds.groups || []).map((id) => { const c = ds.contracts.find((x) => x.id === id); return c ? c.label : id; });
     await saveConfig(c2);
     chrome.runtime.sendMessage({ type: 'habeas:derived-refresh' }).catch(() => {});
   }; });
@@ -167,8 +167,7 @@ async function createDerivedDs(adapter) {
   const contracts = found.contracts.map((c) => ({ id: c.id, label: c.label, aliases: c.aliases, ...(c.lineage ? { lineage: c.lineage } : {}) }));
   await upsert('datasources', {
     id: adapter.id, adapter: adapter.id, enabled: true, contracts,
-    groups: contracts.map((c) => c.id), groupLabels: Object.fromEntries(contracts.map((c) => [c.id, c.label])),
-    groupsSeen: contracts.map((c) => ({ id: c.id, label: c.label })),
+    ...contractSelection(contracts),
   });
   await chrome.runtime.sendMessage({ type: 'habeas:derived-refresh' }).catch(() => null);
 }

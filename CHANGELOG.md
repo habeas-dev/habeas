@@ -46,6 +46,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **Invoices found in your email now reach the Archive.** A source created from a mailbox listed nothing, because
+  its contracts were saved in a shape the rest of Habeas did not expect. Sources already created are repaired on
+  their own, and a source that fails to list now says so in the activity log.
 - Email invoices: the sender of each message is read from where Gmail really keeps it (the first version took the
   reply-to address, missing in most mail), your own sent mail is never suggested as a provider, and the mailbox
   search looks for PDFs and invoice words in subjects only, which cuts a year of mail from about 3,900 threads to

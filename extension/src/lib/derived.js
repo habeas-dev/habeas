@@ -22,3 +22,23 @@ export function derivedSource({ id, name, service, rule, grouped = true, groupNo
 }
 
 export const isDerived = (adapter) => !!adapter && adapter.via === 'collection';
+
+// A derived source's contracts as the account allow-list every grouped source keeps: `groups` (ids) and
+// `groupLabels` (their names) are PARALLEL LISTS, which the lister and the Archive read as such.
+export function contractSelection(contracts) {
+  const cs = contracts || [];
+  return { groups: cs.map((c) => c.id), groupLabels: cs.map((c) => c.label || c.id), groupsSeen: cs.map((c) => ({ id: c.id, label: c.label || c.id })) };
+}
+
+// Builds 0.10.14.5–.14 saved a derived source's groupLabels as an id → label object, which broke its listing.
+// Rewrite any such datasource into the list shape. Returns whether anything changed (so the caller saves).
+export function healDerivedLabels(cfg) {
+  let changed = false;
+  for (const ds of (cfg && cfg.datasources) || []) {
+    const gl = ds && ds.groupLabels;
+    if (!gl || Array.isArray(gl) || typeof gl !== 'object') continue;
+    ds.groupLabels = (ds.groups || Object.keys(gl)).map((id) => gl[id] || id);
+    changed = true;
+  }
+  return changed;
+}

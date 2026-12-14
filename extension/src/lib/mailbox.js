@@ -8,7 +8,7 @@ import yahoo from '../adapters/collections/yahoo.js';
 import icloud from '../adapters/collections/icloud.js';
 import { checkHosts } from '../adapters/validate.js';
 import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex } from './collection.js';
-import { isDerived } from './derived.js';
+import { isDerived, healDerivedLabels } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
 
@@ -64,6 +64,7 @@ export function derivedSources(cfg, adapters) {
 
 // List every enabled derived source from the union of the indexes into the canonical store.
 export async function refreshDerived(deps) {
+  healDerivedLabels(deps.cfg); // in memory: a source saved by a broken build still lists (startup persists the repair)
   const derived = derivedSources(deps.cfg, deps.adapters);
   if (!derived.length) return [];
   const idx = await unionIndex(deps.cfg.collections, deps.getIdx || getIndex);

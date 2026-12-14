@@ -40,7 +40,7 @@ import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
 import { collectionDef, runCollection, refreshDerived, unionIndex } from './lib/mailbox.js';
 import { collectionNet } from './lib/collection.js';
-import { isDerived } from './lib/derived.js';
+import { isDerived, healDerivedLabels } from './lib/derived.js';
 import { isMailRecord } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
@@ -61,6 +61,8 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
     for (const d of (cfg.datasources || []).filter((x) => x.enabled)) { const a = adapters[d.adapter]; if (a) await registerCapture(a); }
     // One-time: fan a legacy "one datasource pinned to several countries (brandDomains[])" into per-country instances.
     if (migrateBrandDomains(cfg, adapters)) await saveConfig(cfg);
+    // Repair mail-derived sources saved with groupLabels as an object (0.10.14.5–.14), which broke their listing.
+    if (healDerivedLabels(cfg)) await saveConfig(cfg);
     // One-time: re-normalize stored records to the current schema (bank balanceAfter/valueDate; Trade Republic
     // investment@2) and reset read/write sink ledgers so the next Sync re-pushes the corrected records.
     // Progress on screen, and a heartbeat so the pass is not recycled halfway: on a cloud-backed store it
@@ -748,6 +750,7 @@ async function indexCollectionNow(id, { user = false } = {}) {
     const col = (cfg.collections || []).find((c) => c.id === id);
     if (!col) return { status: 'unknown' };
     const res = await runCollection(col, collectionDeps(cfg, adapters));
+    await logDerivedErrors(res.derived);
     const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);
     await appendLog({ kind: 'collection', datasource: id, status: res.status === 'ok' ? 'ok' : res.status, count: res.added || 0, derivedNew: added, user });
     for (const d of res.derived || []) { const a = adapters[(cfg.datasources.find((x) => x.id === d.ds) || {}).adapter]; if (a && d.accounts) await announceAccounts(cfg.datasources.find((x) => x.id === d.ds), a.name, d.accounts); }
@@ -763,7 +766,13 @@ async function derivedNet(ds, adapter) {
 }
 async function refreshDerivedNow() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
-  return refreshDerived(collectionDeps(cfg, adapters));
+  const out = await refreshDerived(collectionDeps(cfg, adapters));
+  await logDerivedErrors(out);
+  return out;
+}
+// A derived source that fails to list must say so in the activity log, not vanish into a message reply.
+async function logDerivedErrors(results) {
+  for (const d of results || []) if (d && d.error) await appendLog({ kind: 'collection', datasource: d.ds, status: 'error', ok: false, msg: d.error }).catch(() => {});
 }
 
 // Record an auto-run's outcome: a completed run clears the failure backoff; a failure releases the run debounce
