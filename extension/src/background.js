@@ -31,7 +31,7 @@ import { familyFn, isGroupVisible } from './lib/accountlineage.js';
 import { acceptsDoc, sinkAcceptsArtifact, sinkAcceptsSource, bakeLearned, adoptDetailMeta, groupLabelOf } from './sinks/format.js';
 import { outputsForSink, outputsOf, resolveOutput, storeKeyOf } from './lib/outputs.js';
 import { storeIdOf, migrateBrandDomains } from './lib/instances.js';
-import { getAdapters } from './adapters/index.js';
+import { getAdapters, saveSource } from './adapters/index.js';
 import { hasConsent } from './lib/consent.js';
 import { siteMatches } from './lib/sitematch.js';
 import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setStatus } from './lib/badge.js';
@@ -40,7 +40,7 @@ import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
 import { collectionDef, runCollection, refreshDerived, unionIndex } from './lib/mailbox.js';
 import { collectionNet } from './lib/collection.js';
-import { isDerived, healDerivedLabels } from './lib/derived.js';
+import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
@@ -63,6 +63,10 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
     if (migrateBrandDomains(cfg, adapters)) await saveConfig(cfg);
     // Repair mail-derived sources saved with groupLabels as an object (0.10.14.5–.14), which broke their listing.
     if (healDerivedLabels(cfg)) await saveConfig(cfg);
+    // Mail-derived sources made by an earlier build: map the contract label, so the Archive shows it as named.
+    let upgraded = false;
+    for (const a of Object.values(adapters)) { const up = upgradeDerived(a); if (up) { await saveSource(up).catch(() => {}); upgraded = true; } }
+    if (upgraded) refreshDerivedNow().catch(() => {}); // re-list from the index so stored invoices carry the new labels
     // One-time: re-normalize stored records to the current schema (bank balanceAfter/valueDate; Trade Republic
     // investment@2) and reset read/write sink ledgers so the next Sync re-pushes the corrected records.
     // Progress on screen, and a heartbeat so the pass is not recycled halfway: on a cloud-backed store it

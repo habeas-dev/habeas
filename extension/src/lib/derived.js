@@ -8,7 +8,9 @@ export const COLLECTION_HOST = 'collection:';
 export function derivedSource({ id, name, service, rule, grouped = true, groupNoun = 'contract', categories = ['utility'], version } = {}) {
   const list = { path: grouped ? '/entries?contract={group.id}' : '/entries', paging: 'none', itemsPath: 'entries' };
   const api = { host: COLLECTION_HOST, list };
-  if (grouped) api.groups = { path: '/contracts', itemsPath: 'contracts', fields: { id: 'id', name: 'label' } };
+  // label: the contract's name exactly as the user gave it (without it the label is built like a card's, with the
+  // id's last digits appended).
+  if (grouped) api.groups = { path: '/contracts', itemsPath: 'contracts', fields: { id: 'id', name: 'label', label: 'label' } };
   return {
     id, name, service, version: version || new Date().toISOString().slice(0, 10),
     via: 'collection', trust: 'community', categories, schema: 'invoice@2', keepRaw: true,
@@ -41,4 +43,13 @@ export function healDerivedLabels(cfg) {
     changed = true;
   }
   return changed;
+}
+
+// A derived source saved by an earlier build, brought to the current shape: the contract label mapped (0.10.14.15
+// and before). Returns the upgraded copy, or null when there is nothing to do.
+export function upgradeDerived(adapter) {
+  if (!isDerived(adapter)) return null;
+  const g = adapter.api && adapter.api.groups;
+  if (!g || !g.fields || g.fields.label) return null;
+  return { ...adapter, api: { ...adapter.api, groups: { ...g, fields: { ...g.fields, label: 'label' } } } };
 }

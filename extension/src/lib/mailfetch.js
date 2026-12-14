@@ -51,7 +51,7 @@ export async function fetchFromMailbox(record, deps) {
   const a = (m.attachments || []).filter(isPdf)[(x.attachment.position || 1) - 1];
   if (!a) throw new MailboxError('gone');
   let bytes;
-  try { bytes = await downloadAttachment(def, net, auth, { account: acct.account, thread: m.thread, part: a.part, u: acct.u, url: a.url }, deps.extFetch); }
+  try { bytes = await downloadAttachment(def, net, auth, { account: acct.account, thread: m.thread, part: a.part, ref: m.ref, u: acct.u, url: a.url }, deps.extFetch); }
   catch (e) { throw new MailboxError('download'); }
   return { blob: new Blob([bytes], { type: 'application/pdf' }), ext: 'pdf', name: a.name };
 }

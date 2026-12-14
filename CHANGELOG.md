@@ -46,6 +46,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **Invoices from your email are filed under their contract in the Archive**, with the contract's name exactly as
+  you gave it. Stripe's fee invoices are now filed by account too.
+- **Viewing an invoice PDF straight from Gmail works.** Habeas asked Gmail for the attachment in a form it refuses;
+  it now asks for the exact message, which also picks the right one in a conversation that has replies or forwards.
 - **Invoices found in your email now reach the Archive.** A source created from a mailbox listed nothing, because
   its contracts were saved in a shape the rest of Habeas did not expect. Sources already created are repaired on
   their own, and a source that fails to list now says so in the activity log.

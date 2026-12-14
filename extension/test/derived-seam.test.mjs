@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { listSourceInto } from '../src/runtime/lister.js';
 import { setBackend, getRecords } from '../src/lib/store.js';
-import { derivedSource, contractSelection, healDerivedLabels } from '../src/lib/derived.js';
+import { derivedSource, contractSelection, healDerivedLabels, upgradeDerived } from '../src/lib/derived.js';
 import { collectionNet } from '../src/lib/collection.js';
 import { refreshDerived } from '../src/lib/mailbox.js';
 import { storeKeyOf, outputsOf } from '../src/lib/outputs.js';
@@ -48,6 +48,7 @@ test('a derived source created in Mailboxes lists its invoices into the canonica
   const recs = await getRecords(sk);
   assert.equal(recs.length, 3);
   assert.deepEqual(recs.map((x) => x.account && x.account.id).sort(), ['CTRA0001', 'CTRA0001', 'CTRB0002']);
+
 });
 
 test('refreshDerived with the real lister fills the store, even for a source saved by the broken build', async () => {
@@ -58,4 +59,29 @@ test('refreshDerived with the real lister fills the store, even for a source sav
     listInto: (ad, opts) => listSourceInto(ad, { ...opts, persistDs: async () => {} }) });
   assert.equal(out[0].error, undefined, out[0].error);
   assert.equal(out[0].listed, 3);
+});
+
+test('upgradeDerived: a source made by an earlier build gets the contract label mapped (no card-style digits appended)', () => {
+  const old = adapter(); delete old.api.groups.fields.label;
+  const up = upgradeDerived(old);
+  assert.equal(up.api.groups.fields.label, 'label');
+  assert.equal(upgradeDerived(up), null, 'nothing to upgrade');
+  assert.equal(upgradeDerived({ id: 'x', api: { host: 'https://x.example' } }), null, 'only mail-derived sources');
+});
+
+import { accountOfRecord } from '../src/lib/accountlineage.js';
+test('accountOfRecord: the Archive files an invoice under its contract; other records by their group', () => {
+  assert.equal(accountOfRecord({ _schema: 'invoice@2', account: { id: 'CTRA0001', label: 'Gas · Home A' } }), 'Gas · Home A');
+  assert.equal(accountOfRecord({ _schema: 'invoice@2', account: { id: 'CTRA0001' } }), 'CTRA0001');
+  assert.equal(accountOfRecord({ group: 'Card 1234', account: { label: 'x' } }), 'Card 1234', 'a group wins');
+  assert.equal(accountOfRecord({ _schema: 'transaction@1', account: { label: 'x' } }), '', 'only invoices fall back to account');
+  assert.equal(accountOfRecord(null), '');
+});
+
+test('a derived source lists invoices whose contract label is exactly the one the user sees', async () => {
+  setBackend(mem());
+  const a = adapter();
+  await listSourceInto(a, { ds: ds(), auth: {}, net: collectionNet(index, a.rule, contracts), persistDs: async () => {} });
+  const recs = await getRecords(storeKeyOf('mail-example-energy', outputsOf(a)[0].stream));
+  assert.deepEqual(recs.map(accountOfRecord).sort(), ['Gas · Home A', 'Gas · Home A', 'Gas · Home B'], 'no card-style digits appended');
 });

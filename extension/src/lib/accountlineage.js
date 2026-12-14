@@ -182,3 +182,12 @@ export function decidePending(d, label, include) {
   } else if (!(d.groupsHidden || []).includes(g.label)) d.groupsHidden = [...(d.groupsHidden || []), g.label];
   return d;
 }
+
+// The account a stored document is filed under in the Archive: its `group`, or — for an invoice@2, which keeps it
+// as account {id,label} instead (mail-derived contracts, Stripe's accounts) — that account's label.
+export function accountOfRecord(rec) {
+  if (!rec) return '';
+  if (rec.group) return String(rec.group);
+  if (rec._schema === 'invoice@2' && rec.account) return String(rec.account.label || rec.account.id || '');
+  return '';
+}

@@ -24,7 +24,7 @@ function gmsg({ id, from, name, subject, ts, html, msgid, atts = [] }) {
   return m;
 }
 const T = [
-  { tid: 'thread-f:1', msgs: [gmsg({ id: 'msg-f:1', from: 'billing@energy.example', name: 'Example Energy', subject: 'Your invoice is ready', ts: NOW - 3 * DAY, html: '<p>Contract: 556677</p><p>Total: 40,10 €</p>', msgid: '<a1@mx.energy.example>', atts: [{ part: '0.1', name: 'inv.pdf', mime: 'application/pdf', size: 1234 }, { part: '0.2', name: 'logo.png', mime: 'image/png', size: 9 }] })] },
+  { tid: 'thread-f:1', msgs: [gmsg({ id: 'msg-f:123456789012', from: 'billing@energy.example', name: 'Example Energy', subject: 'Your invoice is ready', ts: NOW - 3 * DAY, html: '<p>Contract: 556677</p><p>Total: 40,10 €</p>', msgid: '<a1@mx.energy.example>', atts: [{ part: '0.1', name: 'inv.pdf', mime: 'application/pdf', size: 1234 }, { part: '0.2', name: 'logo.png', mime: 'image/png', size: 9 }] })] },
   { tid: 'thread-f:2', msgs: [gmsg({ id: 'msg-f:2', from: 'news@shop.example', name: 'Shop', subject: 'Big sale', ts: NOW - 10 * DAY, html: '<p>Up to 50% off</p>', msgid: '<b2@mx.shop.example>' })] },
 ];
 
@@ -90,7 +90,7 @@ test('indexCollection: search + batched detail through the engine, entries saved
 test('indexCollection: a PDF is read (in memory) only for messages of a confirmed rule that lack figures', async () => {
   const calls = [];
   const fetched = [];
-  const noAmount = [{ tid: 'thread-f:9', msgs: [gmsg({ id: 'msg-f:9', from: 'billing@energy.example', name: 'E', subject: 'Invoice', ts: NOW - DAY, html: '<p>See attached</p>', msgid: '<c9@mx.energy.example>', atts: [{ part: '0.1', name: 'i.pdf', mime: 'application/pdf', size: 5 }] })] }];
+  const noAmount = [{ tid: 'thread-f:9', msgs: [gmsg({ id: 'msg-f:123456789019', from: 'billing@energy.example', name: 'E', subject: 'Invoice', ts: NOW - DAY, html: '<p>See attached</p>', msgid: '<c9@mx.energy.example>', atts: [{ part: '0.1', name: 'i.pdf', mime: 'application/pdf', size: 5 }] })] }];
   const net = async (url, init) => {
     const reply = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
     calls.push(url);
@@ -106,7 +106,7 @@ test('indexCollection: a PDF is read (in memory) only for messages of a confirme
     readPdf: async (bytes) => { assert.equal(new TextDecoder().decode(bytes), '%PDF-1.7 bytes', 'read from the bytes Gmail returned'); return { hasText: true, text: 'Contract 778899\nTotal 12,00 EUR', xml: null }; },
   });
   assert.equal(fetched.length, 1);
-  assert.equal(fetched[0], 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=thread-f%3A9&attid=0.1');
+  assert.equal(fetched[0], 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=1cbe991a1b&attid=0.1', 'the MESSAGE, by its hex id: Gmail refuses a thread-f id here, and a thread may hold several messages');
   const e = Object.values(saved)[0];
   assert.equal(e.amount, 12);
   assert.ok(e.tokens.includes('778899'));
@@ -196,7 +196,7 @@ test('fetchFromMailbox: resolves the Message-ID by one search in the signed-in t
   const q = JSON.parse(calls.find((c) => c.url.includes('/i/bv')).body)[0][3];
   assert.equal(q, 'rfc822msgid:a1@mx.energy.example', 'found by the standard Message-ID, not a stored internal id');
   assert.ok(calls.some((c) => c.url.includes('/sync/u/2/i/bv')), 'on the account index of the open tab');
-  assert.equal(calls.at(-1).url, 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=thread-f%3A1&attid=0.1');
+  assert.equal(calls.at(-1).url, 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=1cbe991a14&attid=0.1');
   await assert.rejects(fetchFromMailbox(record, { ...deps, getTab: async () => ({ title: 'x - other@example.com - Gmail', url: '' }) }), /otheraccount/);
   await assert.rejects(fetchFromMailbox(record, { ...deps, resolveNet: async () => null }), /notab/);
 });

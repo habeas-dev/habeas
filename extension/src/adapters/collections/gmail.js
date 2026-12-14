@@ -7,7 +7,9 @@
 //   message m = [msgId, d]: d[10][16] = From address · d[3][0] = [1, reply-to, name] (absent in most mail)
 //     · d[0][0] = [1, to, name] · d[4] subject · d[7] Message-ID
 //     · d[16] epoch ms · d[5][1][k][2][1] HTML parts · d[13][k][0] = [1, part, 1, [0, url, name, mime, size]]
-//   attachment GET /mail/?authuser=<email>&ui=2&view=att&th=<thread>&attid=<part> (no session key, no expiry)
+//   attachment GET /mail/?authuser=<email>&ui=2&view=att&th=<MESSAGE id in hex>&attid=<part> (no session key, no
+//     expiry) → redirect to mail-attachment.googleusercontent.com, CORS-open. th=thread-f:… fails (re-verified
+//     2026-12-14); the hex of msg-f:<decimal> works, and names the message even in a multi-message thread
 //   the sender's display name is only in the SEARCH list: thread[0][4] = [[msgId, [1, from, name]], …]
 //   `rfc822msgid:<Message-ID>` as the search text finds exactly that message
 //   (2026-12-14, one real year: 1041 messages, 1040 with a Message-ID; d[3] was missing in 3 of 4 messages)
@@ -45,7 +47,7 @@ export default {
   fields: { internalId: '0.3', date: '0.2' },
   // Per message, relative to one element of the thread detail's message list (_detail.2[]).
   message: {
-    list: '_detail.2',
+    list: '_detail.2', ref: '0', // ref: the message's own id (msg-f:<decimal>), for the attachment link
     messageId: '1.7', from: '1.10.16', fromName: '1.3.0.2', to: '1.0.0.1', subject: '1.4', date: '1.16',
     html: '1.5.1[].2.1',
     attachments: '1.13', attachment: { part: '0.1', name: '0.3.2', mime: '0.3.3', size: '0.3.4' },
@@ -56,6 +58,6 @@ export default {
   resolve: { q: 'rfc822msgid:{messageIdBare}' },
   open: {
     message: 'https://mail.google.com/mail/?authuser={account}#search/rfc822msgid%3A{messageId}',
-    attachment: 'https://mail.google.com/mail/?authuser={account}&ui=2&view=att&th={thread}&attid={part}',
+    attachment: 'https://mail.google.com/mail/?authuser={account}&ui=2&view=att&th={ref:hex}&attid={part}',
   },
 };

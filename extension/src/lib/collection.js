@@ -196,7 +196,7 @@ export async function resolveAccount(def, tab, net, auth) {
 
 // The bytes of one attachment, fetched in the tab: a plain link (Gmail) or a request whose answer carries the
 // file in base64 (Outlook). Read in memory by the caller and dropped — never stored.
-export async function downloadAttachment(def, net, auth, { account, thread, part, u = '0', url: fieldUrl }, extFetch) {
+export async function downloadAttachment(def, net, auth, { account, thread, part, ref, u = '0', url: fieldUrl }, extFetch) {
   const o = def.open || {};
   // The webmail hands each attachment its own download link, on a host the page itself may not call (Yahoo's
   // apis.mail.yahoo.com refuses the page's origin): fetched from the extension, with the host permission.
@@ -226,7 +226,7 @@ export async function downloadAttachment(def, net, auth, { account, thread, part
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  const url = attachmentUrl(def, { account, thread, part });
+  const url = attachmentUrl(def, { account, thread, part, ref });
   if (!url) throw new Error('no attachment link');
   const res = await net(url, { method: 'GET', credentials: 'include' });
   if (!res || !res.ok) throw new Error('download ' + (res && res.status));
@@ -259,14 +259,21 @@ export function messagesFromDocs(def, docs) {
         html: pathAll(m, mp.html).filter((x) => typeof x === 'string').join('\n'),
         attachments: (Array.isArray(atts) ? atts : []).map((a) => ({ part: at(a, mp.attachment.part), name: at(a, mp.attachment.name), mime: at(a, mp.attachment.mime), size: at(a, mp.attachment.size), ...(mp.attachment.url ? { url: at(a, mp.attachment.url) } : {}) })),
         thread: threadOf(m),
+        ...(mp.ref ? { ref: at(m, mp.ref) } : {}), // the message's own webmail id (Gmail's attachment link needs it)
       });
     }
   }
   return out;
 }
 
-const fillLink = (tpl, vals) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (vals[k] == null ? m : encodeURIComponent(vals[k])));
-export function attachmentUrl(def, { account, thread, part }) { return def.open && def.open.attachment ? fillLink(def.open.attachment, { account, thread, part }) : null; }
+// `{name}` fills a value; `{name:hex}` writes the number a value ENDS in as hex (Gmail's "msg-f:<decimal>" message
+// id is what its attachment link takes, in hex).
+const hexTail = (v) => { const d = /(\d+)$/.exec(String(v)); return d ? BigInt(d[1]).toString(16) : null; };
+const fillLink = (tpl, vals) => String(tpl).replace(/\{(\w+)(?::(hex))?\}/g, (m, k, f) => {
+  const v = vals[k] == null ? null : (f === 'hex' ? hexTail(vals[k]) : vals[k]);
+  return v == null ? m : encodeURIComponent(v);
+});
+export function attachmentUrl(def, { account, thread, part, ref }) { return def.open && def.open.attachment ? fillLink(def.open.attachment, { account, thread, part, ref }) : null; }
 
 // The search text: the definition's prefilter, plus every sender of a confirmed rule (a rule's invoices may
 // carry none of the prefilter's words).
@@ -308,7 +315,7 @@ export async function indexCollection({ def: baseDef, collectionId, account, u =
       const first = extractFromMessage(m, null);
       if (first.amount == null) {
         for (const a of (m.attachments || []).filter(isPdf)) {
-          try { pdfFor.set(a, await readPdf(await downloadAttachment(def, net, ctxAuth, { account, thread: m.thread, part: a.part, u, url: a.url }, extFetch))); } catch (e) { /* unreadable: index without figures */ }
+          try { pdfFor.set(a, await readPdf(await downloadAttachment(def, net, ctxAuth, { account, thread: m.thread, part: a.part, ref: m.ref, u, url: a.url }, extFetch))); } catch (e) { /* unreadable: index without figures */ }
         }
       }
     }
