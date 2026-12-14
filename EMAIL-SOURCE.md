@@ -199,7 +199,11 @@ How each operation works:
 **Not verified yet:** that this extension-side download carries the session cookies. Check it in the extension
 itself.
 
-**iCloud and outlook.office.com: still to verify** once David signs in to them in the browser.
+**iCloud: blocked by Apple, not by Habeas.** A new Apple Account created on the web only gets "iCloud on the web
+only", which excludes iCloud Mail (checked 2026-12-14). Mail works only for an account that has been used on an
+Apple device (iPhone, iPad or Mac). Verifying it needs such an account.
+
+**outlook.office.com: still to verify** once David signs in to it in the browser.
 
 ## 4. The index record
 
@@ -543,8 +547,8 @@ the Archive tab (`ui/archive.*`) where the user browses documents.
 
 **Open:**
 
-- **Phase 8.** Outlook.com and Yahoo are done (§3.4). iCloud and outlook.office.com are to be verified once David
-  signs in to each in the browser. Yahoo's attachment download from the extension is to be confirmed in the
+- **Phase 8.** Outlook.com and Yahoo are done (§3.4). iCloud needs an Apple Account used on an Apple device (a
+  web-only account has no iCloud Mail); outlook.office.com is to be verified once David signs in to it. Yahoo's attachment download from the extension is to be confirmed in the
   extension itself.
 - **Not yet tried end to end in the extension itself.** It needs the unpacked extension reloaded and Gmail
   connected in Settings → Mailboxes.
