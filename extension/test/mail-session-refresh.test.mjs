@@ -1,0 +1,79 @@
+// A webmail's replayed headers vanish when the extension reloads and expire with time. Habeas gets fresh ones by
+// letting the webmail's own page make a request: it opens the same page in a background tab, waits for the
+// capture, closes the tab, and retries once. The user's own tab is never reloaded. Synthetic values only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { refreshMailSession } from '../src/lib/sessionrefresh.js';
+import { fetchFromMailbox } from '../src/lib/mailfetch.js';
+import { runCollection } from '../src/lib/mailbox.js';
+import { collectionDef } from '../src/lib/mailbox.js';
+
+const gmail = collectionDef('gmail');
+const S = (v) => ({ byPath: {}, merged: { 'x-gmail-btai': 'b-' + v, 'x-framework-xsrf-token': 't-' + v }, ctx: {} });
+const NONE = { byPath: {}, merged: {}, ctx: {} };
+
+test('refreshMailSession: opens the webmail page in the background, waits for NEW headers, closes the tab', async () => {
+  const opened = [], closed = [];
+  let auth = S('old'), polls = 0;
+  const ok = await refreshMailSession(gmail, { url: 'https://mail.google.com/mail/u/1/#inbox' }, {
+    create: async (o) => { opened.push(o); return { id: 42 }; }, remove: async (id) => { closed.push(id); },
+    load: async () => { if (++polls === 3) auth = S('new'); return auth; }, sleep: async () => {}, timeoutMs: 1000,
+  });
+  assert.equal(ok, true);
+  assert.deepEqual(opened, [{ url: 'https://mail.google.com/mail/u/1/', active: false }], 'same account, background, no fragment');
+  assert.deepEqual(closed, [42]);
+});
+
+test('refreshMailSession: gives up after the timeout, and still closes its tab', async () => {
+  const closed = [];
+  let t = 0;
+  const ok = await refreshMailSession(gmail, { url: 'https://mail.google.com/mail/u/0/' }, {
+    create: async () => ({ id: 7 }), remove: async (id) => { closed.push(id); },
+    load: async () => S('old'), sleep: async (ms) => { t += ms; }, now: () => t, timeoutMs: 5000,
+  });
+  assert.equal(ok, false);
+  assert.deepEqual(closed, [7]);
+});
+
+const record = { extra: { messageId: '<a1@mx.energy.example>', messageIdKind: 'header', mailbox: { provider: 'gmail', account: 'me@example.com' }, attachment: { position: 1, name: 'inv.pdf' } } };
+const tab = async () => ({ title: 'x - me@example.com - Gmail', url: 'https://mail.google.com/mail/u/0/' });
+
+test('fetchFromMailbox: no session → refreshes it once, then goes on', async () => {
+  let auth = NONE, refreshed = 0;
+  const net = Object.assign(async () => ({ ok: false, status: 500, json: async () => null, text: async () => '' }), { tabId: 3 });
+  await assert.rejects(fetchFromMailbox(record, { resolveNet: async () => net, getTab: tab, loadAuth: async () => auth,
+    refreshSession: async () => { refreshed++; auth = S('new'); return true; } }), (e) => e.code !== 'nosession');
+  assert.equal(refreshed, 1, 'refreshed, then the search went ahead with the new headers');
+});
+
+test('fetchFromMailbox: refresh fails → the "reload the tab" answer; never more than one refresh', async () => {
+  let refreshed = 0;
+  const net = Object.assign(async () => ({ ok: false, status: 400, json: async () => ['er'], text: async () => '["er"]' }), { tabId: 3 });
+  await assert.rejects(fetchFromMailbox(record, { resolveNet: async () => net, getTab: tab, loadAuth: async () => S('stale'),
+    refreshSession: async () => { refreshed++; return true; } }), (e) => e.code === 'nosession');
+  assert.equal(refreshed, 1, 'a stale session is refreshed once; still refused → give the message, no loop');
+});
+
+test('runCollection: no session → refresh, then index', async () => {
+  let auth = NONE, refreshed = 0;
+  const net = Object.assign(async () => ({ ok: true, status: 200, json: async () => [], text: async () => '[]' }), { tabId: 3 });
+  const res = await runCollection({ id: 'g', def: 'gmail' }, {
+    cfg: { collections: [], datasources: [] }, adapters: {}, resolveNet: async () => net, getTab: tab, loadAuth: async () => auth,
+    refreshSession: async () => { refreshed++; auth = S('new'); return true; },
+    getIdx: async () => ({}), saveIdx: async () => {}, saveCollection: async () => {}, listInto: async () => ({}),
+  });
+  assert.equal(refreshed, 1);
+  assert.notEqual(res.status, 'nosession');
+});
+
+test('runCollection: a stale session (the webmail answers 400) → refresh once and retry; still refused → nosession', async () => {
+  let refreshed = 0;
+  const net = Object.assign(async () => ({ ok: false, status: 400, json: async () => ['er'], text: async () => '["er"]' }), { tabId: 3 });
+  const res = await runCollection({ id: 'g', def: 'gmail' }, {
+    cfg: { collections: [], datasources: [] }, adapters: {}, resolveNet: async () => net, getTab: tab, loadAuth: async () => S('stale'),
+    refreshSession: async () => { refreshed++; return true; },
+    getIdx: async () => ({}), saveIdx: async () => {}, saveCollection: async () => {}, listInto: async () => ({}),
+  });
+  assert.equal(refreshed, 1);
+  assert.equal(res.status, 'nosession');
+});

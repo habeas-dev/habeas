@@ -40,6 +40,7 @@ import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
 import { collectionDef, runCollection, refreshDerived, unionIndex } from './lib/mailbox.js';
 import { collectionNet } from './lib/collection.js';
+import { browserRefreshSession } from './lib/mailfetchdeps.js';
 import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
@@ -740,6 +741,7 @@ function collectionDeps(cfg, adapters, extra = {}) {
     resolveNet: (def) => resolveSiteFetch(def),
     getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
     loadAuth: (def) => loadAuth(def),
+    refreshSession: (def) => browserRefreshSession(def), // stale/missing webmail headers → a background tab gets new ones
     readPdf: (bytes) => pdfInfo(bytes), // the file is fetched by the collection layer, read here in memory, then dropped
     listInto: (adapter, opts) => listSourceInto(adapter, opts),
     saveDs: (dsId, patch) => persistDsPatch(dsId, patch),

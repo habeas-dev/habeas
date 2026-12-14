@@ -4270,9 +4270,9 @@
     }
   },
   "mail_status_nosession": {
-    "message": "Habeas aún no tiene la sesión de tu buzón (pasa al recargar la extensión). Recarga la pestaña del buzón y vuelve a probar."
+    "message": "No se ha podido renovar la sesión de tu buzón. Recarga su pestaña, comprueba que sigues con la sesión iniciada y vuelve a probar."
   },
   "mail_open_nosession": {
-    "message": "Habeas aún no tiene la sesión de tu buzón (pasa al recargar la extensión). Recarga la pestaña del buzón y vuelve a probar."
+    "message": "No se ha podido renovar la sesión de tu buzón. Recarga su pestaña, comprueba que sigues con la sesión iniciada y vuelve a probar."
   }
 }

@@ -1,11 +1,29 @@
 // The real browser pieces fetchFromMailbox needs, for extension pages and the background alike: the open
-// webmail tab's page-context fetch, that tab (to know its account), and the captured session headers.
+// webmail tab's page-context fetch, that tab (to know its account), the captured session headers, and a way to
+// get fresh ones (a background tab of the same webmail page — lib/sessionrefresh.js).
 import { chrome } from './ext.js';
 import { resolveSiteFetch } from './pagefetch.js';
 import { loadAuth } from './authstore.js';
+import { refreshMailSession } from './sessionrefresh.js';
+
+const inflight = new Map(); // one refresh per webmail at a time: concurrent callers share it
+export function browserRefreshSession(def) {
+  if (inflight.has(def.id)) return inflight.get(def.id);
+  const job = (async () => {
+    const net = await resolveSiteFetch(def);
+    let tab = null; try { tab = net ? await chrome.tabs.get(net.tabId) : null; } catch (e) { tab = null; }
+    return refreshMailSession(def, tab, {
+      create: (o) => chrome.tabs.create(o), remove: (id) => chrome.tabs.remove(id),
+      load: () => loadAuth(def), sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    });
+  })().catch(() => false).finally(() => inflight.delete(def.id));
+  inflight.set(def.id, job);
+  return job;
+}
 
 export const mailDeps = () => ({
   resolveNet: (def) => resolveSiteFetch(def),
   getTab: async (id) => { try { return await chrome.tabs.get(id); } catch (e) { return null; } },
   loadAuth: (def) => loadAuth(def),
+  refreshSession: (def) => browserRefreshSession(def),
 });

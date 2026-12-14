@@ -46,8 +46,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
-- **A clear message instead of a mailbox error code** when Habeas does not have your mailbox's session yet (right
-  after the extension reloads) or it has expired: reload the mailbox tab and try again.
+- **Habeas renews your mailbox's session by itself.** Right after the extension reloads, or when the session has
+  expired, opening an invoice or searching the mailbox used to fail with an error code. Habeas now opens the
+  mailbox briefly in a background tab to pick up a fresh session, closes it, and carries on; your own tab is never
+  reloaded. Only if that fails does it ask you to reload the tab.
 - **Invoices from your email are filed under their contract in the Archive**, with the contract's name exactly as
   you gave it. Stripe's fee invoices are now filed by account too.
 - **Viewing an invoice PDF straight from Gmail works.** Habeas asked Gmail for the attachment in a form it refuses;

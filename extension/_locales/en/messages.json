@@ -4270,9 +4270,9 @@
     }
   },
   "mail_status_nosession": {
-    "message": "Habeas doesn't have your mailbox's session yet (this happens after the extension reloads). Reload the mailbox tab and try again."
+    "message": "Habeas couldn't renew your mailbox's session. Reload its tab, check you are still signed in, and try again."
   },
   "mail_open_nosession": {
-    "message": "Habeas doesn't have your mailbox's session yet (this happens after the extension reloads). Reload the mailbox tab and try again."
+    "message": "Habeas couldn't renew your mailbox's session. Reload its tab, check you are still signed in, and try again."
   }
 }

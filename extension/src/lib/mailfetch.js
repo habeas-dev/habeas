@@ -52,9 +52,20 @@ async function findMessage(record, deps) {
   return { def, net, auth: ctxAuth, acct, m, x };
 }
 
+// findMessage, getting a fresh session once when there is none or it is stale (deps.refreshSession: opens the
+// webmail in a background tab until new headers are captured — lib/sessionrefresh.js).
+async function findFresh(record, deps) {
+  try { return await findMessage(record, deps); }
+  catch (e) {
+    if (!(e instanceof MailboxError) || e.code !== 'nosession' || !deps.refreshSession) throw e;
+    if (!(await deps.refreshSession(collectionDef(record.extra.mailbox.provider)))) throw e;
+    return findMessage(record, deps);
+  }
+}
+
 export async function fetchFromMailbox(record, deps) {
   if (isMailRecord(record) && !record.extra.attachment) throw new MailboxError('noattachment');
-  const { def, net, auth, acct, m, x } = await findMessage(record, deps);
+  const { def, net, auth, acct, m, x } = await findFresh(record, deps);
   const a = (m.attachments || []).filter(isPdf)[(x.attachment.position || 1) - 1];
   if (!a) throw new MailboxError('gone');
   let bytes;
@@ -67,7 +78,7 @@ export async function fetchFromMailbox(record, deps) {
 // otherwise resolved now from the webmail's own id, which is never stored (Outlook).
 export async function messageUrlAtClick(record, deps) {
   if (isMailRecord(record) && record.extra.messageUrl) return record.extra.messageUrl;
-  const { def, acct, m } = await findMessage(record, deps);
+  const { def, acct, m } = await findFresh(record, deps);
   const t = def.open && def.open.messageById;
   if (!t) return null;
   return t.split('{u}').join(encodeURIComponent(acct.u)).split('{thread}').join(encodeURIComponent(m.thread)).split('{account}').join(encodeURIComponent(acct.account));

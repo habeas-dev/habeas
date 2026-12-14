@@ -41,17 +41,29 @@ export async function runCollection(col, deps) {
   if (!net) return { status: 'notab' };
   const tab = await deps.getTab(net.tabId);
   const auth = await deps.loadAuth(def);
-  if (!hasSession(def, auth)) return { status: 'nosession' };
+  if (!hasSession(def, auth)) {
+    // Fresh headers from a background tab of the webmail, then one more try (never a loop).
+    if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
+    return { status: 'nosession' };
+  }
   const acct = await resolveAccount(def, tab || {}, net, auth);
   if (!acct) return { status: 'noaccount' };
   if (col.account && col.account !== acct.account) return { status: 'otheraccount' };
   const derived = derivedSources(deps.cfg, deps.adapters);
-  const res = await indexCollection({
-    def, collectionId: col.id, account: acct.account, u: acct.u, ctx: acct.ctx || null, auth, net,
-    max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
-    readPdf: deps.readPdf, signal: deps.signal,
-    getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
-  });
+  let res;
+  try {
+    res = await indexCollection({
+      def, collectionId: col.id, account: acct.account, u: acct.u, ctx: acct.ctx || null, auth, net,
+      max: scanWindow(col, def, deps.now), rules: derived.map((d) => d.adapter.rule),
+      readPdf: deps.readPdf, signal: deps.signal,
+      getIdx: deps.getIdx || getIndex, saveIdx: deps.saveIdx || saveIndex,
+    });
+  } catch (e) {
+    // The webmail refusing a request (400/401/403) means the captured session went stale: refresh once, retry.
+    if (!/\b(400|401|403)\b/.test(String((e && e.message) || ''))) throw e;
+    if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
+    return { status: 'nosession' };
+  }
   await deps.saveCollection({ ...col, account: acct.account, lastScan: new Date(deps.now || Date.now()).toISOString(), entries: res.total });
   await updateContracts(deps);
   const refreshed = await refreshDerived(deps);
