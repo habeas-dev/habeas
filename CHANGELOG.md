@@ -56,6 +56,12 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   panel refreshes with the new state once the send finishes.
 
 ### Changed
+- **Mailboxes no longer suggest providers you already download directly.** If a source you have installed
+  already brings in a provider's invoices, its mail is set aside at the end of the suggestions, with a note that
+  creating a mail source for it as well may duplicate them. It stays available for invoices only the mail still has.
+- **Merchants that bill through a payment platform are suggested one by one.** Receipts that Stripe and similar
+  services send on behalf of different shops used to be lumped together as one provider; each shop is now its own
+  suggestion, and a source created for one never picks up another's receipts.
 - Regular expressions that sources carry as data are now checked when a source is installed, so a shared source
   cannot freeze the extension with a pattern that takes forever to evaluate.
 - **The Archive's selection checkboxes are always visible**, on every document and every group heading.

@@ -8,7 +8,7 @@ import { getAdapters, saveSource } from '../adapters/index.js';
 import { requestCapturePermissions, registerCapture, unregisterCapture } from '../lib/capture.js';
 import { collectionDef, COLLECTION_DEFS, unionIndex } from '../lib/mailbox.js';
 import { getIndex, saveIndex, ruleMatches } from '../lib/collection.js';
-import { proposals, ruleFromChoice, driftTemplates } from '../lib/mailrules.js';
+import { proposals, ruleFromChoice, driftTemplates, nativeDomains } from '../lib/mailrules.js';
 import { discoverContracts, applyContracts, assignEntry } from '../lib/contracts.js';
 import { derivedSource, isDerived } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
@@ -27,7 +27,7 @@ export async function renderMailboxes(root) {
   const cols = cfg.collections || [];
   const idx = await unionIndex(cols);
   const derived = (cfg.datasources || []).filter((d) => isDerived(adapters[d.adapter])).map((ds) => ({ ds, adapter: adapters[ds.adapter] }));
-  const props = proposals(idx, { rules: derived.map((d) => d.adapter.rule), dismissed: cfg.mailDismissed || [] });
+  const props = proposals(idx, { rules: derived.map((d) => d.adapter.rule), dismissed: cfg.mailDismissed || [], covered: nativeDomains(cfg.datasources || [], adapters) });
 
   const boxes = cols.map((c) => {
     const def = collectionDef(c.def);
@@ -39,14 +39,21 @@ export async function renderMailboxes(root) {
   const connect = Object.values(COLLECTION_DEFS).filter((d) => !cols.some((c) => c.def === d.id))
     .map((d) => `<button class="primary" data-mail-connect="${esc(d.id)}">${esc(t('mail_connect', [d.name]))}</button>`).join(' ');
 
-  const shown = SHOW_ALL ? props : props.slice(0, PROPOSALS_SHOWN);
-  const propHtml = shown.map((p, i) => `<div class="mprop" data-prop="${i}">
-      <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.senders.join(', '))}</span></div>
+  // Providers already covered by an installed native source come last (proposals() sorts them there) and folded:
+  // their invoices already arrive, so creating a mail source for them would duplicate them unless the user means to.
+  const open = props.filter((p) => !p.coveredBy);
+  const covered = props.filter((p) => p.coveredBy);
+  const shown = SHOW_ALL ? open : open.slice(0, PROPOSALS_SHOWN);
+  const card = (p, i) => `<div class="mprop" data-prop="${i}">
+      ${p.coveredBy ? `<div class="mwarn">${esc(t('mail_covered_by', [p.coveredBy]))}</div>` : ''}
+      <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.via ? t('mail_via', [p.via]) : p.senders.join(', '))}</span></div>
       <div class="muted">${esc(t('mail_prop_counts', [String(p.candidates), String(p.total)]))}</div>
       <div class="msub">${esc(t('mail_subject_templates'))}</div>
       ${p.templates.map((tp, j) => `<label class="mtpl"><input type="checkbox" data-tpl="${j}" ${tp.suggested ? 'checked' : ''}/> <code>${esc(tp.readable)}</code> <span class="muted">(${tp.count})</span></label>`).join('')}
       <div class="toolbar"><select data-cat>${CATS.map((c) => `<option value="${c}">${esc(t('cat_' + c) || c)}</option>`).join('')}</select>
-      <button class="primary" data-prop-create="${i}">${esc(t('mail_create_source'))}</button><button data-prop-dismiss="${i}">${esc(t('mail_ignore_sender'))}</button></div></div>`).join('');
+      <button class="primary" data-prop-create="${i}">${esc(t('mail_create_source'))}</button><button data-prop-dismiss="${i}">${esc(t('mail_ignore_sender'))}</button></div></div>`;
+  const propHtml = shown.map((p) => card(p, props.indexOf(p))).join('')
+    + (covered.length ? `<details class="mcovered"><summary>${esc(t('mail_covered_heading', [String(covered.length)]))}</summary>${covered.map((p) => card(p, props.indexOf(p))).join('')}</details>` : '');
 
   const srcHtml = derived.map(({ ds, adapter }) => {
     const mine = Object.values(idx).filter((e) => e && !e.gone && ruleMatches(adapter.rule, e));
@@ -64,7 +71,7 @@ export async function renderMailboxes(root) {
 
   root.innerHTML = `${boxes || `<p class="muted">${esc(t('mail_none'))}</p>`}<div class="toolbar">${connect}</div>
     <div class="subhead">${esc(t('mail_proposals'))}</div>${propHtml || `<p class="muted">${esc(t(cols.length ? 'mail_no_proposals' : 'mail_connect_first'))}</p>`}
-    ${props.length > shown.length ? `<button data-prop-all>${esc(t('mail_show_all', [String(props.length)]))}</button>` : ''}
+    ${open.length > shown.length ? `<button data-prop-all>${esc(t('mail_show_all', [String(open.length)]))}</button>` : ''}
     <div class="subhead">${esc(t('mail_sources'))}</div>${srcHtml || `<p class="muted">${esc(t('mail_no_sources'))}</p>`}`;
 
   const rerender = () => renderMailboxes(root);

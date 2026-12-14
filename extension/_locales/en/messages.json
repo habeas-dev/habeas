@@ -4244,5 +4244,29 @@
         "content": "$1"
       }
     }
+  },
+  "mail_covered_heading": {
+    "message": "Already covered by a source you have installed ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_covered_by": {
+    "message": "Invoices from this provider already arrive through the $NAME$ source. Creating this one as well may duplicate them.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_via": {
+    "message": "via $D$",
+    "placeholders": {
+      "d": {
+        "content": "$1"
+      }
+    }
   }
 }

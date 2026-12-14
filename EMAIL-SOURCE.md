@@ -340,6 +340,20 @@ case-insensitive regular expression, matched after accent folding, which the use
   is **proposed as a new template**, never silently dropped. This uses the same mechanism as the new
   account notice.
 
+### 7.4 Platforms and providers already covered
+
+- **Platforms mailing for others.** A payment or billing platform (Stripe, for one) sends receipts for many
+  merchants from its own domain. Each receipt carries the merchant's name and a per-merchant address
+  (`receipts+acct_…@`). Some domains carry their own name plus a foreign one, or two foreign names that share no
+  word; legal forms such as "Limited" do not count. Such a domain is treated as a platform. Each merchant becomes
+  its own proposal, and its rule lists its **exact addresses**, never the platform's domain. A merchant's rule
+  never picks up another merchant's mail. Detection is generic: there is no list of platforms.
+- **Already covered by a native source.** A provider whose own domain belongs to an installed native source
+  (its base domain or brand domains; `crossDomainHosts` do not count) is not proposed by default. Such
+  providers are folded at the end, with a duplicate warning, and can still be created, because the mailbox can
+  hold invoices the native source no longer has. A platform's merchants are never covered by the platform's
+  own source.
+
 ## 8. Providers and contracts
 
 ### 8.1 Provider (derived source)

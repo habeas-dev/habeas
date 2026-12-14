@@ -4244,5 +4244,29 @@
         "content": "$1"
       }
     }
+  },
+  "mail_covered_heading": {
+    "message": "Ya llegan por una fuente que tienes instalada ($N$)",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_covered_by": {
+    "message": "Las facturas de este proveedor ya llegan por la fuente $NAME$. Si creas también esta, puede que se repitan.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "mail_via": {
+    "message": "vía $D$",
+    "placeholders": {
+      "d": {
+        "content": "$1"
+      }
+    }
   }
 }

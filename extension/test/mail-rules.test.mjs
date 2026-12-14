@@ -141,3 +141,75 @@ test('proposals: one provider across display names of one domain, and across dom
   assert.notEqual(by('cloud-a.example'), by('cloud-b.example'), 'a generic name like "Billing Team" never merges two companies');
   assert.equal(ps.length, 4);
 });
+
+// A provider that already has an installed native source is not proposed by default: its invoices would arrive twice.
+// It is still indexed, and still offered (folded, with a warning), since mail may hold what the native source lacks.
+import { nativeDomains } from '../src/lib/mailrules.js';
+
+test('nativeDomains: the registrable domains of installed native sources, never derived ones nor cross-domain hosts', () => {
+  const adapters = {
+    phone: { id: 'phone', name: 'Example Phone', match: ['https://www.phone.example/*'], api: { host: 'https://api.phone.example' }, crossDomainHosts: ['https://pay.processor.example'] },
+    shop: { id: 'shop', name: 'Example Shop', match: ['https://www.shop.example/*'], api: { host: 'https://www.shop.example' }, domains: ['shop.example', 'shop.co.uk'] },
+    unused: { id: 'unused', name: 'Unused', match: ['https://unused.example/*'], api: { host: 'https://unused.example' } },
+    'mail-x': { id: 'mail-x', name: 'X', via: 'collection', rule: { senders: ['x.example'] }, api: { host: 'collection:' } },
+  };
+  const datasources = [{ adapter: 'phone' }, { adapter: 'shop' }, { adapter: 'mail-x' }, { adapter: 'gone' }];
+  const m = nativeDomains(datasources, adapters);
+  assert.equal(m.get('phone.example'), 'Example Phone');
+  assert.equal(m.get('shop.co.uk'), 'Example Shop');
+  assert.ok(!m.has('processor.example'), 'a cross-domain host is not the provider itself');
+  assert.ok(!m.has('unused.example'), 'a catalog source that is not installed covers nothing');
+  assert.ok(!m.has('x.example'), 'a mail-derived source is not a native integration');
+});
+
+test('proposals: providers covered by a native source are marked and sorted last', () => {
+  const idx = {
+    a: E('a', { from: 'facturas@mail.phone.example', fromName: 'Example Phone', subject: 'Tu factura 0001', attachment: { name: 'f.pdf' }, amount: 9, extraction: 'xml' }),
+    b: E('b', { from: 'billing@energy.example', subject: 'Invoice 0002', attachment: { name: 'f.pdf' }, amount: 5, extraction: 'xml' }),
+  };
+  const covered = new Map([['phone.example', 'Example Phone']]);
+  const ps = proposals(idx, { covered });
+  assert.equal(ps.length, 2, 'still proposed, so the user can choose to keep both');
+  assert.equal(ps[0].coveredBy, undefined);
+  assert.equal(ps[1].coveredBy, 'Example Phone', 'matched by registrable domain, whatever the subdomain');
+  assert.deepEqual(proposals(idx).map((p) => p.coveredBy), [undefined, undefined], 'nothing covered without the map');
+});
+
+// A payment platform mails on behalf of many merchants from its own domain (merchant name shown, a per-merchant
+// address). Grouping by domain would make one "provider" of all of them; each merchant must be its own proposal,
+// its rule naming its exact addresses, and only the platform's own mail counts as covered by a native source.
+test('proposals: a platform domain sending for several merchants splits per merchant, with exact-address rules', () => {
+  const inv = { attachment: { name: 'f.pdf' }, amount: 9, extraction: 'xml' };
+  const idx = {
+    p1: E('p1', { from: 'notifications@payhub.example', fromName: 'PayHub', subject: 'Your PayHub invoice 0001', ...inv }),
+    a1: E('a1', { from: 'invoice+statements+acct_aaa111@payhub.example', fromName: 'Alpha Widgets Limited', subject: 'Your receipt from Alpha Widgets #1001', ...inv }),
+    a2: E('a2', { from: 'receipts+acct_aaa111@payhub.example', fromName: 'Alpha Widgets Limited', subject: 'Your receipt from Alpha Widgets #1002', ...inv }),
+    b1: E('b1', { from: 'invoice+statements+acct_bbb222@payhub.example', fromName: 'Beta Cloud Limited', subject: 'Your receipt from Beta Cloud #77', ...inv }),
+    c1: E('c1', { from: 'billing@energy.example', fromName: 'Example Energy - billing', subject: 'Invoice 0002', ...inv }),
+    c2: E('c2', { from: 'no-reply@energy.example', fromName: 'Example Energy - no-reply', subject: 'Invoice 0003', ...inv }),
+  };
+  const ps = proposals(idx, { covered: new Map([['payhub.example', 'PayHub']]) });
+  const by = Object.fromEntries(ps.map((p) => [p.name, p]));
+  assert.deepEqual(Object.keys(by).sort(), ['Alpha Widgets Limited', 'Beta Cloud Limited', 'Example Energy - billing', 'PayHub'].sort(),
+    'one proposal per merchant; a shared legal suffix ("Limited") does not merge them; one company under two names stays one');
+  assert.deepEqual(by['Alpha Widgets Limited'].senders, ['invoice+statements+acct_aaa111@payhub.example', 'receipts+acct_aaa111@payhub.example']);
+  assert.equal(by['Alpha Widgets Limited'].via, 'payhub.example');
+  assert.deepEqual(by.PayHub.senders, ['payhub.example']);
+  assert.equal(by.PayHub.coveredBy, 'PayHub', "the platform's own mail is what its native source brings");
+  assert.equal(by['Alpha Widgets Limited'].coveredBy, undefined, 'a merchant is not covered by the platform source');
+  const rule = ruleFromChoice(by['Alpha Widgets Limited'], { accepted: by['Alpha Widgets Limited'].templates.map((t) => t.re) });
+  assert.ok(ruleMatches(rule, idx.a2));
+  assert.ok(!ruleMatches(rule, idx.b1) && !ruleMatches(rule, idx.p1), "a merchant's rule never sweeps in the others");
+});
+
+test('proposals: a company mailing under its own name from an unrelated domain is not a platform', () => {
+  const inv = { attachment: { name: 'f.pdf' }, amount: 9, extraction: 'xml' };
+  const idx = {
+    a: E('a', { from: 'facturas@mailer-host.example', fromName: 'Gamma Telecom', subject: 'Factura 0001', ...inv }),
+    b: E('b', { from: 'facturas@mailer-host.example', fromName: 'Gamma Telecom Clientes', subject: 'Factura 0002', ...inv }),
+  };
+  const ps = proposals(idx);
+  assert.equal(ps.length, 1);
+  assert.deepEqual(ps[0].senders, ['mailer-host.example']);
+  assert.equal(ps[0].via, undefined);
+});
