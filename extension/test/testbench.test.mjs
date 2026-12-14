@@ -158,3 +158,13 @@ test('contracts lists what a derived source found as contracts: id, label, invoi
   assert.deepEqual(r, { ok: true, contracts: [{ id: 'C-1234567', label: 'Contract C-1234567', aliases: ['C-1234567'], count: 4 }] });
   assert.equal((await makeTestbench(deps)('contracts', { datasource: 'nope' })).ok, false);
 });
+
+test('index runs a mailbox search and returns its result, or the error with where it was thrown', async () => {
+  const { deps } = fakeDeps({ indexCollection: async (id) => ({ status: 'ok', added: 3, total: 9, derived: [{ ds: 'd', new: 1 }] }) });
+  const r = await makeTestbench(deps)('index', { collection: 'gmail-x' });
+  assert.deepEqual(r, { ok: true, status: 'ok', added: 3, total: 9, derived: [{ ds: 'd', new: 1 }] });
+  const boom = new TypeError('x is not iterable'); boom.stack = 'TypeError: x is not iterable\n    at runCollection (chrome-extension://abc/src/lib/mailbox.js:60:5)';
+  const { deps: d2 } = fakeDeps({ indexCollection: async () => { throw boom; } });
+  const e = await makeTestbench(d2)('index', { collection: 'gmail-x' });
+  assert.equal(e.ok, false); assert.match(e.error, /not iterable/); assert.match(e.stack, /mailbox\.js:60/);
+});

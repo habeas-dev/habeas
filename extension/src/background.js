@@ -815,6 +815,7 @@ async function testbenchCall(cmd, args, origin) {
     version: chrome.runtime.getManifest().version, installType,
     getLog, getConfig, collectionDef, registrableDomain, hasSession, loadAuth, getRecords,
     webmails: Object.keys(COLLECTION_DEFS),
+    indexCollection: (id) => indexCollectionNow(id, { user: true }),
     sessionAll: () => chrome.storage.session.get(null),
     sessionRemove: (keys) => chrome.storage.session.remove(keys),
     sessionSet: (obj) => chrome.storage.session.set(obj),

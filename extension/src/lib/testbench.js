@@ -143,6 +143,12 @@ export function makeTestbench(deps) {
       return { ok: !!ok, trace };
     },
 
+    index: async ({ collection } = {}) => {
+      if (!deps.indexCollection) return fail('not available');
+      try { const r = await deps.indexCollection(collection); return { ok: r && r.status === 'ok', ...r }; }
+      catch (e) { return fail(String((e && e.message) || e), { stack: String((e && e.stack) || '').split('\n').slice(0, 6).join('\n') }); }
+    },
+
     reload: async () => { deps.later(() => deps.reload()); return { ok: true }; },
   };
 
