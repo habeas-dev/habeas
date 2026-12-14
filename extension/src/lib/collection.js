@@ -147,10 +147,16 @@ export function messagesFromDocs(def, docs) {
     const raw = d && (d._raw || d);
     const list = at(raw, mp.list);
     const thread = at(raw, def.api.list.detail.idPath);
+    // Some fields live only in the search list (Gmail's sender display name): join them in by message id.
+    const fl = mp.fromList;
+    const listed = new Map();
+    if (fl) for (const lm of [].concat(at(raw, fl.list) || [])) if (lm != null) listed.set(String(at(lm, fl.id)), lm);
     for (const m of Array.isArray(list) ? list : []) {
       const atts = at(m, mp.attachments);
+      const lm = fl ? listed.get(String(at(m, fl.key))) : null;
+      const pick = (k) => { const v = lm && fl.fields[k] ? at(lm, fl.fields[k]) : undefined; return v != null && v !== '' ? v : at(m, mp[k]); };
       out.push({
-        messageId: at(m, mp.messageId), from: at(m, mp.from), fromName: at(m, mp.fromName), to: at(m, mp.to),
+        messageId: at(m, mp.messageId), from: pick('from'), fromName: pick('fromName'), to: at(m, mp.to),
         subject: at(m, mp.subject), date: at(m, mp.date),
         html: pathAll(m, mp.html).filter((x) => typeof x === 'string').join('\n'),
         attachments: (Array.isArray(atts) ? atts : []).map((a) => ({ part: at(a, mp.attachment.part), name: at(a, mp.attachment.name), mime: at(a, mp.attachment.mime), size: at(a, mp.attachment.size) })),
@@ -187,7 +193,9 @@ export async function indexCollection({ def, collectionId, account, u = '0', aut
   const messages = messagesFromDocs(def, docs);
   const mailbox = { provider: def.id, account };
   const fresh = [];
+  const self = String(account || '').toLowerCase();
   for (const m of messages) {
+    if (self && String(m.from || '').toLowerCase() === self) continue; // the account's own mail is never an invoice it received
     const inRule = rules.some((r) => (r.senders || []).length && ruleMatches({ senders: r.senders }, { from: String(m.from || '').toLowerCase(), subject: m.subject }));
     const pdfFor = new Map();
     if (readPdf && inRule) {

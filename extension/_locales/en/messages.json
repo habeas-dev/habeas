@@ -4236,5 +4236,13 @@
   },
   "accounts_pick_sub_contract": {
     "message": "Only the invoices of the contracts you tick are shown and sent."
+  },
+  "mail_show_all": {
+    "message": "Show all $N$ suggestions",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
   }
 }

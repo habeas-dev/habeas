@@ -4236,5 +4236,13 @@
   },
   "accounts_pick_sub_contract": {
     "message": "Solo se muestran y se envían las facturas de los contratos que marques."
+  },
+  "mail_show_all": {
+    "message": "Ver las $N$ propuestas",
+    "placeholders": {
+      "n": {
+        "content": "$1"
+      }
+    }
   }
 }

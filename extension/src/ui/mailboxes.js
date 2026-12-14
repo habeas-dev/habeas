@@ -14,6 +14,9 @@ import { derivedSource, isDerived } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
 import { esc } from '../lib/esc.js';
 
+// The busiest providers first; a real mailbox gave 78 suggestions in a year, too many to list at once.
+const PROPOSALS_SHOWN = 15;
+let SHOW_ALL = false;
 const CATS = ['utility', 'energy', 'water', 'telecom', 'insurance', 'subscription', 'healthcare', 'education', 'transport', 'retail', 'marketplace', 'travel', 'government'];
 const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'provider';
 const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(); } catch (e) { return iso; } };
@@ -36,7 +39,8 @@ export async function renderMailboxes(root) {
   const connect = Object.values(COLLECTION_DEFS).filter((d) => !cols.some((c) => c.def === d.id))
     .map((d) => `<button class="primary" data-mail-connect="${esc(d.id)}">${esc(t('mail_connect', [d.name]))}</button>`).join(' ');
 
-  const propHtml = props.map((p, i) => `<div class="mprop" data-prop="${i}">
+  const shown = SHOW_ALL ? props : props.slice(0, PROPOSALS_SHOWN);
+  const propHtml = shown.map((p, i) => `<div class="mprop" data-prop="${i}">
       <div><b>${esc(p.name)}</b> <span class="muted">${esc(p.senders.join(', '))}</span></div>
       <div class="muted">${esc(t('mail_prop_counts', [String(p.candidates), String(p.total)]))}</div>
       <div class="msub">${esc(t('mail_subject_templates'))}</div>
@@ -60,9 +64,11 @@ export async function renderMailboxes(root) {
 
   root.innerHTML = `${boxes || `<p class="muted">${esc(t('mail_none'))}</p>`}<div class="toolbar">${connect}</div>
     <div class="subhead">${esc(t('mail_proposals'))}</div>${propHtml || `<p class="muted">${esc(t(cols.length ? 'mail_no_proposals' : 'mail_connect_first'))}</p>`}
+    ${props.length > shown.length ? `<button data-prop-all>${esc(t('mail_show_all', [String(props.length)]))}</button>` : ''}
     <div class="subhead">${esc(t('mail_sources'))}</div>${srcHtml || `<p class="muted">${esc(t('mail_no_sources'))}</p>`}`;
 
   const rerender = () => renderMailboxes(root);
+  const all = root.querySelector('[data-prop-all]'); if (all) all.onclick = () => { SHOW_ALL = true; rerender(); };
   root.querySelectorAll('[data-mail-connect]').forEach((b) => { b.onclick = async () => {
     const def = collectionDef(b.dataset.mailConnect);
     if (!(await requestCapturePermissions(def))) return; // user gesture: the host permission for the webmail

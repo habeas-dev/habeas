@@ -43,6 +43,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- Email invoices: the sender of each message is read from where Gmail really keeps it (the first version took the
+  reply-to address, missing in most mail), your own sent mail is never suggested as a provider, and the mailbox
+  search looks for PDFs and invoice words in subjects only, which cuts a year of mail from about 3,900 threads to
+  about 840.
 - Choosing accounts again after a card was replaced no longer hides the old card's documents.
 - **Send one document from its detail panel.** Opening a document now lists every destination that accepts
   it, says for each whether it already has the document or not yet, and offers "Send" or "Send again". The

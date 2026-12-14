@@ -1,8 +1,8 @@
 # The mailbox as a collection, and the sources derived from it — design
 
-> Status: **draft, agreed in discussion on 2026-12-14, not implemented.** Nothing here is shipped yet.
-> Where a point was verified against a real mailbox, it says so; everything else is a design decision
-> or an open question, and is marked as such.
+> Status: **phases 1–7 implemented on 2026-12-14 (extension 0.10.14.5 → 0.10.14.10), not yet released.**
+> Phase 8 (other webmails) waits for a signed-in session to verify against. See §14 for what was verified
+> on a real mailbox and what is still open.
 
 ## 1. Why
 
@@ -469,3 +469,45 @@ the Archive tab (`ui/archive.*`) where the user browses documents.
 - **Plantillas de asunto** (*Subject templates*). Each accepted subject on the confirmation screen,
   shown readable with `*` for the variable parts.
 - **Por asignar** (*To assign*). The tray of invoices whose contract is not clear.
+
+## 14. Implementation status (2026-12-14)
+
+**Done, test-first:**
+
+| Phase | Where |
+|---|---|
+| 1. Engine | `runtime/inventory.js`: `paging: "windows"`, JSON-template bodies, `list.vars`, batched `list.detail` |
+| 2. Index core | `lib/mailid.js`, `lib/collection.js`, `lib/derived.js`, `lib/saferegex.js`, derived branch in `adapters/validate.js` |
+| 3. Extraction | `lib/extract.js` (structured data, CII/UBL XML in the PDF, body and digital-PDF text; never OCR) |
+| 4. Gmail | `adapters/collections/gmail.js`, `lib/mailbox.js`, `lib/mailfetch.js`, background wiring, Settings → Mailboxes |
+| 5. Detection | `lib/mailrules.js` (scoring, subject templates, proposals, drift) |
+| 6. Contracts | `lib/contracts.js` (repetition, aggregates vs lineage, manual assignment), "To assign" tray |
+| 7. Consumers + catalog | query pointers carry the mail link and `docType: invoice`; catalog validator + schema accept derived sources; shipped regexes checked |
+
+**Verified on a real mailbox** (read-only, nothing stored; one year of mail):
+
+- **Cost of a scan.** The prefilter `filename:pdf OR subject:(invoice words)` matched 837 threads. Indexing them
+  took 49 requests. The first prefilter tried (`has:attachment` plus the words anywhere) matched about 3,900 and
+  was replaced.
+- **Message identity.** 1,040 of 1,041 messages carried a Message-ID.
+- **Sender position.** The From address is `d[10][16]`. The first mapping used `d[3]`, which is the Reply-To and
+  was missing in about 3 of 4 messages. The display name comes from the search list. Both are fixed and covered
+  by tests.
+- **One energy retailer.** All 25 invoices of the year were candidates, matching one subject template. All 25
+  carried an amount in the body. Discovery found exactly the 3 contracts the user has (13, 6 and 6 invoices),
+  labelled «Número de contrato», with none left to assign.
+- **Own mail.** The account's own sent mail appeared as a proposal. It is now excluded in the search
+  (`-from:me`) and in the indexer.
+
+**Open:**
+
+- **Phase 8.** Outlook/Hotmail, Yahoo and iCloud are to be verified once David signs in to each in the browser
+  (§3.4).
+- **Not yet tried end to end in the extension itself.** It needs the unpacked extension reloaded and Gmail
+  connected in Settings → Mailboxes.
+- **Live catalog.** The live catalog repo (`habeas-dev/sources`) still has the old validator and schema. Sync
+  them there before the first derived source is shared.
+- **Copying PDFs on a route.** A route from a derived source delivers records only. Copying the PDFs on
+  explicit request (§8.1) is not built.
+- **CID/hex-font PDFs.** These are read as "no text" (§9 open decision).
+- **WiZink.** The source could declare `groupNoun: "card"` in the catalog.

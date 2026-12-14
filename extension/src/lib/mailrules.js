@@ -71,16 +71,43 @@ function canMerge(a, b) {
 
 const domainOf = (from) => String(from || '').toLowerCase().split('@')[1] || '';
 
-// Proposals: candidate entries grouped per provider (by the sender's display name, folded — one provider often
-// mails from several domains — else by domain). Senders already covered by a rule, or dismissed, are left out.
-// Each proposal lists every subject template of that provider's mail, pre-ticking those made of candidates.
+// Registrable domain, approximately: the last two labels, or three under a second-level like co.uk / com.au.
+export function baseDomain(d) {
+  const p = String(d || '').toLowerCase().split('.').filter(Boolean);
+  if (p.length <= 2) return p.join('.');
+  const sl = p[p.length - 2];
+  return (p[p.length - 1].length === 2 && /^(co|com|org|net|gov|gob|ac|edu|or|ne)$/.test(sl)) ? p.slice(-3).join('.') : p.slice(-2).join('.');
+}
+// Display names that say nothing about WHO sends (they would merge unrelated companies).
+const GENERIC_NAME_WORDS = new Set(['billing', 'team', 'noreply', 'no', 'reply', 'no-reply', 'support', 'notifications', 'notification', 'info', 'service', 'services', 'customer', 'customers', 'accounts', 'account', 'invoices', 'invoice', 'receipts', 'payments', 'facturacion', 'facturas', 'factura', 'atencion', 'al', 'cliente', 'clientes', 'notificaciones', 'servicio', 'the', 'de', 'do', 'not', 'mailer', 'daemon', 'admin', 'hello', 'hola', 'contact', 'contacto', 'orders', 'pedidos']);
+const nameKey = (name) => {
+  const words = foldText(name).replace(/[^\p{L}\p{N} ]/gu, ' ').split(' ').filter(Boolean);
+  return words.length && words.some((w) => !GENERIC_NAME_WORDS.has(w)) ? words.join(' ') : '';
+};
+
+// Proposals: candidate entries grouped per provider. A provider is a connected set of sender base domains and
+// (non-generic) display names: one company mails from several domains under one name (Curenergía), or under
+// several names from one domain ("Pepe Energy - no-reply" / "Pepe Energy - billing"). Senders already covered
+// by a rule, or dismissed, are left out. Each proposal lists every subject template of that provider's mail,
+// pre-ticking those made of candidates.
 export function proposals(index, { rules = [], dismissed = [] } = {}) {
   const ruled = (e) => rules.some((r) => senderMatches(r.senders, e.from)) || dismissed.some((d) => senderMatches([d], e.from));
-  const groups = new Map();
+  const parent = new Map();
+  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const node = (x) => { if (!parent.has(x)) parent.set(x, x); return x; };
+  const union = (a, b) => { const ra = find(node(a)), rb = find(node(b)); if (ra !== rb) parent.set(ra, rb); };
+  const live = [];
   for (const e of Object.values(index || {})) {
     if (!e || e.gone || ruled(e)) continue;
-    const key = foldText(e.fromName) || domainOf(e.from);
-    if (!key) continue;
+    const dom = domainOf(e.from);
+    if (!dom) continue;
+    live.push(e);
+    const d = 'd:' + baseDomain(dom); node(d);
+    const n = nameKey(e.fromName); if (n) union(d, 'n:' + n);
+  }
+  const groups = new Map();
+  for (const e of live) {
+    const key = find('d:' + baseDomain(domainOf(e.from)));
     const g = groups.get(key) || { key, names: new Map(), senders: new Set(), entries: [] };
     g.entries.push(e);
     g.senders.add(domainOf(e.from));
@@ -93,11 +120,11 @@ export function proposals(index, { rules = [], dismissed = [] } = {}) {
     if (!cands.length) continue;
     const candSubjects = new Set(cands.map((e) => e.subject));
     const templates = induceTemplates(g.entries.map((e) => e.subject)).map((t) => {
-      const c = t.subjects.filter((s) => candSubjects.has(s)).length;
+      const c = t.subjects.filter((x) => candSubjects.has(x)).length;
       return { readable: t.readable, re: t.re, count: t.count, candidates: c, suggested: c * 2 >= t.count };
     });
-    const name = [...g.names.entries()].sort((a, b) => b[1] - a[1])[0];
-    out.push({ key: g.key, name: name ? name[0] : g.key, senders: [...g.senders].filter(Boolean), candidates: cands.length, total: g.entries.length, templates });
+    const named = [...g.names.entries()].sort((a, b) => (!!nameKey(b[0]) - !!nameKey(a[0])) || b[1] - a[1])[0];
+    out.push({ key: g.key, name: named && nameKey(named[0]) ? named[0] : g.key.slice(2), senders: [...g.senders].filter(Boolean).sort(), candidates: cands.length, total: g.entries.length, templates });
   }
   return out.sort((a, b) => b.candidates - a.candidates);
 }

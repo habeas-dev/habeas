@@ -9,15 +9,19 @@ const DAY = 24 * 3600 * 1000;
 const NOW = Date.now();
 // One Gmail message: [msgId, d] with d positions as in the definition.
 function gmsg({ id, from, name, subject, ts, html, msgid, atts = [] }) {
+  // As verified on a real session: the From address is d[10][16]; d[3] is the Reply-To, absent in most mail.
+  // The display name is NOT in the detail — it comes from the search list (see listMsg below).
   const d = [];
   d[0] = [[1, 'me@example.com', 'Me']];
-  d[3] = [[1, from, name]];
+  d[10] = []; d[10][16] = from;
   d[4] = subject;
   d[5] = [null, [[0, null, [null, html], 1]], 0];
   d[7] = msgid;
   d[13] = atts.map((a) => [[1, a.part, 1, [0, 'https://mail.google.com/mail/u/0?ui=2&attid=' + a.part, a.name, a.mime, a.size]], null, '', null, []]);
   d[16] = ts;
-  return [id, d];
+  const m = [id, d];
+  m.listMsg = [id, [1, from, name]];
+  return m;
 }
 const T = [
   { tid: 'thread-f:1', msgs: [gmsg({ id: 'msg-f:1', from: 'billing@energy.example', name: 'Example Energy', subject: 'Your invoice is ready', ts: NOW - 3 * DAY, html: '<p>Contract: 556677</p><p>Total: 40,10 €</p>', msgid: '<a1@mx.energy.example>', atts: [{ part: '0.1', name: 'inv.pdf', mime: 'application/pdf', size: 1234 }, { part: '0.2', name: 'logo.png', mime: 'image/png', size: 9 }] })] },
@@ -29,7 +33,7 @@ function fakeGmail(calls) {
     calls.push({ url, body: init && init.body, headers: init && init.headers });
     const body = init && init.body ? JSON.parse(init.body) : null;
     const reply = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
-    if (url.includes('/i/bv')) return reply([0, null, T.map((t) => [['subj', 'snip', NOW - DAY, t.tid, []], 0])]);
+    if (url.includes('/i/bv')) return reply([0, null, T.map((t) => [['subj', 'snip', NOW - DAY, t.tid, t.msgs.map((m) => m.listMsg)], 0])]);
     if (url.includes('/i/fd')) { const ids = body[0].map((x) => x[0]); return reply([0, T.filter((t) => ids.includes(t.tid)).map((t) => [t.tid, null, t.msgs])]); }
     return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
   };
@@ -41,7 +45,7 @@ test('accountOfTab: the signed-in account and its /u/N/ index come from the Gmai
 });
 
 test('messagesFromDocs maps Gmail positions to plain messages', () => {
-  const docs = [{ _raw: Object.assign([['s', 'n', NOW, 'thread-f:1', []], 0], { _detail: ['thread-f:1', null, T[0].msgs] }) }];
+  const docs = [{ _raw: Object.assign([['s', 'n', NOW, 'thread-f:1', T[0].msgs.map((m) => m.listMsg)], 0], { _detail: ['thread-f:1', null, T[0].msgs] }) }];
   const [m] = messagesFromDocs(gmail, docs);
   assert.equal(m.messageId, '<a1@mx.energy.example>');
   assert.equal(m.from, 'billing@energy.example');
@@ -66,7 +70,7 @@ test('indexCollection: search + batched detail through the engine, entries saved
   const bv = calls.filter((c) => c.url.includes('/i/bv'));
   assert.equal(bv.length, 1, 'one 60-day window');
   const q = JSON.parse(bv[0].body)[0][3];
-  assert.match(q, /has:attachment/, 'the prefilter is in the search');
+  assert.match(q, /filename:pdf/, 'the prefilter is in the search');
   assert.match(q, /from:\(energy\.example\)/, 'the senders of confirmed rules are searched too');
   assert.match(q, /after:\d{4}\/\d{2}\/\d{2} before:\d{4}\/\d{2}\/\d{2}$/);
   assert.ok(calls.some((c) => c.url.includes('/sync/u/0/i/fd')), 'detail fetched on the same account index');
@@ -90,7 +94,7 @@ test('indexCollection: a PDF is read (in memory) only for messages of a confirme
   const net = async (url, init) => {
     const reply = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
     calls.push(url);
-    if (url.includes('/i/bv')) return reply([0, null, noAmount.map((t) => [['s', 'n', NOW, t.tid, []], 0])]);
+    if (url.includes('/i/bv')) return reply([0, null, noAmount.map((t) => [['s', 'n', NOW, t.tid, t.msgs.map((m) => m.listMsg)], 0])]);
     return reply([0, noAmount.map((t) => [t.tid, null, t.msgs])]);
   };
   let saved = null;
@@ -194,4 +198,19 @@ test('fetchFromMailbox: resolves the Message-ID by one search in the signed-in t
   assert.equal(calls.at(-1).url, 'https://mail.google.com/mail/?authuser=me%40example.com&ui=2&view=att&th=thread-f%3A1&attid=0.1');
   await assert.rejects(fetchFromMailbox(record, { ...deps, getTab: async () => ({ title: 'x - other@example.com - Gmail', url: '' }) }), /otheraccount/);
   await assert.rejects(fetchFromMailbox(record, { ...deps, resolveNet: async () => null }), /notab/);
+});
+
+test("indexCollection: the account's own sent mail is never indexed (and Gmail is asked to leave it out)", async () => {
+  const own = [{ tid: 'thread-f:5', msgs: [gmsg({ id: 'msg-f:5', from: 'me@example.com', name: 'Me', subject: 'Re: invoice', ts: NOW - DAY, html: '<p>Total: 9,00 €</p>', msgid: '<s5@mx.example.com>', atts: [{ part: '0.1', name: 'mine.pdf', mime: 'application/pdf', size: 3 }] })] }, T[0]];
+  const calls = [];
+  const net = async (url, init) => {
+    const reply = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
+    calls.push({ url, body: init && init.body });
+    if (url.includes('/i/bv')) return reply([0, null, own.map((t) => [['s', 'n', NOW, t.tid, t.msgs.map((m) => m.listMsg)], 0])]);
+    return reply([0, own.map((t) => [t.tid, null, t.msgs])]);
+  };
+  let saved = null;
+  await indexCollection({ def: gmail, collectionId: 'c', account: 'me@example.com', u: '0', auth: {}, net, max: '60d', getIdx: async () => ({}), saveIdx: async (id, idx) => { saved = idx; } });
+  assert.match(JSON.parse(calls.find((c) => c.url.includes('/i/bv')).body)[0][3], /-from:me/);
+  assert.deepEqual(Object.values(saved).map((e) => e.from), ['billing@energy.example']);
 });

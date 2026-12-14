@@ -124,3 +124,20 @@ test('assignEntry: a manual assignment sticks and teaches the distinguishing tok
   assert.equal(r.index.x.contractBy, 'user');
   assert.ok(r.contracts.find((c) => c.id === 'B').aliases.includes('ZZ998877'));
 });
+
+test('proposals: one provider across display names of one domain, and across domains of one name; generic names never join', () => {
+  const idx = {};
+  const add = (id, from, fromName) => { idx[id] = E(id, { from, fromName, subject: 'Invoice ' + id, attachment: { name: 'x.pdf' }, amount: 1, extraction: 'text' }); };
+  add('p1', 'no-reply@power.example', 'Power Co - no-reply');
+  add('p2', 'facturas@mail.power.example', 'Power Co - billing');
+  add('c1', 'billing@clients-energy.example', 'Energía Uno');
+  add('c2', 'billing@energy-uno.example', 'Energia Uno');
+  add('g1', 'billing@cloud-a.example', 'Billing Team');
+  add('g2', 'billing@cloud-b.example', 'Billing Team');
+  const ps = proposals(idx);
+  const by = (d) => ps.find((p) => p.senders.includes(d));
+  assert.equal(by('power.example'), by('mail.power.example'), 'subdomains and display-name variants of one domain are one provider');
+  assert.equal(by('clients-energy.example'), by('energy-uno.example'), 'one display name across domains is one provider');
+  assert.notEqual(by('cloud-a.example'), by('cloud-b.example'), 'a generic name like "Billing Team" never merges two companies');
+  assert.equal(ps.length, 4);
+});
