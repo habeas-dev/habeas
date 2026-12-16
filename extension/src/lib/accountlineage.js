@@ -191,3 +191,21 @@ export function accountOfRecord(rec) {
   if (rec._schema === 'invoice@2' && rec.account) return String(rec.account.label || rec.account.id || '');
   return '';
 }
+
+// The name to SHOW for an account key stored on a record. A record keeps the account text it was listed with
+// (often a bare contract number), so a contract the user renamed afterwards would still show its number.
+// Matches the key against each contract's id, current label, aliases and the auto "<noun> <id>" label; falls
+// back to the parallel groups → groupLabels lists, then to the key itself. Display only: filters keep the key.
+export function accountName(ds, key) {
+  if (!key) return key == null ? '' : String(key);
+  const k = String(key);
+  for (const c of (ds && Array.isArray(ds.contracts) ? ds.contracts : [])) {
+    if (!c || !c.id) continue;
+    const id = String(c.id);
+    if (k === id || k === c.label || k.endsWith(' ' + id) || (c.aliases || []).map(String).includes(k)) return String(c.label || id);
+  }
+  const gs = ds && Array.isArray(ds.groups) ? ds.groups.map(String) : [];
+  const i = gs.indexOf(k);
+  if (i >= 0 && ds.groupLabels && ds.groupLabels[i]) return String(ds.groupLabels[i]);
+  return k;
+}

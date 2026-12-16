@@ -6,7 +6,7 @@
 //   C  the root "Everything" is an INDEX of sources, not a merged timeline
 //   D  a selection mode for batch actions
 import { accNoticeHtml, accountNoticeText } from './accnotice.js';
-import { isGroupVisible, applyPick, decidePending, accountOfRecord } from '../lib/accountlineage.js';
+import { isGroupVisible, applyPick, decidePending, accountOfRecord, accountName } from '../lib/accountlineage.js';
 import { chrome } from '../lib/ext.js';
 import { sinkLabel } from '../lib/sinklabel.js';
 import { getConfig, saveConfig } from '../lib/config.js';
@@ -185,6 +185,9 @@ const dsForBase = (base) => (CFG.datasources || []).find((d) => d.id === base) |
 // A card that merely vanished from the site (re-issued under a new number) is never hidden: lib/accountlineage.js.
 const groupAllowed = (ds, group) => isGroupVisible(ds, group);
 const accOf = accountOfRecord;
+// The account as the user names it now (a contract renamed after its documents were stored shows its new name).
+const dsOfBase = (base) => { const s = INDEX.find((x) => x.base === base); return s ? s.ds : null; };
+const accShown = (r) => accountName(dsOfBase(r.base), accOf(r.record));
 // The captured session for a source (merged across sibling hosts sharing its registrable domain).
 const getAuth = (adapter) => loadAuth(adapter);
 // The effective GROUPED adapter (a bank with accounts): the base if it declares api.groups, else the first
@@ -386,7 +389,11 @@ const NO_ACCOUNT = '__habeas_no_account__'; // sentinel ACCOUNT = documents in a
 // Accounts of a source: from the currently-loaded docs when available, else the cached list (so the tree shows
 // accounts instantly on open, before this source's documents finish loading).
 function accountsOf(base) {
-  const fromDocs = [...new Set(CURDOCS.filter((r) => r.base === base).map((r) => accOf(r.record)).filter(Boolean))].sort();
+  // One bucket per account AS NAMED NOW: a renamed contract whose documents carry both its number and its name
+  // is a single entry, not two.
+  const ds = dsOfBase(base); const byName = new Map();
+  for (const r of CURDOCS) { if (r.base !== base) continue; const a = accOf(r.record); if (a && !byName.has(accountName(ds, a))) byName.set(accountName(ds, a), a); }
+  const fromDocs = [...byName.values()].sort((x, y) => accountName(ds, x).localeCompare(accountName(ds, y)));
   if (fromDocs.length) return fromDocs;
   const s = INDEX.find((x) => x.base === base);
   return (s && s.accounts && s.accounts.length) ? s.accounts.slice() : [];
@@ -395,7 +402,7 @@ function hasUngrouped(base) { return CURDOCS.some((r) => r.base === base && !acc
 // Selectable buckets in the account tree = the real accounts + a "No account" bucket when there are docs with
 // no associated account (so they're reachable, not hidden by the multi-account gate).
 function bucketsOf(base) { const a = accountsOf(base); return hasUngrouped(base) ? [...a, NO_ACCOUNT] : a; }
-const accLabel = (a) => (a === NO_ACCOUNT ? t('archive_no_account') : a);
+const accLabel = (a, ds) => (a === NO_ACCOUNT ? t('archive_no_account') : accountName(ds, a));
 function renderRail() {
   const rail = $('#rail');
   // No "Everything" root and no "All accounts" subnode: a source node IS its "all accounts" view (clicking it
@@ -408,7 +415,7 @@ function renderRail() {
       const buckets = bucketsOf(s.base);
       if (buckets.length > 1) {
         html += '<div class="subtree">';
-        for (const a of buckets) html += `<button class="subnode${ACCOUNT === a ? ' on' : ''}${a === NO_ACCOUNT ? ' none' : ''}" data-acc="${esc(a)}"><span class="sd"></span>${esc(accLabel(a))}</button>`;
+        for (const a of buckets) html += `<button class="subnode${ACCOUNT === a ? ' on' : ''}${a === NO_ACCOUNT ? ' none' : ''}" data-acc="${esc(a)}"><span class="sd"></span>${esc(accLabel(a, s.ds))}</button>`;
         html += '</div>';
       }
     }
@@ -566,9 +573,9 @@ function visibleDocs() {
   const q = ($('#q').value || '').trim().toLowerCase();
   return CURDOCS.filter((r) => {
     if (ACCOUNT === NO_ACCOUNT) { if (accOf(r.record)) return false; } // the "No account" bucket
-    else if (ACCOUNT && accOf(r.record) !== ACCOUNT) return false;
+    else if (ACCOUNT && accOf(r.record) !== ACCOUNT && accShown(r) !== accountName(dsOfBase(r.base), ACCOUNT)) return false;
     if (!q) return true;
-    return [titleOf(r.record), r.record.date, r.record.type, catLabel(r.record.category), accOf(r.record)].join(' ').toLowerCase().includes(q);
+    return [titleOf(r.record), r.record.date, r.record.type, catLabel(r.record.category), accOf(r.record), accShown(r)].join(' ').toLowerCase().includes(q);
   });
 }
 function groupDocs(docs) {
@@ -721,7 +728,7 @@ function cardHtml(r) {
   // the number of shares — right on the card. Gated to investment records so a receipt's `type` never leaks here.
   const isInv = isInvestmentRec(r.record);
   const sub = [dstr, country, isInv ? esc(sideLabel(r.record)) : '', isInv ? esc(unitsLabel(r.record)) : '',
-    accOf(r.record) && ACCOUNT === '' ? esc(accOf(r.record)) : ''].filter(Boolean).join(' · ');
+    accOf(r.record) && ACCOUNT === '' ? esc(accShown(r)) : ''].filter(Boolean).join(' · ');
   return `<button class="dcard${PICKED.has(r.internalId) ? ' picked' : ''}" data-i="${i}">
     <span class="chk" role="checkbox" aria-checked="${PICKED.has(r.internalId) ? 'true' : 'false'}" aria-label="${esc(t('archive_select_doc'))}">✓</span>
     <span class="tile ${c.f}">${c.i}</span>
@@ -736,7 +743,7 @@ function openDrawer(r) {
   const c = catOf(r.record.category);
   $('#dw-tile').className = 'tile ' + c.f; $('#dw-tile').textContent = c.i;
   $('#dw-title').textContent = titleOf(r.record);
-  $('#dw-sub').textContent = [dateLong(r.record.date), accOf(r.record)].filter(Boolean).join(' · ');
+  $('#dw-sub').textContent = [dateLong(r.record.date), accShown(r)].filter(Boolean).join(' · ');
   const mv = money(r.record);
   const isInv = isInvestmentRec(r.record);
   const rows = [];
@@ -750,7 +757,7 @@ function openDrawer(r) {
     const isin = r.record.instrument && r.record.instrument.isin; if (isin) rows.push(['ISIN', String(isin)]);
   }
   if (r.record.category) rows.push([t('archive_field_category'), catLabel(r.record.category)]);
-  if (accOf(r.record)) rows.push([t('archive_field_account'), accOf(r.record)]);
+  if (accOf(r.record)) rows.push([t('archive_field_account'), accShown(r)]);
   const cp = nameOf(r.record.counterparty) || nameOf(r.record.description); if (cp) rows.push([t('archive_field_concept'), cp]);
   if (r.record.type && !isInv) rows.push([t('archive_field_type'), String(r.record.type)]);
   // WHERE this lives. The card only carried it in a tooltip, and the drawer showed it implicitly, as one

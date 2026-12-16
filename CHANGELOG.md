@@ -50,6 +50,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **A contract you rename now shows its new name in the Archive.** Under the provider, in each document and
+  in search, the Archive showed the contract number its documents were stored with, even after you named it.
 - **PDFs from Gmail open.** Gmail hands the file over from another of its addresses, which the Gmail tab could not
   read, so opening an invoice from the Archive always failed. Habeas now fetches it itself. Invoices whose
   amount is only in the attached PDF can now have it read when searching your email too.
