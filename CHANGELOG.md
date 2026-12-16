@@ -50,6 +50,11 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
+- **Fewer false contracts in providers found in your email.** A number shared only by an invoice and its
+  receipt (one per month, as with some online services), the card you paid with, a copyright year range or a
+  tax id (yours or the company's) no longer becomes a contract. The account behind invoice numbers like
+  ABCD1234-0007 is recognised instead, and the false contracts already saved go away at the next search, except
+  the ones you renamed or filed an invoice under.
 - **A contract you rename now shows its new name in the Archive.** Under the provider, in each document and
   in search, the Archive showed the contract number its documents were stored with, even after you named it.
 - **PDFs from Gmail open.** Gmail hands the file over from another of its addresses, which the Gmail tab could not

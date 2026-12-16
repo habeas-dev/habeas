@@ -11,7 +11,25 @@
 import { isDateLike } from './extract.js';
 
 const MIN_KEY_LENGTH = 6;
-const tokensOf = (e) => new Set([...(e.tokens || []), ...((e.pairs || []).map((p) => p.value))].filter((t) => String(t).length >= MIN_KEY_LENGTH && !isDateLike(t))); // a period is never a key, even in an index built before it was excluded
+// Identifiers that recur but never name a contract: a copyright year range ("1999-2026"), the card a bill was
+// paid with ("Visa-4242"), and a Spanish tax id (DNI, NIE, CIF) — the issuer's or the customer's, a party.
+const YEAR_RANGE = /^(19|20)\d{2}\s*[-–/]\s*(19|20)\d{2}$/;
+const CARD = /^(visa|mastercard|master card|maestro|amex|american express|discover)[\s-]*(\*+|x+|ending in )?\s*\d{4}$/i;
+const TAX_ID = /^(\d{8}-?[A-Z]|[XYZ]-?\d{7}-?[A-Z]|[ABCDEFGHJNPQRSUVW]-?\d{7}-?[0-9A-J])$/i;
+const notAKey = (t) => YEAR_RANGE.test(t) || CARD.test(t) || TAX_ID.test(t);
+// An invoice number "<customer prefix>-<sequence>" (QWERTY77-0004, as billing platforms number per customer):
+// the prefix is the account and is offered as a token of its own.
+const INVOICE_PREFIX = /^([A-Z0-9]*[A-Z][A-Z0-9]*)-\d{3,6}$/;
+const prefixOf = (t) => { const m = INVOICE_PREFIX.exec(t); return m && m[1].length >= MIN_KEY_LENGTH ? m[1] : null; };
+const tokensOf = (e) => {
+  const raw = [...(e.tokens || []), ...((e.pairs || []).map((p) => p.value))].map(String);
+  const all = [...raw, ...raw.map(prefixOf).filter(Boolean)];
+  return new Set(all.filter((t) => t.length >= MIN_KEY_LENGTH && !isDateLike(t) && !notAKey(t))); // a period is never a key, even in an index built before it was excluded
+};
+// A token whose invoices all fall within a couple of weeks names ONE charge (an invoice and its receipt, a
+// payment and its notice), not a contract that bills period after period.
+const ONE_CHARGE_DAYS = 15;
+const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5;
 
 // entries: the invoices of ONE provider (entries matching its rule). Returns
 //   { contracts: [{ id, label, aliases, lineage?, count }], assign: { entryId: contractId }, ambiguous: [entryId], customer: [token] }
@@ -37,7 +55,9 @@ export function discoverContracts(entries) {
     bySig.set(sig, g);
   }
   const span = (set) => { const ds = [...set].map((i) => es[i].date || '').filter(Boolean).sort(); return [ds[0] || '', ds[ds.length - 1] || '']; };
-  const groups = [...bySig.values()].map((g) => ({ ...g, span: span(g.set) })).sort((a, b) => b.set.size - a.set.size);
+  const groups = [...bySig.values()].map((g) => ({ ...g, span: span(g.set) }))
+    .filter((g) => !(g.span[0] && g.span[1] && days(g.span[0], g.span[1]) <= ONE_CHARGE_DAYS))
+    .sort((a, b) => b.set.size - a.set.size);
   const subsetOf = (a, b) => [...a].every((x) => b.has(x));
   const picked = [];
   for (const g of groups) {
@@ -64,9 +84,11 @@ export function discoverContracts(entries) {
   }
   // No group at all, but a labelled identifier in every invoice: one contract only.
   if (!out.contracts.length) {
-    const lab = out.customer.find((t) => labelOf.has(t));
+    // …or the customer prefix every invoice number carries.
+    const prefixes = new Set(es.flatMap((e) => [...(e.tokens || []), ...((e.pairs || []).map((p) => p.value))].map((t) => prefixOf(String(t))).filter(Boolean)));
+    const lab = out.customer.find((t) => labelOf.has(t)) || out.customer.find((t) => prefixes.has(t));
     if (lab) {
-      out.contracts.push({ id: lab, label: `${labelOf.get(lab)} ${lab}`, aliases: [lab], count: N });
+      out.contracts.push({ id: lab, label: labelOf.has(lab) ? `${labelOf.get(lab)} ${lab}` : lab, aliases: [lab], count: N });
       out.customer = out.customer.filter((t) => t !== lab);
       for (const e of es) out.assign[e.id] = lab;
     }

@@ -128,8 +128,14 @@ export async function updateContracts(deps) {
     const found = discoverContracts(mine);
     // A date taken for a contract by an earlier build (a billing period repeated in an invoice and its receipt) goes,
     // and so does filing under it — except where the user put an invoice there themselves.
-    const known = (ds.contracts || []).filter((k) => !isDateLike(k.id));
-    const dropped = new Set((ds.contracts || []).filter((k) => isDateLike(k.id)).map((k) => k.id));
+    // Likewise a contract this discovery no longer supports (one charge's number, a card, a tax id), unless the
+    // user named it or filed an invoice under it: those are theirs.
+    const supported = (k) => found.contracts.some((f) => f.id === k.id || (f.aliases || []).includes(k.id) || (f.lineage || []).includes(k.id));
+    const named = (k) => k.label && k.label !== k.id && !String(k.label).endsWith(' ' + k.id);
+    const userFiled = new Set(mine.filter((e) => e.contractBy === 'user' && e.contract).map((e) => e.contract));
+    const stale = (k) => isDateLike(k.id) || (!supported(k) && !named(k) && !userFiled.has(k.id));
+    const known = (ds.contracts || []).filter((k) => !stale(k));
+    const dropped = new Set((ds.contracts || []).filter(stale).map((k) => k.id));
     if (dropped.size) for (const c of cols) for (const [id, e] of Object.entries(idxs[c.id])) if (e && dropped.has(e.contract) && e.contractBy !== 'user') { const { contract, ...rest } = e; idxs[c.id] = { ...idxs[c.id], [id]: rest }; }
     const { contracts, idMap } = mergeContracts(known, found.contracts);
     const assign = {}; for (const [id, c] of Object.entries(found.assign)) assign[id] = idMap[c] || c;
