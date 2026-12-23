@@ -113,6 +113,15 @@ export function reconcileGroups({ live, allowIds, allowLabels, seen, storedLabel
 export function isGroupVisible(ds, label) {
   if (!label) return true;
   const g = String(label);
+  // A mail source's contract goes by several texts: its id, its name, and the name with the id's last digits (how
+  // the account selection labels it). An invoice may carry any of them, so the contract itself is what is judged.
+  const c = contractOf(ds, g);
+  if (c) {
+    const id = String(c.id), name = String(c.label || id), tail = /\d{4}$/.exec(id);
+    const forms = new Set([g, id, name, ...(tail ? [`${name} ${tail[0]}`] : [])]);
+    if ((ds.groupsHidden || []).some((h) => forms.has(String(h)))) return false;
+    if ((ds.groups || []).map(String).includes(id) || (ds.groupLabels || []).some((l) => forms.has(String(l)))) return true;
+  }
   if (ds && Array.isArray(ds.groupsHidden)) return !ds.groupsHidden.map(String).includes(g);
   const labels = ds && Array.isArray(ds.groupLabels) ? ds.groupLabels.map(String) : [];
   if (!labels.length) return true;
@@ -199,13 +208,17 @@ export function accountOfRecord(rec) {
 export function accountName(ds, key) {
   if (!key) return key == null ? '' : String(key);
   const k = String(key);
-  for (const c of (ds && Array.isArray(ds.contracts) ? ds.contracts : [])) {
-    if (!c || !c.id) continue;
-    const id = String(c.id);
-    if (k === id || k === c.label || k.endsWith(' ' + id) || (c.aliases || []).map(String).includes(k)) return String(c.label || id);
-  }
+  const c = contractOf(ds, k);
+  if (c) return String(c.label || c.id);
   const gs = ds && Array.isArray(ds.groups) ? ds.groups.map(String) : [];
   const i = gs.indexOf(k);
   if (i >= 0 && ds.groupLabels && ds.groupLabels[i]) return String(ds.groupLabels[i]);
   return k;
+}
+
+// The contract (of a source found in the email) that an account text refers to, or null.
+function contractOf(ds, key) {
+  const k = String(key);
+  return (ds && Array.isArray(ds.contracts) ? ds.contracts : []).find((c) => c && c.id
+    && (k === String(c.id) || k === c.label || k.endsWith(' ' + c.id) || (c.aliases || []).map(String).includes(k))) || null;
 }
