@@ -103,7 +103,7 @@ export function mergeContracts(known, found) {
   const out = (known || []).map((c) => ({ ...c }));
   const idMap = {};
   for (const f of found || []) {
-    const hit = out.find((k) => k.id === f.id || (f.lineage || []).includes(k.id) || (f.aliases || []).includes(k.id));
+    const hit = out.find((k) => k.id === f.id || (f.lineage || []).includes(k.id) || (f.aliases || []).includes(k.id) || (k.aliases || []).includes(f.id));
     if (hit) {
       idMap[f.id] = hit.id;
       hit.aliases = [...new Set([...(hit.aliases || []), ...(f.aliases || []), ...(f.id !== hit.id ? [f.id] : [])])];
@@ -111,6 +111,22 @@ export function mergeContracts(known, found) {
     } else { out.push({ id: f.id, label: f.label, aliases: f.aliases || [f.id], ...(f.lineage ? { lineage: f.lineage } : {}) }); idMap[f.id] = f.id; }
   }
   return { contracts: out, idMap };
+}
+
+// Contracts that carry the same name are one contract: the user naming several alike is how they say so (an
+// earlier build made one contract per invoice of a single account). The first keeps its id — it is the one in the
+// account selection — and learns the others' aliases. Returns { contracts, moved: { goneId: keptId } }.
+export function collapseSameName(contracts) {
+  const byName = new Map(), out = [], moved = {};
+  for (const c of contracts || []) {
+    const name = String(c.label || c.id).trim().toLowerCase();
+    const kept = byName.get(name);
+    if (!kept) { const k = { ...c }; byName.set(name, k); out.push(k); continue; }
+    moved[c.id] = kept.id;
+    kept.aliases = [...new Set([...(kept.aliases || []), c.id, ...(c.aliases || [])])];
+    if (c.lineage) kept.lineage = [...new Set([...(kept.lineage || []), ...c.lineage])];
+  }
+  return { contracts: out, moved };
 }
 
 // For every enabled derived source: rediscover its contracts over the union of the indexes, keep what the user
@@ -137,8 +153,12 @@ export async function updateContracts(deps) {
     const known = (ds.contracts || []).filter((k) => !stale(k));
     const dropped = new Set((ds.contracts || []).filter(stale).map((k) => k.id));
     if (dropped.size) for (const c of cols) for (const [id, e] of Object.entries(idxs[c.id])) if (e && dropped.has(e.contract) && e.contractBy !== 'user') { const { contract, ...rest } = e; idxs[c.id] = { ...idxs[c.id], [id]: rest }; }
-    const { contracts, idMap } = mergeContracts(known, found.contracts);
-    const assign = {}; for (const [id, c] of Object.entries(found.assign)) assign[id] = idMap[c] || c;
+    const merged = mergeContracts(known, found.contracts);
+    const { contracts, moved } = collapseSameName(merged.contracts);
+    const keptId = (c) => moved[c] || c;
+    const mineIds = new Set(mine.map((e) => e.id));
+    if (Object.keys(moved).length) for (const c of cols) for (const [id, e] of Object.entries(idxs[c.id])) if (e && mineIds.has(id) && moved[e.contract]) idxs[c.id] = { ...idxs[c.id], [id]: { ...e, contract: moved[e.contract] } };
+    const assign = {}; for (const [id, c] of Object.entries(found.assign)) assign[id] = keptId(merged.idMap[c] || c);
     for (const c of cols) {
       let next = applyContracts(idxs[c.id], { assign });
       next = assignByAliases(next, contracts, (e) => ruleMatches(adapter.rule, e));

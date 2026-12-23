@@ -25,5 +25,9 @@ NOTES FOR REVIEW
 - No telemetry, no analytics, no developer server. Data goes only to the destination the user picks.
 - Broad host access (https://*/*) is OPTIONAL and never granted at install: it is requested at runtime,
   one origin at a time, with the user's click, only when they add a source for a site not built in.
+- Email is OPTIONAL and off by default. In Settings > Mailboxes the user can connect their own Gmail,
+  Outlook.com, Yahoo Mail or iCloud Mail. Habeas then reads invoice-looking messages inside the user's own
+  session and keeps a local index (sender, subject, date, attachment name, figures), never the message text.
+  It never sends, deletes or changes email. unlimitedStorage exists only for that local index.
 - Open source, AGPL-3.0: https://github.com/habeas-dev/habeas
 - Privacy policy: https://habeas.dev/privacy.html

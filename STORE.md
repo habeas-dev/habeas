@@ -379,7 +379,7 @@ how the CWS retry looked green for days while uploading nothing.
 | `cookies` | Clear a source's own session cookies when the site itself corrupts them and its login page stops loading, so the user can sign in again. Scoped to that source's domain. |
 | `webRequest` | Observe response headers of the user's own document downloads (record mode, and detecting a login page that fails with a telltale status). Observation only — nothing is blocked, redirected or modified. |
 | `alarms` | Wake the extension at the times the user scheduled their own syncs for. |
-| `unlimitedStorage` | Keep the local index of the user's own mailbox (which messages are invoices, never their content) in the browser. Three years of email outgrow the default 10 MB, and the search then cannot be saved. Nothing leaves the device. |
+| `unlimitedStorage` | Keep the local index of the user's own mailbox, if they connect one: sender, subject, date, attachment name and invoice figures, never the message text. Three years of email outgrow the default 10 MB, and the search then cannot be saved. The index never leaves the device. |
 | `storage` | Save the user's settings, a delivery ledger (to avoid re-downloading), and a local activity log on the device. Session tokens live in `storage.session` (memory only, cleared on close). |
 | `identity` | Google Drive destination only: `launchWebAuthFlow` OAuth to the user's **own** Drive, `drive.file` scope (only files the extension creates). |
 | `notifications` | Notify the user when new documents were synced (auto mode). |
@@ -391,7 +391,10 @@ how the CWS retry looked green for days while uploading nothing.
 **Data usage disclosures (Chrome "Privacy practices"):**
 - The extension handles the user's **own** data and delivers it **only** to a destination the user
   selects. It is **not** sent to the developer. **No** data is sold or used for purposes unrelated to
-  the single purpose. **No** creditworthiness/lending use. Personal communications are not accessed.
+  the single purpose. **No** creditworthiness/lending use.
+- **Personal communications: YES since 0.11.0** — tick it in the dashboard. Only if the user connects a mailbox
+  (Gmail, Outlook.com, Yahoo Mail, iCloud Mail): invoice-looking messages are read in the browser to find amounts
+  and invoice/contract numbers; a local index is kept, the message text is not; nothing is sent, deleted or changed.
 - Google user data (Drive): used solely to upload the user's exported documents to their own Drive;
   not transferred to third parties; not used for ads or model training. Complies with the Google API
   Services User Data Policy (Limited Use).

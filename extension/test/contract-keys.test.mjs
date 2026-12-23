@@ -81,3 +81,30 @@ test('updateContracts drops stale per-charge contracts an earlier build saved, b
   for (const k of ['i1', 'r1', 'i3']) assert.equal(store.g[k].contract, 'ZXCVBN42', k);
   assert.equal(store.g.u.contract, 'KEEPME01', 'the user\'s own filing stays');
 });
+
+test('contracts the user gave the same name are one contract, and stay one after a rename and a new search', async () => {
+  const mk = (id, d, tok, contract, by) => ({ id, from: 'billing@saas.example', subject: 'Receipt', date: d, tokens: [tok], pairs: [], contract, ...(by ? { contractBy: by } : {}) });
+  const idx = {};
+  for (let m = 1; m <= 3; m++) {
+    idx[`a${m}`] = mk(`a${m}`, `2026-0${m}-03`, `ZXCVBN42-000${m}`, `3141-000${m}`, m === 2 ? 'user' : null);
+    idx[`b${m}`] = mk(`b${m}`, `2026-0${m}-09`, `POIUYT88-000${m}`, `2718-000${m}`);
+  }
+  const store = { g: idx };
+  const saas = derivedSource({ id: 'mail-saas', name: 'S', service: 'saas.example', rule: { senders: ['saas.example'] } });
+  const c = (id, label, tok) => ({ id, label, aliases: [id, tok] });
+  const cfg = { collections: [{ id: 'g' }], datasources: [{ id: 'mail-saas', adapter: 'mail-saas', enabled: true, groups: ['3141-0001', '2718-0001'], contracts: [
+    ...[1, 2, 3].map((m) => c(`3141-000${m}`, 'ZXCVBN42', `ZXCVBN42-000${m}`)), ...[1, 2, 3].map((m) => c(`2718-000${m}`, 'POIUYT88', `POIUYT88-000${m}`))] }] };
+  const ds = cfg.datasources[0];
+  const run = () => updateContracts({ cfg, adapters: { 'mail-saas': saas }, getIdx: async (id) => store[id], saveIdx: async (id, x) => { store[id] = x; }, saveDs: async (id, patch) => { Object.assign(ds, patch); } });
+  await run();
+  assert.deepEqual(ds.contracts.map((x) => [x.id, x.label]), [['3141-0001', 'ZXCVBN42'], ['2718-0001', 'POIUYT88']], 'the first one of each name survives, so it is still in the account selection');
+  for (const k of ['a1', 'a2', 'a3']) assert.equal(store.g[k].contract, '3141-0001', k);
+  assert.equal(store.g.a2.contractBy, 'user', 'what the user filed is still theirs');
+  assert.equal(store.g.b3.contract, '2718-0001');
+  // Renamed: the next search must not bring the account back as a second contract.
+  ds.contracts = ds.contracts.map((x) => (x.id === '3141-0001' ? { ...x, label: 'Personal' } : x));
+  store.g.a4 = mk('a4', '2026-04-03', 'ZXCVBN42-0004');
+  await run();
+  assert.deepEqual(ds.contracts.map((x) => x.label), ['Personal', 'POIUYT88']);
+  assert.equal(store.g.a4.contract, '3141-0001', 'the next invoice files itself');
+});

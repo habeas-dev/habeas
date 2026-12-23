@@ -87,7 +87,7 @@
       </nav>
       <!-- toc:end -->
       <div class="doccol">
-<p class="updated">Last updated: 8 August 2026</p>
+<p class="updated">Last updated: 23 December 2026</p>
 
     <p><strong>Habeas</strong> is a free, open-source (AGPL-3.0) browser extension that helps you extract
       <em>your own</em> personal data — receipts, invoices, card and investment records — from services that
@@ -109,6 +109,15 @@
       <li><strong>Extension settings</strong> you create (which sources/destinations are enabled), a delivery
         ledger (to avoid re-downloading), and a local activity log — stored on your device
         (<code>storage.local</code>) and never sent anywhere by Habeas.</li>
+      <li><strong>Your email, only if you connect a mailbox</strong> (Gmail, Outlook.com, Yahoo Mail or iCloud
+        Mail). It is off until you turn it on in Settings → Mailboxes and grant access to that site. Habeas then
+        searches your mailbox, through your own open session, for messages that carry a PDF or look like an
+        invoice, and reads them in your browser to find the amount, the currency and the invoice or contract
+        number. It keeps an <strong>index on your device</strong>: sender, subject, date, attachment name, and
+        those figures and numbers. <strong>The text of your messages is never stored</strong>, and attachments stay
+        in your mailbox until you open one or send it to a destination. Habeas only reads: it never sends, deletes
+        or changes any message. After you connect a mailbox, Habeas searches it again when you open it, and may
+        briefly open it in a background tab to renew the session. Removing the mailbox in Settings stops this.</li>
     </ul>
     <p><strong>Habeas never reads, stores, transmits, or autofills the credentials you log in with.</strong> You
       log in yourself, including any MFA. There is no background scraping while you are away.</p>

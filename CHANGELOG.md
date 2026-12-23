@@ -10,17 +10,15 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-23
+
 ### Added
 - **A testbench for development builds.** If you load Habeas unpacked and turn on the switch in Settings →
   Advanced, a test page served on your own machine (`npm run testbench`) can run checks against your real
   session, such as opening a PDF from your email after the session has expired. It can also name a webmail directly
   when no mailbox is configured for it. It reports why a document could not be downloaded. Store installs never offer it.
-- **Sources can page a search by date ranges and ask for each item's details in a second step.** This is
-  groundwork for reading invoices that arrive by email; it also lets future sources describe services whose
-  answers are lists of values rather than named fields.
-- **Groundwork for invoices kept in your email.** Habeas can now keep an index of a mailbox without copying any
-  file, identify each message by its standard Message-ID, and present a provider found there as a source of its
-  own, with its contracts as accounts. Nothing is visible yet.
+- **Sources can page a search by date ranges and ask for each item's details in a second step.** Sources can also
+  describe services whose answers are lists of values rather than named fields.
 - **Reading amounts from invoices without guessing.** Habeas reads the amount, currency and invoice number from
   the data some emails carry, from the electronic invoice inside a PDF (Factur-X, ZUGFeRD, UBL), or from the text
   of the email and of digital PDFs, in any language. Scanned PDFs are never read: they keep their place in the
@@ -33,6 +31,12 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   stay apart). Invoices whose contract is unclear wait in «To assign». If a provider changes the wording of its
   subjects, the new ones are offered to you instead of being dropped. Cuéntamo's «What is this?» finds these
   invoices like any other document.
+- **While it searches your email, Habeas says what it is doing**: renewing the session, how many messages it has
+  found and how far back it has gone, and which invoice it is reading. If the mailbox session has expired, it
+  renews it by itself in a background tab. Providers you already download directly are set aside, so they are not
+  duplicated, and shops that bill through a platform such as Stripe are suggested one by one.
+- **Your email stays yours.** Mailboxes are off until you connect one. The text of your messages is never stored,
+  the index stays on your device, and Habeas never sends, deletes or changes any message.
 - **Outlook.com, Yahoo Mail and iCloud Mail too.** Settings → Mailboxes can also connect Outlook (outlook.live.com),
   Yahoo Mail and iCloud Mail, with the same index, suggestions and contracts as Gmail. Their invoices open from
   your own mailbox tab, and a connected mailbox is searched again whenever you open it.
@@ -50,66 +54,18 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - The account selector now lists the cards the site no longer shows, so you know their history is still there.
 
 ### Fixed
-- **Fewer false contracts in providers found in your email.** A number shared only by an invoice and its
-  receipt (one per month, as with some online services), the card you paid with, a copyright year range or a
-  tax id (yours or the company's) no longer becomes a contract. The account behind invoice numbers like
-  ABCD1234-0007 is recognised instead, and the false contracts already saved go away at the next search, except
-  the ones you renamed or filed an invoice under.
-- **A contract you rename now shows its new name in the Archive.** Under the provider, in each document and
-  in search, the Archive showed the contract number its documents were stored with, even after you named it.
-- **PDFs from Gmail open.** Gmail hands the file over from another of its addresses, which the Gmail tab could not
-  read, so opening an invoice from the Archive always failed. Habeas now fetches it itself. Invoices whose
-  amount is only in the attached PDF can now have it read when searching your email too.
-- **A renewed Gmail session is used everywhere at once.** After renewing an expired session, opening a PDF could
-  still be refused, because the search kept the old session details it had stored for itself.
-- **A large mailbox can be searched again.** Searching three years of email could fill the browser's storage
-  for the extension, and the search then failed without a word, as if it had never run. Habeas now asks the browser
-  for unlimited local storage, clears the index of a mailbox that is no longer connected, and says why a search
-  failed if it does.
-- **Months are no longer taken for contracts.** Providers that repeat the billing month in an invoice and its
-  receipt (Cloudways, DigitalOcean) ended up with one "contract" per month, such as 2026-04. Those go away on the
-  next update, and the invoices filed under them return to the list.
-- **Connected mailboxes, schedules and email rules no longer disappear.** Saving a copy of your setup to the
-  archive rebuilt this browser's settings from that copy, which only holds sources, destinations and routes, so
-  everything else was lost. A lost Gmail mailbox is also why renewing its session never worked. If your mailbox
-  is gone from Settings → Mailboxes, connect it again.
+- **Schedules no longer disappear.** Saving a copy of your setup to the archive rebuilt this browser's settings
+  from that copy, which only holds sources, destinations and routes, so everything else was lost. If one of your
+  schedules is missing, create it again.
 - **Changes made while your setup is being copied to the archive are no longer undone.** Copying it to a cloud
-  archive takes a few seconds, and settings saved meanwhile (such as the contracts found after searching your
-  email) were overwritten with the older copy.
-- **Gmail's session is picked up reliably.** Habeas only noticed it while its background worker happened to be
-  awake, so after a while (or a reload) it had nothing to use. The Gmail page itself now hands it over, and the
-  session renewal runs where it can see the result, putting what it needs into its own tab directly. It waits up
-  to a minute (Gmail ignores searches until it has started up), and each renewal leaves its steps in the activity log.
-- **Habeas renews your mailbox's session by itself.** Right after the extension reloads, or when the session has
-  expired, opening an invoice or searching the mailbox used to fail with an error code. Habeas now opens the
-  mailbox briefly in a background tab to pick up a fresh session (for Gmail, by running a search in that tab),
-  closes it, and carries on; your own tab is never reloaded. Only if that fails does it ask you to reload the tab.
-- **Invoices from your email are filed under their contract in the Archive**, with the contract's name exactly as
-  you gave it. Stripe's fee invoices are now filed by account too.
-- **Viewing an invoice PDF straight from Gmail works.** Habeas asked Gmail for the attachment in a form it refuses;
-  it now asks for the exact message, which also picks the right one in a conversation that has replies or forwards.
-- **Invoices found in your email now reach the Archive.** A source created from a mailbox listed nothing, because
-  its contracts were saved in a shape the rest of Habeas did not expect. Sources already created are repaired on
-  their own, and a source that fails to list now says so in the activity log.
-- Email invoices: the sender of each message is read from where Gmail really keeps it (the first version took the
-  reply-to address, missing in most mail), your own sent mail is never suggested as a provider, and the mailbox
-  search looks for PDFs and invoice words in subjects only, which cuts a year of mail from about 3,900 threads to
-  about 840.
+  archive takes a few seconds, and settings saved meanwhile were overwritten with the older copy.
+- Stripe's fee invoices are now filed by account in the Archive.
 - Choosing accounts again after a card was replaced no longer hides the old card's documents.
 - **Send one document from its detail panel.** Opening a document now lists every destination that accepts
   it, says for each whether it already has the document or not yet, and offers "Send" or "Send again". The
   panel refreshes with the new state once the send finishes.
 
 ### Changed
-- **Finding invoices in your email shows its progress.** Settings → Mailboxes now says what it is doing while it
-  works: renewing the mailbox session, how many messages it has found and how far back it has gone, which
-  invoice it is reading out of how many, and when it is sorting them by provider and contract.
-- **Mailboxes no longer suggest providers you already download directly.** If a source you have installed
-  already brings in a provider's invoices, its mail is set aside at the end of the suggestions, with a note that
-  creating a mail source for it as well may duplicate them. It stays available for invoices only the mail still has.
-- **Merchants that bill through a payment platform are suggested one by one.** Receipts that Stripe and similar
-  services send on behalf of different shops used to be lumped together as one provider; each shop is now its own
-  suggestion, and a source created for one never picks up another's receipts.
 - Regular expressions that sources carry as data are now checked when a source is installed, so a shared source
   cannot freeze the extension with a pattern that takes forever to evaluate.
 - **The Archive's selection checkboxes are always visible**, on every document and every group heading.
