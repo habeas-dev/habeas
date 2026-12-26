@@ -337,7 +337,7 @@ function page({ lang, meta, full, entry, siblings, isBeta }) {
       <ul class="changelog">
 ${shown.map((e) => `        <li class="rev"><span class="ver">${esc(String(e.version))}</span> — ${esc(noteIn(e.changes))}</li>`).join('\n')}
       </ul>
-${log.length > HISTORY_MAX ? `      <p class="lead"><a href="${L.cat}#${esc(meta.id)}">${esc(t.historyMore)} →</a></p>\n` : ''}` : '';
+${log.length > HISTORY_MAX ? `      <p class="lead"><a href="${t.cat}#${esc(meta.id)}">${esc(t.historyMore)} →</a></p>\n` : ''}` : '';
 
   // Only ever what each person themselves supplied. Never derived from git, a PR author or a handoff —
   // publishing someone's name is theirs to consent to. The name is the link so the sentence reads as a
@@ -737,7 +737,7 @@ ${sections}
     <h2>${esc(t.teachH)}</h2>
     <p>${t.teachBody}</p>
 
-    <p style="margin-top:32px"><a href="${L.cat}">${esc(t.indexAll)} →</a></p>
+    <p style="margin-top:32px"><a href="${t.cat}">${esc(t.indexAll)} →</a></p>
   </main>
 </body>
 </html>
