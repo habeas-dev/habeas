@@ -3,18 +3,21 @@
 // said, never guessed. Pure.
 
 export const FOREIGN_TOLERANCE = 0.1; // the shop's rate, the card's rate and their fees rarely agree to the cent
-const MAX_DAYS = 400, MAX_CURRENCIES = 60, MAX_AGE_DAYS = 7;
+const MAX_DAYS = 130, MAX_CURRENCIES = 60, MAX_BYTES = 128 * 1024, MAX_AGE_DAYS = 7;
 export const isoCurrency = (c) => { const s = String(c || '').trim().toUpperCase(); return /^[A-Z]{3}$/.test(s) ? s : ''; };
 
-// { base, days: { 'YYYY-MM-DD': { USD: units of base for 1 USD } } }, or undefined when unusable for that charge.
+// { base, days: { 'YYYY-MM-DD': { USD: units of base for 1 USD } } }, or undefined when unusable for that charge. Over any
+// limit the whole lot is dropped, and the search goes on without rates: half a table would look like a full one.
 export function sanitizeRates(raw, currency) {
   const base = isoCurrency(raw && raw.base);
   if (!base || base !== isoCurrency(currency) || !raw.days || typeof raw.days !== 'object') return undefined;
+  if (Object.keys(raw.days).length > MAX_DAYS || Object.values(raw.days).some((r) => r && typeof r === 'object' && Object.keys(r).length > MAX_CURRENCIES)) return undefined;
+  try { if (new TextEncoder().encode(JSON.stringify(raw)).length > MAX_BYTES) return undefined; } catch (e) { return undefined; }
   const days = {};
-  for (const day of Object.keys(raw.days).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().slice(-MAX_DAYS)) {
+  for (const day of Object.keys(raw.days).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) {
     const row = raw.days[day];
     if (!row || typeof row !== 'object') continue;
-    const ok = Object.entries(row).filter(([c, v]) => /^[A-Z]{3}$/.test(c) && typeof v === 'number' && isFinite(v) && v > 0).slice(0, MAX_CURRENCIES);
+    const ok = Object.entries(row).filter(([c, v]) => /^[A-Z]{3}$/.test(c) && typeof v === 'number' && isFinite(v) && v > 0);
     if (ok.length) days[day] = Object.fromEntries(ok);
   }
   return Object.keys(days).length ? { base, days } : undefined;

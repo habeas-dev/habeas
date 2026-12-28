@@ -54,8 +54,10 @@ test('rates are kept only when sound and in the currency of the charge', () => {
   assert.deepEqual(sanitizeRates(rates, 'EUR'), rates);
   assert.equal(sanitizeRates(rates, 'USD'), undefined); assert.equal(sanitizeRates(rates, undefined), undefined); assert.equal(sanitizeRates('x', 'EUR'), undefined);
   assert.deepEqual(sanitizeRates({ base: 'eur', days: { '2026-08-14': { USD: 0.9, usd: 2, GBP: 0, CHF: -1, JPY: '1', AUD: Infinity, LONG: 1 }, yesterday: { USD: 1 }, '2026-08-15': 'x', '2026-08-16': {} } }, 'eur'), { base: 'EUR', days: { '2026-08-14': { USD: 0.9 } } });
-  const many = Object.fromEntries(Array.from({ length: 900 }, (_, i) => [new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10), { USD: 1 }]));
-  assert.equal(Object.keys(sanitizeRates({ base: 'EUR', days: many }, 'EUR').days).length, 400);
+  const code = (i) => String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26), 65);
+  const send = (days, curs, pad = '') => sanitizeRates({ base: 'EUR', pad, days: Object.fromEntries(Array.from({ length: days }, (_, i) => [new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), Object.fromEntries(Array.from({ length: curs }, (_, j) => [code(j), 1.2345]))])) }, 'EUR');
+  assert.equal(Object.keys(send(130, 1).days).length, 130); assert.equal(Object.keys(send(1, 60).days['2026-01-01']).length, 60); assert.ok(send(81, 34), 'the largest real request');
+  for (const over of [send(131, 1), send(1, 61), send(1, 1, 'x'.repeat(128 * 1024))]) assert.equal(over, undefined, 'over a limit: none of them, not some');
   assert.deepEqual(sanitizeQuery({ currency: 'EUR', rates }).rates, rates); assert.equal(sanitizeQuery({ currency: 'EUR' }).rates, undefined);
 });
 
