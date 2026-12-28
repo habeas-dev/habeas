@@ -124,8 +124,10 @@ export function makeShardedStore(prim) {
     if (legacy && legacy.items) await saveSource(id, mergeItems(legacy, [], meta)); // one-time split of the legacy blob
     const byPeriod = {};
     for (const e of entries) { if (!e || e.internalId == null) continue; const p = periodOf(e); (byPeriod[p] || (byPeriod[p] = [])).push(e); }
+    // Read together (each may be a network round trip), written one at a time: services refuse simultaneous writes.
+    const curs = Object.fromEntries(await Promise.all(Object.keys(byPeriod).map(async (p) => [p, await prim.readShard(id, p).catch(() => null)])));
     for (const [p, es] of Object.entries(byPeriod)) {
-      const cur = (await prim.readShard(id, p).catch(() => null)) || { items: {} };
+      const cur = curs[p] || { items: {} };
       const merged = mergeItems({ meta: {}, items: cur.items || {} }, es, null);
       await prim.writeShard(id, p, { items: merged.items });
     }

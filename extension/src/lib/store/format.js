@@ -46,6 +46,15 @@ export function keepKnown(next, prev) {
   const has = (x) => Array.isArray(x.items) && x.items.length > 0;
   return Array.isArray(prev.items) && !has(r) && (has(prev) || r.items === undefined) ? { ...r, items: prev.items } : r;
 }
+// Does `rec` (read back from a destination) say anything the archived record does not already say? Empty fields and the
+// index's own `pdf` mark do not count, nor does a coarser date.
+export function addsTo(stored, rec) {
+  if (!stored) return true;
+  const flat = (v) => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] != null && v[k] !== '').map((k) => [k, flat(v[k])])) : v);
+  const same = (a, b) => JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+  return Object.entries(rec).some(([k, v]) => k !== 'pdf' && v != null && v !== '' && !same(v, stored[k])
+    && !(k === 'date' && String(stored.date || '').startsWith(String(v))));
+}
 function mergeEntry(a, b) {
   if (isSuperseded(a) && !isSuperseded(b)) return cleanEntry(a); // permanent: never revived by a later write
   const [next, prev] = ts(b) >= ts(a) ? [b, a] : [a, b];

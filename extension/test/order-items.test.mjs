@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { listSourceInto } from '../src/runtime/lister.js';
 import { setBackend, getRecords, putItems } from '../src/lib/store.js';
-import { mergeItems } from '../src/lib/store/format.js';
+import { mergeItems, addsTo } from '../src/lib/store/format.js';
 import { makeShardedStore } from '../src/lib/store/sharded.js';
 import { adoptDetailMeta, bakeLearned } from '../src/sinks/format.js';
 import { writeToSink } from '../src/sinks/sinks.js';
@@ -143,4 +143,13 @@ test('the Amazon source asks for it, and the definition is valid', () => {
   const a = JSON.parse(readFileSync(new URL('../../sources-repo/sources/amazon.json', import.meta.url), 'utf8'));
   assert.equal(a.api.detail.onList, true); assert.deepEqual(validateAdapter(a).errors || [], []);
   assert.ok(!validateAdapter({ ...a, api: { ...a.api, detail: { ...a.api.detail, onList: 'yes' } } }).ok);
+});
+
+test('recovering skips what the archive already has: only a record that says something else is written', () => {
+  const stored = { internalId: '1', date: '2026-03-04', total: 5, store: { name: 'X', address: null }, extra: { a: 1, b: [2] }, items: [{ name: 'Taza' }] };
+  assert.equal(addsTo(stored, { store: { address: null, name: 'X' }, pdf: true, extra: { b: [2], a: 1 }, total: 5, date: '2026-03-04', internalId: '1', number: null }), false, 'the same, in another order, with the manifest\'s own mark');
+  assert.equal(addsTo(stored, { internalId: '1', date: '2026-03-04', total: 6 }), true);
+  assert.equal(addsTo(stored, { internalId: '1', date: '2026-03-04', total: 5, paymentMethod: 'Visa' }), true);
+  assert.equal(addsTo(stored, { internalId: '1', date: '2026', total: null }), false, 'a bare one adds nothing');
+  assert.equal(addsTo(undefined, { internalId: '1' }), true, 'one that is not in the archive');
 });

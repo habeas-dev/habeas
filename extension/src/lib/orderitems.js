@@ -49,7 +49,7 @@ export async function learnItems({ docs, kept, ask, save, signal, onProgress, ma
       d.record.items = [];
     }
     pending.push({ internalId: d.internalId, record: bakeLearned(d) }); learned++;
-    if (pending.length >= 40) await flush();
+    if (pending.length >= 100) await flush();
     return true;
   };
 

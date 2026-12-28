@@ -27,6 +27,7 @@ import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
 import { recordDelivered, putItems, getRecords, archivedIds, readRange } from './lib/store.js';
 import { learnItems, lacksItems } from './lib/orderitems.js';
+import { addsTo } from './lib/store/format.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -1032,8 +1033,9 @@ async function reconcileFromDelivered(ds, adapter) {
         const dirHandle = sink.type === 'local-folder' ? await getHandle('dir:' + sink.id).catch(() => null) : undefined;
         recs = await readSinkRecords(sink, { service, source: sk, dirHandle });
       } catch (e) { continue; }
-      const better = (recs || []).filter(isRichRecord);
-      if (!better.length) { setStatus(t('reconcile_reading_none', [label])); continue; }
+      const have = new Map((await getRecords(sk).catch(() => [])).map((r) => [String(r.internalId), r]));
+      const rich = (recs || []).filter(isRichRecord), better = rich.filter((r) => addsTo(have.get(String(r.internalId)), r)); // rewriting what is already there took minutes
+      if (!rich.length) { setStatus(t('reconcile_reading_none', [label])); continue; }
       // step 2: write-through in chunks so the status counter advances and the open Archive patches cards live.
       const CHUNK = 40;
       for (let i = 0; i < better.length; i += CHUNK) {

@@ -16,6 +16,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   For the ones you already have, "Refresh" or "Recover data from destination" reads them from the files saved in your
   destinations, without asking Amazon again. Websites that receive your records are not sent the article names.
 
+### Changed
+- **"Recover data from destination" is much faster** when the archive is in the cloud: it only rewrites what changes.
+
 ### Fixed
 - **Listing a source again no longer loses details.** A full re-scan could replace an order's exact date and total with
   the year alone, which is all Amazon's list gives.

@@ -189,3 +189,20 @@ test('clearSource removes the whole source (shards + legacy); it stops being lis
   assert.equal(await s.loadSource('x'), null);
   assert.deepEqual(await s.listSources(), []);
 });
+
+test('appending to many months reads them together, and still writes one at a time', async () => {
+  const files = {}; let reading = 0, maxRead = 0, writing = 0, maxWrite = 0;
+  const pause = () => new Promise((r) => setTimeout(r, 5));
+  const s = makeShardedStore({
+    readShard: async (i, n) => { maxRead = Math.max(maxRead, ++reading); await pause(); reading--; return files[n] ? structuredClone(files[n]) : null; },
+    writeShard: async (i, n, o) => { maxWrite = Math.max(maxWrite, ++writing); await pause(); writing--; files[n] = structuredClone(o); },
+    removeShard: async (i, n) => { delete files[n]; }, listShardNames: async () => Object.keys(files).filter((n) => n !== '_meta'), listSourceIds: async () => ['a'], readLegacy: async () => null, removeLegacy: async () => {},
+  });
+  const e = (id, date) => ({ internalId: id, at: '2026-01-01', record: { internalId: id, date } });
+  await s.appendItems('a', [e('0', '2026'), e('x', '2026')]);
+  await s.appendItems('a', ['01', '02', '03', '04'].map((m, i) => e(String(i), `2026-${m}-02`)));
+  assert.ok(maxRead >= 4, 'reads go together'); assert.equal(maxWrite, 1, 'writes do not');
+  const all = (await s.loadSource('a')).items;
+  assert.equal(Object.keys(all).length, 5); assert.equal(all[0].record.date, '2026-01-02');
+  assert.deepEqual(Object.keys(files['2026'].items), ['x'], 'and what got a real date leaves the year file');
+});
