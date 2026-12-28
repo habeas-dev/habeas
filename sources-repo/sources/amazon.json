@@ -183,8 +183,8 @@
     {
       "version": "2026-12-28",
       "changes": {
-        "en": "New orders bring the names of their articles, their exact date and their total as soon as they are collected (needs the next Habeas version; earlier ones work as before).",
-        "es": "Los pedidos nuevos traen el nombre de sus artículos, su fecha exacta y su importe nada más recogerlos (necesita la próxima versión de Habeas; las anteriores funcionan como hasta ahora)."
+        "en": "New orders bring the names of their articles, their exact date and their total as soon as they are collected (needs Habeas 0.11.4 or later; earlier versions work as before).",
+        "es": "Los pedidos nuevos traen el nombre de sus artículos, su fecha exacta y su importe nada más recogerlos (necesita Habeas 0.11.4 o posterior; las versiones anteriores funcionan como hasta ahora)."
       }
     },
     {

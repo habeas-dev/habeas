@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.4] — 2026-12-28
+
 ### Added
 - **Orders show what you bought.** The Archive names each Amazon order by its articles ("USB cable and 2 more"), and you
   can find an order by any of them, there and when an app asks what a charge was. New orders bring them on their own.
