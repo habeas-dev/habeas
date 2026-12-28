@@ -312,11 +312,13 @@ async function hydrateIndex() {
 // Refresh ONLY the current source in place: recompute its stored docs + its own tree count/date and re-render,
 // WITHOUT re-hydrating (re-counting) every other source. A single-source action (Refresh, Save, Send, Accounts)
 // must never make the whole tree flash throbbers. Reserve buildIndex()+hydrateIndex() for Sync-all / reinstalls.
-async function reloadCurrent() {
-  if (!CUR) return;
-  const keys = (await listSources()).filter((k) => String(k).split(':')[0] === CUR);
-  await loadDocs(CUR);
-  const s = INDEX.find((x) => x.base === CUR);
+// `base` = the source the action was about: the user may be looking at another one by the time it ends, and then only
+// its entry in the tree is brought up to date.
+async function reloadCurrent(base = CUR) {
+  if (!base) return;
+  const keys = (await listSources()).filter((k) => String(k).split(':')[0] === base);
+  if (CUR === base) await loadDocs(base);
+  const s = INDEX.find((x) => x.base === base);
   if (s) {
     s.keys = keys;
     // Resolve the datasource by THIS entry's own base — never the live `CUR`, which a fast source-switch can flip
@@ -331,7 +333,7 @@ async function reloadCurrent() {
     patchMeta(s);
     saveCache(); // keep the cache fresh after a single-source refresh
   }
-  renderRail(); renderDocs();
+  renderRail(); if (CUR === base) renderDocs();
 }
 function patchMeta(s) {
   const q = '[data-src="' + ((window.CSS && CSS.escape) ? CSS.escape(s.base) : s.base) + '"]';
@@ -339,6 +341,8 @@ function patchMeta(s) {
   document.querySelectorAll('.node' + q + ' .cnt').forEach((el) => { el.textContent = s.count == null ? '' : String(s.count); });
 }
 
+// → true when the documents were put on screen's list; false when the user moved to another source meanwhile. CURDOCS only
+// ever holds documents of CUR: they are what gets sent and filed, under CUR's name.
 async function loadDocs(base, { cachedOnly = false } = {}) {
   const keys = (await listSources()).filter((k) => String(k).split(':')[0] === base);
   const entry = INDEX.find((x) => x.base === base) || {};
@@ -373,9 +377,12 @@ async function loadDocs(base, { cachedOnly = false } = {}) {
     }
   }
   rows.sort((a, b) => ((a.record.date || '') < (b.record.date || '') ? 1 : -1));
+  if (CUR !== base) return false;
   CURDOCS = rows;
   PENDING_FMT = pendingFmt;
+  return true;
 }
+async function showCurrent() { if (await loadDocs(CUR)) { renderRail(); renderDocs(); } }
 function enrich(r, k) {
   if (!k) return r;
   const out = { ...r };
@@ -899,10 +906,10 @@ async function deliver(sinkId, opts = {}) {
   finally {
     chrome.storage.onChanged.removeListener(onStatus);
     endOp();
-    await reloadCurrent(); // just this source — not a full-tree re-hydrate
+    await reloadCurrent(entry.base); // just this source — not a full-tree re-hydrate
     // Docs already delivered (ledger-skipped, so no exts recorded this run) would keep showing "PDF?" until a
     // manual scan. Resolve them now: probe the retrievable destination for the formats each doc actually has.
-    if (PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
+    if (CUR === entry.base && PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }
 }
 // Pull NEW documents for the current source into the store — no destination. The Archive becomes self-sufficient:
@@ -955,7 +962,7 @@ async function refreshSource(mode) {
   } finally {
     endOp();
     const b = $('#refresh'); if (b) { b.disabled = false; b.classList.remove('spin'); }
-    await reloadCurrent(); // just this source — not a full-tree re-hydrate
+    await reloadCurrent(entry.base); // just this source — not a full-tree re-hydrate
   }
 }
 // "Load from store": re-read the current source from the local canonical store and re-render — no network.
@@ -993,7 +1000,7 @@ async function scanDocFormats(entry, r, caches) {
 async function scanFormats() {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds || !entry.adapter) { $('#astatus').textContent = t('archive_reconcile_nods'); return; }
   const meta = await getDocMeta(entry.base).catch(() => ({}));
-  const docs = CURDOCS.filter((r) => r.delivered.length && !(meta[r.internalId] && Array.isArray(meta[r.internalId].exts)));
+  const docs = CURDOCS.filter((r) => r.base === entry.base && r.delivered.length && !(meta[r.internalId] && Array.isArray(meta[r.internalId].exts)));
   if (!docs.length) { $('#astatus').textContent = t('archive_scan_none'); return; }
   const aborter = new AbortController();
   beginOp(() => { try { aborter.abort(); } catch (e) {} });
@@ -1009,7 +1016,7 @@ async function scanFormats() {
     }
   } finally {
     endOp();
-    await loadDocs(CUR); renderDocs(); // re-render so buttons reflect the scanned formats
+    if (CUR === entry.base && await loadDocs(entry.base)) renderDocs(); // re-render so buttons reflect the scanned formats
     $('#astatus').textContent = t('archive_scan_ok', [String(n)]);
   }
 }
@@ -1020,7 +1027,7 @@ async function reconcileDates() {
   chrome.storage.onChanged.addListener(onStatus);
   try {
     const r = await sendOp({ type: 'habeas:reconcile', datasource: entry.ds.id }, { onRetry: (n, m) => { $('#astatus').textContent = t('op_retrying', [String(n), String(m + 1)]); } });
-    if (r && r.ok) { await reloadCurrent(); $('#astatus').textContent = r.upgraded ? t('archive_reconcile_ok', [String(r.upgraded)]) : t('archive_reconcile_none'); }
+    if (r && r.ok) { await reloadCurrent(entry.base); $('#astatus').textContent = r.upgraded ? t('archive_reconcile_ok', [String(r.upgraded)]) : t('archive_reconcile_none'); }
     else $('#astatus').textContent = t('archive_reconcile_err', [(r && r.error) || 'error']);
   } catch (e) { $('#astatus').textContent = t('archive_reconcile_err', [(e && e.message) || String(e)]); }
   finally { chrome.storage.onChanged.removeListener(onStatus); }
@@ -1140,7 +1147,7 @@ async function onPickCountry() {
   await saveConfig(cfg); CFG = cfg;
   await buildIndex();
   if (!INDEX.find((x) => x.base === CUR)) { CUR = null; renderIndex(); } // this instance's country was un-chosen
-  else { await loadDocs(CUR); renderRail(); renderDocs(); }
+  else { await showCurrent(); }
   hydrateIndex();
 }
 // Multi-select: pick the countries a brand source is installed for (each becomes its own instance). Uses the
@@ -1188,8 +1195,8 @@ async function onManageAccounts(opts = {}) {
   if (opts.reload === false) return true; // caller (refreshSource) will list + reload
   // The allow-list changed what's visible → refresh index + docs. If the current account was dropped, reset it.
   await buildIndex();
-  if (ACCOUNT && d && d.groupLabels && d.groupLabels.length && !d.groupLabels.includes(ACCOUNT)) ACCOUNT = '';
-  if (CUR) { await loadDocs(CUR); renderRail(); renderDocs(); }
+  if (CUR === entry.base && ACCOUNT && d && d.groupLabels && d.groupLabels.length && !d.groupLabels.includes(ACCOUNT)) ACCOUNT = '';
+  if (CUR) { await showCurrent(); }
   hydrateIndex();
   return true;
 }
@@ -1200,13 +1207,15 @@ async function sendSelected(sinkId, opts = {}) {
 }
 // The one send path, for the selection bar (the picked documents) and the detail panel (one document).
 async function sendDocs(sinkId, rows, opts = {}) {
-  const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) return;
+  // The source is the documents' own, never just the one on screen.
+  const base = rows.length ? rows[0].base : CUR;
+  const entry = INDEX.find((x) => x.base === base); if (!entry || !entry.ds || rows.some((r) => r.base !== base)) return;
   const sink = (CFG.sinks || []).find((s) => s.id === sinkId); if (!sink) return;
   // Pass the picked docs' RECORDS (which THIS page already read from the archive) to the background — so it
   // doesn't have to re-read the store, which the service worker can't always do (a Dropbox/folder-backed archive
   // isn't readable from the background the way it is from a page). The background just fetches files + delivers.
   const reopen = $('#drawer').classList.contains('on') && rows.length === 1 ? rows[0].internalId : null;
-  const docs = rows.map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '' }));
+  const docs = rows.map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '', ds: r.dsId }));
   if (!docs.length) { $('#astatus').textContent = t('nothing_selected'); return; }
   beginOp(() => chrome.runtime.sendMessage({ type: 'habeas:stop' })); // Stop → abort the background op
   $('#astatus').textContent = t('archive_sending_n', [String(docs.length)]);
@@ -1226,12 +1235,12 @@ async function sendDocs(sinkId, rows, opts = {}) {
   finally {
     chrome.storage.onChanged.removeListener(onStatus);
     endOp();
-    PICKED.clear(); SELECTING = false;
-    await reloadCurrent(); // just this source — not a full-tree re-hydrate
+    if (CUR === entry.base) { PICKED.clear(); SELECTING = false; }
+    await reloadCurrent(entry.base); // just this source — not a full-tree re-hydrate
     // Sent from the detail panel → show it again with the destinations' fresh state.
     if (reopen != null) { const again = CURDOCS.find((x) => x.internalId === reopen); if (again) openDrawer(again); }
     // Resolve any still-"PDF?" cards (ledger-skipped docs got no exts this run) by probing the retrievable sink.
-    if (PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
+    if (CUR === entry.base && PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }
 }
 
@@ -1272,6 +1281,7 @@ function markPicked(card, on) {
 // ---- navigation ----
 async function openSource(base) {
   CUR = base; ACCOUNT = ''; SELECTING = false; PICKED.clear();
+  CURDOCS = []; PENDING_FMT = 0; docsSeq++; closeDrawer(); // nothing of the previous source stays within reach
   $('#main').innerHTML = loadingPane(); // until we know whether there is anything cached to show
   renderRail();
 
@@ -1286,9 +1296,9 @@ async function openSource(base) {
     if (CURDOCS.length) { pickGroupMode(base); renderRail(); renderDocs(); }
   } catch (e) { /* no cache is simply the old behaviour */ }
 
-  await loadDocs(base);
+  const mine = await loadDocs(base);
+  if (!mine) return; // navigated away mid-load
   REFRESHING = false;
-  if (CUR !== base) return; // navigated away mid-load
   const entry = INDEX.find((x) => x.base === base);
   // Default grouping: by month for banks OR any source with a single category (grouping by category would be one
   // useless bucket — e.g. Amazon is all "marketplace"); by category when the source spans several (Carrefour).
@@ -1414,7 +1424,7 @@ function wire() {
     (async () => {
       ADAPTERS = await getAdapters(); CFG = await getConfig(); RETRIEVABLE = (CFG.sinks || []).filter((s) => isRetrievable(s));
       await buildIndex();
-      if (CUR && INDEX.some((x) => x.base === CUR)) { await loadDocs(CUR); renderRail(); renderDocs(); } else { renderRail(); renderIndex(); }
+      if (CUR && INDEX.some((x) => x.base === CUR)) { await showCurrent(); } else { renderRail(); renderIndex(); }
       hydrateIndex();
     })().catch(() => {});
   });
@@ -1434,7 +1444,7 @@ async function onSync() {
   finally {
     chrome.storage.onChanged.removeListener(onStatus);
     b.disabled = false; endOp();
-    await buildIndex(); if (CUR) { await loadDocs(CUR); renderRail(); renderDocs(); } else { renderRail(); renderIndex(); } hydrateIndex();
+    await buildIndex(); if (CUR) { await showCurrent(); } else { renderRail(); renderIndex(); } hydrateIndex();
   }
 }
 

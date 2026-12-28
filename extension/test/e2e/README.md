@@ -96,3 +96,6 @@ fictional and in English. The source is never shipped in the extension nor publi
 `npm run e2e:firefox` runs the search window and `show-document` in a real, headless **Firefox** (the one installed,
 or `FIREFOX=/path/to/firefox`), over WebDriver BiDi and with a throwaway profile. Firefox lets no outside tool open an
 extension page, so the test copy of the extension opens the one used for seeding by itself.
+
+`npm run e2e:archive` changes source in the Archive while another one is still loading: nothing may be shown, sent or
+filed under the wrong source. `E2E_HEADLESS` and `E2E_CHROMIUM` work as above.

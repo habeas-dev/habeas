@@ -539,6 +539,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const adapter = ds && adapters[ds.adapter];
       const sink = (cfg.sinks || []).find((k) => k.id === msg.sink);
       if (!ds || !adapter || !sink) return { ok: false, error: 'unknown route' };
+      // Sending also files the record in this source's archive: one of another source must not get that far.
+      const streams = new Set(outputsOf(adapter).map((o) => o.stream)); // '' = filed before the source had streams
+      if (msg.docs.some((d) => d && ((d.ds != null && d.ds !== ds.id) || (d.stream && !streams.has(d.stream))))) return { ok: false, error: 'a document of another source' };
       const r = await sendStoredDocs(ds, adapter, sink, msg.docs, { force: !!msg.force, signal: startOp() });
       return { ok: true, ...r };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));

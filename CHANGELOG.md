@@ -11,6 +11,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ## [Unreleased]
 
 ### Fixed
+- **Entries of one source no longer end up in another.** If you changed source in the Archive while the previous one was
+  still loading, its entries could show up in the new one, and sending them from there filed them under the wrong
+  source. Habeas now drops what arrives late, and refuses to send or file a document that belongs to another source.
 - **Amounts written with a long minus sign or in parentheses are negative.** `−12.50` and `(12.50)` were read as money
   coming in. Entries already in your archive are not changed until their source lists them again.
 
