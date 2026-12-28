@@ -199,15 +199,17 @@ function dbxIndex(sink, dir, cache) {
 async function dbxWalk(sink, dir, fetcher) {
   const set = new Set();
   const headers = { Authorization: 'Bearer ' + (await dropboxToken(sink)), 'Content-Type': 'application/json' };
-  let url = 'https://api.dropboxapi.com/2/files/list_folder', body = { path: dir, recursive: true, limit: 2000 };
+  const start = 'https://api.dropboxapi.com/2/files/list_folder', whole = { path: dir, recursive: true, limit: 2000 };
+  let url = start, body = whole, restarted = false;
   for (;;) {
     const r = await fetcher(url, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (r.status === 409) break; // the folder isn't there → nothing under it
+    if (r.status === 409 && url === start) break; // the folder isn't there → nothing under it
+    if (r.status === 409 && !restarted) { restarted = true; set.clear(); url = start; body = whole; continue; } // the cursor expired midway: what we have is not the whole list
     if (!r.ok) throw new Error(`Dropbox list_folder ${r.status}`);
     const j = await r.json();
     for (const e of j.entries || []) if (e['.tag'] === 'file' && e.path_lower) set.add(e.path_lower);
     if (!j.has_more) break;
-    url = 'https://api.dropboxapi.com/2/files/list_folder/continue'; body = { cursor: j.cursor };
+    url = start + '/continue'; body = { cursor: j.cursor };
   }
   return set;
 }

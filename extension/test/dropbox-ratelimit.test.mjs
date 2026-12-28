@@ -92,3 +92,32 @@ test('opening a source in full does not use the remembered listing', async () =>
   globalThis.fetch = async (u, i) => (String(u).includes('list_folder') ? (asked++, assert.ok(!JSON.parse(i.body).recursive), json({ entries: [{ '.tag': 'file', name: '2026-05.json' }] })) : f(u, i));
   assert.ok((await dropboxStore({ id: 'd', type: 'dropbox' }).loadSource('a', { interactive: false })).items.a); assert.equal(asked, 1); assert.equal(s.list, 0);
 });
+
+// A 409 to the first request means the folder is not there. To a later page it means the cursor is no longer good
+// (the archive changed meanwhile): what was listed so far is NOT the whole archive.
+function pagedWithReset(resets) {
+  const s = { first: 0, next: 0 };
+  const file = (id) => ({ '.tag': 'file', name: '2026-05.json', path_lower: `/_store/${id}/2026-05.json` });
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/continue')) { s.next++; return resets-- > 0 ? json({ error: { '.tag': 'reset' } }, 409) : json({ entries: [file('late')], has_more: false }); }
+    if (u.includes('list_folder')) { s.first++; return json({ entries: [file('early')], has_more: true, cursor: 'c' }); }
+    return json(month);
+  };
+  return s;
+}
+const other = (id) => dropboxStore({ id, type: 'dropbox', rootFolderName: '' });
+
+test('a listing cut short by a cursor reset starts again', async () => {
+  LOCAL['dbx:r1'] = LOCAL['dbx:d'];
+  const s = pagedWithReset(1);
+  assert.ok((await other('r1').loadRange('late', range)).items.a);
+  assert.deepEqual(s, { first: 2, next: 2 });
+});
+
+test('reset again, it is an error and never a short list taken for the whole', async () => {
+  LOCAL['dbx:r2'] = LOCAL['dbx:d'];
+  const s = pagedWithReset(9);
+  await assert.rejects(other('r2').loadRange('late', range), /409/);
+  assert.equal(s.first, 2);
+});
