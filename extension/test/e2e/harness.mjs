@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startMockBank, fakeBankSource } from './mock-bank.mjs';
 import { startMockStripe, fakeStripeSource } from './mock-stripe.mjs';
+import { waitForPage } from './wait-page.mjs';
 
 const SRC_EXT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -129,7 +130,7 @@ export async function launchHabeasWithFakeBank({ headless = false, bankPort = 0,
     // Clicks the screen's primary action — what a user does after reading it.
     const approveConsent = async ({ timeout = 15000 } = {}) => {
       const isAuthorize = (p) => p.url().includes('/src/ui/authorize.html');
-      const page = context.pages().find(isAuthorize) || await context.waitForEvent('page', { predicate: isAuthorize, timeout });
+      const page = await waitForPage(context, isAuthorize, { timeout });
       await page.waitForLoadState('domcontentloaded');
       const approve = page.locator('#allow');
       await approve.waitFor({ state: 'visible', timeout });
