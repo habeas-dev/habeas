@@ -65,7 +65,8 @@ jobs:
           # habeas-X.Y.Z.zip to habeas_export_receipts_invoices-X.Y.Z.zip and this silently stopped
           # finding any asset — the retry looked green while never uploading anything.
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.zip' --dir dist
-          zip=$(ls dist/*.zip 2>/dev/null | head -1)
+          # The release also carries the Edge package (habeas-edge-X.Y.Z.zip), which sorts first and is not for Chrome.
+          zip=$(ls dist/*.zip 2>/dev/null | grep -v '/habeas-edge-' | head -1 || true)
           echo "Zip: ${zip:-<none>}"
           [ -n "$zip" ] || { echo "::error::release $tag has no .zip asset"; exit 1; }
           echo "path=$zip" >> "$GITHUB_OUTPUT"
