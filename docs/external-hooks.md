@@ -294,7 +294,8 @@ unless you name their source, since they are the charge you are asking about; th
 **Other currencies** (`rates`, since 0.11.2): an entry in the currency of `amount` matches within `amountTolerance`. One
 in another currency is converted at the rate of the entry's own day — or the last one before it, up to 7 days — and
 matches within 10 %, the closest first; the user can change that margin. Without a rate it is listed last and marked, never compared by its bare
-number. Habeas asks no third party for rates. Up to 400 days (the latest are kept) and 60 currencies a day; codes are
+number. One limit: when a source does not state the currency of a receipt or movement, Habeas stores it as euros, so such
+an entry may match a euro amount it should not. Habeas asks no third party for rates. Up to 400 days (the latest are kept) and 60 currencies a day; codes are
 three capital letters and values positive numbers.
 
 Earlier versions ignore both fields without saying so. Once the user has allowed `list-sources`, its `ok` answer
