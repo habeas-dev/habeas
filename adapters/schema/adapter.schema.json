@@ -214,6 +214,10 @@
           "additionalProperties": false,
           "description": "Per-document JSON detail (e.g. a full order). Saved as <id>.json. Preferred over a POST-generated PDF. Use `from:'list'` when the list endpoint already returns each item's full data (no extra request).",
           "properties": {
+            "onList": {
+              "type": "boolean",
+              "description": "Open each NEW item's detail while listing (a few per run), for a service whose list hides what an order holds. Its articles, exact date and total go into the record."
+            },
             "from": { "enum": ["list"], "description": "'list' → the document IS the already-listed item's JSON (no path/request needed)." },
             "fields": { "type": "object", "additionalProperties": true, "description": "Declarative HTML → JSON: build the structured detail record from the page HTML (pages with no embedded JSON, e.g. Amazon order-details). Each key → an {re|attr|tag|sel} extractor (list-row vocabulary), optionally scoped with {region:\"data-component-name\"}. date/total/amount are normalized." },
             "items": { "$ref": "#/$defs/rows" },

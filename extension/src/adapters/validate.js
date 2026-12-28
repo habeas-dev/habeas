@@ -164,6 +164,8 @@ function checkExtraction(a, req, label) {
   // Document fetches that take several steps: the source says where the state is, what "ready" reads and
   // where the result is — the engine assumes no service's field names.
   const pdf = (a.api && a.api.pdf) || {};
+  const onList = a.api && a.api.detail && a.api.detail.onList;
+  if (onList !== undefined) req(typeof onList === 'boolean' && !a.api.detail.as, p + 'api.detail.onList must be true or false, on a data detail');
   if (pdf.poll) req(['statePath', 'readyValue', 'urlField'].every((k) => pdf.poll[k] != null && pdf.poll[k] !== ''), p + 'api.pdf.poll needs statePath, readyValue and urlField');
   if (pdf.job) req(pdf.job.start && pdf.job.start.idField && pdf.job.status && pdf.job.status.statePath && pdf.job.status.readyValue != null && pdf.job.download, p + 'api.pdf.job needs start.idField, status.statePath, status.readyValue and download');
   const fields = a.fields || {};

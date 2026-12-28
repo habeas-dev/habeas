@@ -132,7 +132,7 @@ export function queryAccepts(record, query, counterparty = '') {
     if (Math.abs(Math.abs(a) - Math.abs(q.amount)) > tol) return false;
   }
   if (q.text) {
-    const hay = ((counterparty || '') + ' ' + (record.description || '') + ' ' + (record.number || '')).toLowerCase();
+    const hay = ((counterparty || '') + ' ' + (record.description || '') + ' ' + (record.number || '') + ' ' + (Array.isArray(record.items) ? record.items.map((it) => (it && it.name) || '').join(' ') : '')).toLowerCase();
     if (!hay.includes(String(q.text).toLowerCase())) return false;
   }
   return true;

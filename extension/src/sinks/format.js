@@ -1,6 +1,7 @@
 // Shared formatting helpers used by every sink.
 import { renderPath } from '../lib/naming.js';
 import { canonicalize } from '../lib/normalize.js';
+import { itemsFromDetail } from '../lib/orderitems.js';
 
 export function pathFor(sink, d, opts, ext) {
   ext = ext || (opts && opts.ext) || 'pdf';
@@ -36,6 +37,7 @@ export function bakeLearned(d) {
   if (/^\d{4}-\d{2}-\d{2}/.test(d.date || '')) r.date = d.date;
   if (typeof d.total === 'number') r.total = d.total;
   if (d.returnStatus) r.returnStatus = d.returnStatus;
+  if (Array.isArray(d.items)) r.items = d.items;
   return r;
 }
 
@@ -55,6 +57,8 @@ export async function adoptDetailMeta(d, arts) {
       // non-EUR order isn't mislabelled EUR by the default. curOf maps a symbol/code; a bare ISO code is kept.
       if (r.currency) { const c = curOf(String(r.currency)) || (/^[A-Z]{3}$/.test(String(r.currency)) ? String(r.currency) : null); if (c) { d.currency = c; if (d.record) d.record.currency = c; } }
       if (r.returnStatus) { d.returnStatus = r.returnStatus; if (d.record) d.record.returnStatus = r.returnStatus; }
+      const items = itemsFromDetail(r); // what was bought (lib/orderitems.js)
+      if (items.length) { d.items = items; if (d.record) d.record.items = items; }
     } catch (e) { /* not JSON */ }
     break; // the first JSON detail wins
   }

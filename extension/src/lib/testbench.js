@@ -23,7 +23,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 
 // deps: version, installType, getLog(), getConfig(), collectionDef(provider), sessionAll(), sessionRemove(keys),
 // sessionSet(obj), webmails (definition ids), registrableDomain(host), hasSession(def, auth), loadAuth(def), getRecords(dsId),
-// runMarker(), runningRoutes(), siteTabs(dsId), syncSource(dsId),
+// runMarker(), runningRoutes(), siteTabs(dsId), syncSource(dsId), recover(dsId),
 // fetchFromMailbox(record, {refreshSession}), refreshSession(def, trace) → bool, reload(), later(fn).
 // Kinds of failure and how many: the messages themselves may carry a path of the archive.
 const reasonsOf = (why) => (why || []).reduce((o, m) => { const k = (/timed out/.test(m) && 'timeout') || (/\b([45]\d\d)\b/.exec(m) || [])[1] || (/came back empty/.test(m) && 'empty') || 'other'; o[k] = (o[k] || 0) + 1; return o; }, {});
@@ -117,7 +117,7 @@ export function makeTestbench(deps) {
       if (!datasource) return fail('datasource required');
       let recs = await deps.getRecords(datasource);
       if (mail) recs = recs.filter((r) => r && r.extra && r.extra.mailbox && r.extra.messageId && r.extra.attachment);
-      return { ok: true, total: recs.length, records: recs.slice(0, Math.max(1, Math.min(100, limit))).map((r) => ({ id: r.internalId, date: r.date })) };
+      return { ok: true, total: recs.length, named: recs.filter((r) => r && Array.isArray(r.items) && r.items.length).length, records: recs.slice(0, Math.max(1, Math.min(100, limit))).map((r) => ({ id: r.internalId, date: r.date })) };
     },
 
     'open-mail-pdf': async ({ datasource, id, via } = {}) => {
@@ -178,6 +178,13 @@ export function makeTestbench(deps) {
       if (!((await deps.getConfig()).datasources || []).some((d) => d.id === datasource)) return fail('unknown datasource');
       const r = (await deps.syncSource(datasource)) || {};
       return { ok: r.status === 'done', ...r };
+    },
+
+    // The same as "Recover data from destination" in the Archive. The browser side runs it; ask `records` for the outcome.
+    recover: async ({ datasource } = {}) => {
+      if (!((await deps.getConfig()).datasources || []).some((d) => d.id === datasource)) return fail('unknown datasource');
+      const t0 = Date.now();
+      return { ok: true, recovered: await deps.recover(datasource), ms: Date.now() - t0 };
     },
 
     reload: async () => { deps.later(() => deps.reload()); return { ok: true }; },

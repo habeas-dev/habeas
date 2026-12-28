@@ -4552,5 +4552,8 @@
         "content": "$1"
       }
     }
-  }
+  },
+  "archive_items_more": {"message": "$NAME$ y $N$ más", "placeholders": {"name": {"content": "$1"}, "n": {"content": "$2"}}},
+  "archive_items_kept": {"message": "Recuperando los artículos de tus pedidos guardados… $N$ de $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
+  "archive_items_site": {"message": "Leyendo los artículos de cada pedido… $N$ de $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}}
 }

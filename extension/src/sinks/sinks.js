@@ -33,6 +33,8 @@ export async function writeToSink(sink, docs, files, opts = {}) {
   if (!impl) throw new Error('unknown sink type: ' + sink.type);
   // A sink can opt into the uniform canonical manifest shape (sink.normalize) — e.g. a consumer that wants
   // the same record shape regardless of source. Threaded to the manifest builders via opts.
+  // The articles of an order (record.items) are for the user's own archive and folders, not for a website.
+  if (sink.type === 'http') docs = docs.map((d) => { if (!d.record || !d.record.items) return d; const { items, ...record } = d.record; return { ...d, record }; });
   return impl(sink, docs, files, { ...opts, normalize: opts.normalize ?? sink.normalize });
 }
 

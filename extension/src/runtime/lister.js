@@ -2,7 +2,9 @@
 // Archive's Refresh call THIS SAME function, so they behave identically. It runs in the CALLING PAGE's context:
 // the caller provides the captured `auth` and a page-context `net` (ensureSiteFetch) and, for grouped sources
 // with no saved allow-list, a `pickGroup` callback (the account picker). It never touches the DOM itself.
-import { listInventory } from './inventory.js';
+import { listInventory, fetchArtifact } from './inventory.js';
+import { learnItems, lacksItems } from '../lib/orderitems.js';
+import { keepKnown } from '../lib/store/format.js';
 import { withBrandHost } from '../lib/pagefetch.js';
 import { adoptStoredIdentities, naturalKeyFields } from '../lib/identity.js';
 import { storeIdOf } from '../lib/instances.js';
@@ -18,6 +20,7 @@ import { familyFn, supersededAcrossLineage } from '../lib/accountlineage.js';
 //   outputs             — the outputs to list (default: every output of the source)
 //   pickGroup(eff,auth,net) -> groupId  — transient account picker when there's no saved allow-list (optional)
 //   signal              — AbortSignal
+//   kept(doc)           — reads an order's saved detail back from a destination (lib/orderitems.js); maxDetails, gapMs: its pace
 //   onStream(sid,eff,sk)                         — a stream is about to be listed (for the caller's diagnostics)
 //   onProgress(sid,eff,sk,{year,page,docs})      — live per-page progress
 //   onFresh(sid,eff,sk,freshDocs)                — the stream's freshly-listed docs (for the caller's display)
@@ -72,7 +75,22 @@ export async function listSourceInto(adapter, opts = {}) {
     const synthetic = eff.api && eff.api.list && eff.api.list.paging === 'synthetic';
     if (!synthetic && items.length) {
       if (prog) prog({ phase: 'save', count: items.length }); // writing to the store can be slow (cloud backend) — show it
+      const was = new Map(stored.map((r) => [String(r.internalId), r]));
+      for (const d of items) d.record = keepKnown(d.record, was.get(String(d.internalId))); // a bare listing never undoes what is known
       try { await putItems(sk, items.map((d) => ({ internalId: d.internalId, record: d.record })), { source: adapter.id, schema: eff.schema, srcVersion: adapter.version }); } catch (e) { /* store best-effort */ }
+    }
+    // The source names an order's articles only on the order's page: open the new ones, a few per run. With `kept`
+    // (a reader over the destinations) the ones archived earlier are completed too, from there first.
+    if (!synthetic && eff.api && eff.api.detail && eff.api.detail.onList && !(opts.signal && opts.signal.aborted)) {
+      const ids = new Set(items.map((d) => String(d.internalId)));
+      const docs = [...items, ...(opts.kept ? stored.filter((r) => !ids.has(String(r.internalId))).map((r) => ({ internalId: r.internalId, record: r })) : [])].filter((d) => lacksItems(d.record));
+      const src = { source: adapter.id, schema: eff.schema, srcVersion: adapter.version };
+      if (docs.length) try {
+        await learnItems({ docs, kept: opts.kept, signal: opts.signal, gapMs: opts.gapMs, max: opts.maxDetails,
+          ask: (d) => fetchArtifact(eff, auth, d, net, null, 'data'),
+          save: async (entries) => { await putItems(sk, entries, src); const by = new Map(items.map((d) => [String(d.internalId), d])); for (const e of entries) { const d = by.get(String(e.internalId)); if (d) { d.record = e.record; d.date = e.record.date; if (e.record.total != null) d.total = e.record.total; } } },
+          onProgress: prog && ((p) => prog({ phase: 'items', ...p })) });
+      } catch (e) { /* the list is saved; the next run goes on */ }
     }
     // Movements stored twice before a card's lineage was known (once per card) keep the predecessor's copy.
     if (grouped && ds.groupLineage && Object.keys(ds.groupLineage).length) {

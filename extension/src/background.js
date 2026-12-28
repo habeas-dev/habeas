@@ -26,6 +26,7 @@ import { markPointed, pointedSet, forgetPointedForSink } from './lib/state.js';
 import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
 import { recordDelivered, putItems, getRecords, archivedIds, readRange } from './lib/store.js';
+import { learnItems, lacksItems } from './lib/orderitems.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -842,6 +843,7 @@ async function testbenchCall(cmd, args, origin) {
       return runRoute(f.ds, f.adapter, f.sink, { kind: 'manual' });
     },
     search: async (query, onUpdate) => searchArchive({ units: searchUnits(await getConfig(), await getAdapters(), { wanted: [query.source].filter(Boolean) }).filter((u) => !query.source || u.source === query.source), query, readRange, onUpdate }),
+    recover: async (dsId) => { const f = await testbenchSource(dsId); keepAlive(); try { return await reconcileFromDelivered(f.ds, f.adapter); } finally { stopKeepAlive(); } },
     reload: () => chrome.runtime.reload(),
     later: (fn) => setTimeout(fn, 300),
   })(cmd, args);
@@ -1042,6 +1044,15 @@ async function reconcileFromDelivered(ds, adapter) {
         emitProgress(ds.id, batch.map((r) => ({ internalId: r.internalId, stream, record: r }))); // live: cards show the recovered date/amount
       }
       break; // this output's manifest was found on one sink → no need to try the others
+    }
+    // The articles of each order live only in the file saved next to it, not in the manifest.
+    const eff = resolveOutput(adapter, o.stream);
+    if (eff.api && eff.api.detail && eff.api.detail.items) {
+      const docs = (await getRecords(sk).catch(() => [])).filter(lacksItems).map((r) => ({ internalId: r.internalId, record: r }));
+      const kept = docs.length ? await storeRetriever(adapter, {}) : null;
+      if (kept) upgraded += await learnItems({ docs, kept: (d) => kept(d, 'json'),
+        save: async (entries) => { await putItems(sk, entries, { source: adapter.id, srcVersion: adapter.version }); emitProgress(ds.id, entries.map((e) => ({ internalId: e.internalId, stream, record: e.record }))); },
+        onProgress: (p) => { keepAlive(); setStatus(t('archive_items_kept', [String(p.done), String(p.total)])); } });
     }
   }
   return upgraded;

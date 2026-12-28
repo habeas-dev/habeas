@@ -25,6 +25,7 @@ import { mailDeps } from '../lib/mailfetchdeps.js';
 import { driveCache } from '../sinks/drive.js';
 import { dropboxCache } from '../sinks/dropbox.js';
 import { detailView, hasDetail } from '../lib/detailview.js';
+import { itemNames, itemsTitle } from '../lib/orderitems.js';
 import { sinkAcceptsSource, groupLabelOf } from '../sinks/format.js';
 import { resolveOutput } from '../lib/outputs.js';
 import { reconcileInstances, instancesOf } from '../lib/instances.js';
@@ -135,7 +136,8 @@ const catLabel = (c) => { const x = catOf(c); return ESLANG ? x.es : x.en; };
 const nameOf = (v) => (v && typeof v === 'object') ? (v.name || v.nombre || v.descripcion || '') : (v == null ? '' : String(v));
 // Record name/instrument/direction helpers live in lib/recdisplay.js (shared with the popup, unit-tested).
 const storeOf = displayName; // instrument (investments) → store/issuer/counterparty/description chain
-function titleOf(r) { return storeOf(r) || catLabel(r.category) || (r.type ? String(r.type) : '—'); }
+const moreItems = (name, n) => t('archive_items_more', [name, String(n)]);
+function titleOf(r) { return storeOf(r) || itemsTitle(r, moreItems) || catLabel(r.category) || (r.type ? String(r.type) : '—'); }
 // A localized word for an investment side/kind (buy/sell/dividend…); falls back to the raw side when unmapped
 // (t() returns the key on a miss). Direction + amount come from recdisplay (SIDE_DIR / displayAmount).
 function sideLabel(r) { const s = sideKey(r); if (!s) return ''; const k = 'trade_side_' + s; const lbl = t(k); return lbl === k ? s.replace(/_/g, ' ') : lbl; }
@@ -582,7 +584,7 @@ function visibleDocs() {
     if (ACCOUNT === NO_ACCOUNT) { if (accOf(r.record)) return false; } // the "No account" bucket
     else if (ACCOUNT && accOf(r.record) !== ACCOUNT && accShown(r) !== accountName(dsOfBase(r.base), ACCOUNT)) return false;
     if (!q) return true;
-    return [titleOf(r.record), r.record.date, r.record.type, catLabel(r.record.category), accOf(r.record), accShown(r)].join(' ').toLowerCase().includes(q);
+    return [titleOf(r.record), itemNames(r.record), r.record.date, r.record.type, catLabel(r.record.category), accOf(r.record), accShown(r)].join(' ').toLowerCase().includes(q);
   });
 }
 function groupDocs(docs) {
@@ -848,19 +850,21 @@ function closeDrawer() { $('#drawer').classList.remove('on'); $('#scrim').classL
 let DW_SEQ = 0;
 async function loadStoredDetail(r) {
   const el = $('#dw-detail'); if (!el) return;
+  const known = detailView(r.record); // the articles are in the record too
+  if (hasDetail(known)) { el.hidden = false; el.innerHTML = detailHtml(known, r.record); }
   if (!r.adapter || !artifactKinds(r.adapter).some((k) => k.kind === 'data')) return; // this source emits no JSON detail
   const sink = (r.delivered || []).find(isRetrievable); if (!sink) return;            // nothing readable to fetch from
   const seq = ++DW_SEQ;
   el.hidden = false;
-  el.innerHTML = `<div class="dloading"><span class="thb"></span> ${esc(t('archive_detail_loading'))}</div>`;
+  if (!hasDetail(known)) el.innerHTML = `<div class="dloading"><span class="thb"></span> ${esc(t('archive_detail_loading'))}</div>`;
   try {
     const res = await retrieveDelivered(sink, r.adapter, r.record, 'json', { only: true });
     if (seq !== DW_SEQ) return; // a newer drawer opened
-    if (!res || !res.blob) { el.hidden = true; return; }
+    if (!res || !res.blob) { el.hidden = !hasDetail(known); return; }
     const view = detailView(JSON.parse(await res.blob.text()));
-    if (!hasDetail(view)) { el.hidden = true; return; }
+    if (!hasDetail(view)) { el.hidden = !hasDetail(known); return; }
     el.innerHTML = detailHtml(view, r.record);
-  } catch (e) { if (seq === DW_SEQ) el.hidden = true; } // not JSON / not found → just no panel
+  } catch (e) { if (seq === DW_SEQ) el.hidden = !hasDetail(known); } // not JSON / not found → just no panel
 }
 function detailHtml(view, record) {
   const cur = view.currency || record.currency || 'EUR';
@@ -912,6 +916,14 @@ async function deliver(sinkId, opts = {}) {
     if (CUR === entry.base && PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }
 }
+// Reads an order's saved detail back from whichever destination holds it (one folder listing each, not a request per file).
+function keptDetail(adapter) {
+  const caches = { driveCache: driveCache(), dropboxCache: dropboxCache() };
+  return async (d) => {
+    for (const sink of RETRIEVABLE) { const r = await retrieveDelivered(sink, adapter, { ...d.record, internalId: d.internalId }, 'json', { only: true, ...caches }).catch(() => null); if (r && r.blob) return r; }
+    return null;
+  };
+}
 // Pull NEW documents for the current source into the store — no destination. The Archive becomes self-sufficient:
 // the user lists/refreshes in place (session/login/challenges handled by the background) before deciding where to send.
 async function refreshSource(mode) {
@@ -939,7 +951,9 @@ async function refreshSource(mode) {
     const res = await listSourceInto(adapter, {
       auth, net, ds: entry.ds, mode, signal: aborter.signal,
       pickGroup: (eff, a, n) => pickGroup(eff, a, n),
+      kept: keptDetail(adapter),
       onProgress: (sid, eff, sk, p) => {
+        if (p.phase === 'items') { $('#astatus').textContent = t(p.from === 'kept' ? 'archive_items_kept' : 'archive_items_site', [String(p.done), String(p.total)]); return; }
         if (p.phase === 'save') $('#astatus').textContent = t('archive_saving_n', [String(p.count || 0), entry.name]);
         else if (p.page) $('#astatus').textContent = t('status_listing_page', [entry.name, String(p.page), String((p.docs && p.docs.length) || 0)]);
         else $('#astatus').textContent = t('archive_listing', [entry.name]); // phase 'list' — before the (slow) call

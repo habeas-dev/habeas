@@ -10,6 +10,16 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **Orders show what you bought.** The Archive names each Amazon order by its articles ("USB cable and 2 more"), and you
+  can find an order by any of them, there and when an app asks what a charge was. New orders bring them on their own.
+  For the ones you already have, "Refresh" or "Recover data from destination" reads them from the files saved in your
+  destinations, without asking Amazon again. Websites that receive your records are not sent the article names.
+
+### Fixed
+- **Listing a source again no longer loses details.** A full re-scan could replace an order's exact date and total with
+  the year alone, which is all Amazon's list gives.
+
 ## [0.11.3] — 2026-12-28
 
 ### Fixed

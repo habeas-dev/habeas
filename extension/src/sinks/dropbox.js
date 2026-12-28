@@ -249,7 +249,7 @@ export async function dropboxRetrieve(sink, relPath, opts = {}) {
   const path = dbxPath(sink.rootFolderName || '', relPath);
   if ((await cachedHas(sink, path, opts.cache)) === false) return null; // known absent — no download
   const token = await dropboxToken(sink);
-  const r = await dbxFetch(DOWNLOAD_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Dropbox-API-Arg': apiArg({ path }) } });
+  const r = await dbxRead(DOWNLOAD_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Dropbox-API-Arg': apiArg({ path }) } });
   if (r.status === 409) return null;
   if (!r.ok) throw new Error(`Dropbox download ${r.status}`);
   return await r.blob();

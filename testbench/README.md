@@ -40,6 +40,7 @@ prefix, the activity log.
 | `runs` | `datasource` | the run in flight and its phase, each route's waits, the tabs its requests could go through (host and path only) |
 | `search` | `dateFrom?`, `dateTo?`, `amount?`, `text?`, `source?` | how long the archive search takes, to the first result and in all; sources read and failed; how many entries matched (never which) |
 | `sync` | `datasource` | runs the source now to its automatic route's destination — it really delivers; how it ended |
+| `recover` | `datasource` | "Recover data from destination": completes the archive from the files already delivered, without the site; how many entries and how long |
 | `reload` | — | answers, then reloads the extension |
 
 ## Scenarios

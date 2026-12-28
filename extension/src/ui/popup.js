@@ -449,7 +449,8 @@ async function onList(mode, opts = {}) {
       auth, net, ds, mode, outputs: outs, signal: aborter.signal,
       pickGroup: (eff, a, n) => pickGroup(eff, a, n),
       onStream: (sid) => { listSid = sid; },
-      onProgress: (sid, eff, sk, { phase, count, year, page, docs }) => {
+      onProgress: (sid, eff, sk, { phase, count, year, page, docs, done, total }) => {
+        if (phase === 'items') { $('#status').textContent = t('archive_items_site', [String(done), String(total)]); return; }
         // Phase-only events (before the call, and while saving) carry no page of docs.
         if (phase === 'save') { $('#status').textContent = t('archive_saving_n', [String(count || 0), adapter.name || adapter.id]); return; }
         if (!docs) { $('#status').textContent = t('listing'); return; }

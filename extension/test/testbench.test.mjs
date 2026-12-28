@@ -209,6 +209,16 @@ test('sync runs one source now and answers how it ended', async () => {
   assert.equal((await makeTestbench(deps)('sync', { datasource: 'nope' })).ok, false);
 });
 
+test('recover completes one source from its destinations, and records counts the entries that name articles', async () => {
+  const seen = [];
+  const { deps } = fakeDeps({ recover: async (id) => { seen.push(id); return 4; }, getRecords: async () => [{ internalId: '1', items: [{ name: 'Taza Secreta' }] }, { internalId: '2', items: [] }, { internalId: '3' }] });
+  const r = await makeTestbench(deps)('recover', { datasource: 'ds1' });
+  assert.deepEqual({ ...r, ms: 0 }, { ok: true, recovered: 4, ms: 0 }); assert.deepEqual(seen, ['ds1']);
+  assert.equal((await makeTestbench(deps)('recover', { datasource: 'nope' })).ok, false);
+  const c = await makeTestbench(deps)('records', { datasource: 'ds1' });
+  assert.equal(c.named, 1); assert.ok(!/Secreta/.test(JSON.stringify(c)));
+});
+
 test('search answers with times and counts, never with what was found', async () => {
   const { deps } = fakeDeps(); let asked;
   deps.search = async (q, on) => { asked = q; on({ candidates: [1] }); return { candidates: [{ counterparty: 'Tienda Secreta', amount: 5 }], failed: ['Fuente Caída'], why: ['Dropbox download 429 for /Secreta/x.json', 'x timed out after 30s'], total: 3 }; };

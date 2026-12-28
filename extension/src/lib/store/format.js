@@ -35,9 +35,23 @@ export function cleanEntry(e) {
 // beat its own tombstone and the duplicates would return. Ordinary tombstones stay last-write-wins: a
 // document that disappeared from a listing and genuinely comes back is an event, not a judgement.
 const isSuperseded = (e) => !!(e && e.gone && e.goneReason === 'superseded');
+// What a later record must not undo. A shop whose list only gives the year yields a bare record on every listing: over
+// one already completed from the order's page it adds nothing, so the known one stays. And the articles learned of an
+// order (lib/orderitems.js) stay when a later record does not carry them.
+export function keepKnown(next, prev) {
+  if (!next || !prev || typeof next !== 'object' || typeof prev !== 'object') return next;
+  const nd = String(next.date || ''), pd = String(prev.date || '');
+  const bare = nd.length < 10 && pd.length > nd.length && pd.startsWith(nd) && nd !== '';
+  const r = bare ? { ...next, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v != null && v !== '')) } : next;
+  const has = (x) => Array.isArray(x.items) && x.items.length > 0;
+  return Array.isArray(prev.items) && !has(r) && (has(prev) || r.items === undefined) ? { ...r, items: prev.items } : r;
+}
 function mergeEntry(a, b) {
   if (isSuperseded(a) && !isSuperseded(b)) return cleanEntry(a); // permanent: never revived by a later write
-  return ts(b) >= ts(a) ? cleanEntry(b) : cleanEntry(a);
+  const [next, prev] = ts(b) >= ts(a) ? [b, a] : [a, b];
+  const e = cleanEntry(next);
+  if (e.record && prev.record) e.record = keepKnown(e.record, prev.record);
+  return e;
 }
 
 export function emptySource(meta) { return { meta: meta || {}, items: {} }; }

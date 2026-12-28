@@ -4552,5 +4552,8 @@
         "content": "$1"
       }
     }
-  }
+  },
+  "archive_items_more": {"message": "$NAME$ and $N$ more", "placeholders": {"name": {"content": "$1"}, "n": {"content": "$2"}}},
+  "archive_items_kept": {"message": "Recovering the items of your saved orders… $N$ of $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
+  "archive_items_site": {"message": "Reading the items of each order… $N$ of $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}}
 }
