@@ -180,7 +180,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/download/amazon-invoices.html"
   },
-  "dateModified": "2026-08-26",
+  "dateModified": "2026-12-28",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -247,7 +247,7 @@
       <div class="card">
         <h2>About this source</h2>
         <dl>
-          <dt>Version</dt><dd>2026-08-26</dd>
+          <dt>Version</dt><dd>2026-12-28</dd>
           <dt>Trust</dt><dd>first-party</dd>
           <dt>Coverage</dt><dd>global</dd>
           <dt>Licence</dt><dd>CC0-1.0</dd>
@@ -307,7 +307,7 @@
     &quot;amazon.ae&quot;
   ],
   &quot;country&quot;: &quot;global&quot;,
-  &quot;version&quot;: &quot;2026-08-26&quot;,
+  &quot;version&quot;: &quot;2026-12-28&quot;,
   &quot;minVersion&quot;: &quot;0.7.0.11&quot;,
   &quot;notes&quot;: &quot;BETA — a MULTI-COUNTRY generalization of the verified amazon-es source. The your-orders SPA structure (data-component regions, order-card slot-ids, invoice popover, item titles/prices, and the internal paymentMethodHeader/lastDigits JSON keys) is the SAME in every locale, so most of this is universal; only a few TEXT labels are locale-specific and are matched with a multi-language regex alternation (Total/Gesamt/Totale…, Refunded/Reembolsado/Erstattet…) plus a currency capture that accepts a symbol before OR after the amount. VERIFIED for Spain (amazon.es); UNVERIFIED elsewhere. Open items a tester in another country can confirm: (1) the grand-total label + currency for their market (esp. non-€: .com $, .co.uk £, .co.jp ¥); (2) the order-detail DATE parses (normalizeDate handles en/es month names; other locales may fall back to year-only); (3) the return/refund words. Pin the country for unattended scheduled runs with the country picker (ds.brandDomain). The year pager scans the FULL window (back:30, stopAfterEmpty:30) rather than stopping after a couple of empty years, because Amazon histories are often sparse/gappy (e.g. orders only in 2008, 2011, 2016, 2020) — a low stopAfterEmpty truncated everything before the first recent order. Future optimization: parse the on-page timeFilter year dropdown to scan only the years the account actually has.&quot;,
   &quot;categories&quot;: [
@@ -364,6 +364,7 @@
     },
     &quot;detail&quot;: {
       &quot;path&quot;: &quot;/your-orders/order-details?orderID={internalId}&quot;,
+      &quot;onList&quot;: true,
       &quot;method&quot;: &quot;GET&quot;,
       &quot;fields&quot;: {
         &quot;orderId&quot;: {
@@ -451,6 +452,13 @@
   &quot;brand&quot;: &quot;Amazon&quot;,
   &quot;changelog&quot;: [
     {
+      &quot;version&quot;: &quot;2026-12-28&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;New orders bring the names of their articles, their exact date and their total as soon as they are collected (needs Habeas 0.11.4 or later; earlier versions work as before).&quot;,
+        &quot;es&quot;: &quot;Los pedidos nuevos traen el nombre de sus artículos, su fecha exacta y su importe nada más recogerlos (necesita Habeas 0.11.4 o posterior; las versiones anteriores funcionan como hasta ahora).&quot;
+      }
+    },
+    {
       &quot;version&quot;: &quot;2026-08-26&quot;,
       &quot;changes&quot;: {
         &quot;en&quot;: &quot;Records authorship: the session was recorded and the definition written by the maintainer. No change to extraction.&quot;,
@@ -515,6 +523,7 @@
       <h2>What has changed in this source</h2>
       <p>This source is a public definition, and every change to it is on the record. Most recent first:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-28</span> — New orders bring the names of their articles, their exact date and their total as soon as they are collected (needs Habeas 0.11.4 or later; earlier versions work as before).</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Records authorship: the session was recorded and the definition written by the maintainer. No change to extraction.</li>
         <li class="rev"><span class="ver">2026-08-24</span> — No change to what is extracted. The definition is now public domain (CC0-1.0) and this guide's text CC-BY-4.0, stated once for the whole catalogue.</li>
         <li class="rev"><span class="ver">2026-08-08</span> — No change to what this source extracts. This version gave it its guide page on habeas.dev.</li>

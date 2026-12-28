@@ -236,7 +236,7 @@
     "@type": "WebPage",
     "@id": "https://habeas.dev/es/descargar/movimientos-paypal.html"
   },
-  "dateModified": "2026-08-26",
+  "dateModified": "2026-12-28",
   "author": {
     "@type": "Person",
     "name": "David Marín",
@@ -303,7 +303,7 @@
       <div class="card">
         <h2>Sobre esta fuente</h2>
         <dl>
-          <dt>Versión</dt><dd>2026-08-26.1</dd>
+          <dt>Versión</dt><dd>2026-12-28.1</dd>
           <dt>Confianza</dt><dd>first-party</dd>
           <dt>Cobertura</dt><dd>global</dd>
           <dt>Licencia</dt><dd>CC0-1.0</dd>
@@ -341,7 +341,7 @@
       &quot;url&quot;: &quot;https://davefx.com&quot;
     }
   },
-  &quot;version&quot;: &quot;2026-08-26.1&quot;,
+  &quot;version&quot;: &quot;2026-12-28.1&quot;,
   &quot;minVersion&quot;: &quot;0.7.0.10&quot;,
   &quot;domain&quot;: &quot;paypal.com&quot;,
   &quot;match&quot;: [
@@ -352,8 +352,11 @@
     &quot;banking&quot;
   ],
   &quot;schema&quot;: &quot;transaction@1&quot;,
+  &quot;explainsCharges&quot;: true,
+  &quot;timeoutMs&quot;: 30000,
   &quot;auth&quot;: {
     &quot;mode&quot;: &quot;cookie&quot;,
+    &quot;loginUrl&quot;: &quot;https://www.paypal.com/signin&quot;,
     &quot;replayHeaders&quot;: [
       &quot;x-csrf-token&quot;,
       &quot;x-requested-with&quot;
@@ -452,6 +455,20 @@
   &quot;brand&quot;: &quot;PayPal&quot;,
   &quot;changelog&quot;: [
     {
+      &quot;version&quot;: &quot;2026-12-28.1&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;When an app asks Habeas what a charge was, PayPal movements are listed with the shops instead of last with the bank movements: they say who was really paid.&quot;,
+        &quot;es&quot;: &quot;Cuando una aplicación pregunta a Habeas qué era un cargo, los movimientos de PayPal salen junto a las tiendas y no al final con los del banco: dicen a quién se pagó de verdad.&quot;
+      }
+    },
+    {
+      &quot;version&quot;: &quot;2026-12-28&quot;,
+      &quot;changes&quot;: {
+        &quot;en&quot;: &quot;Automatic mode waits until you have signed in to PayPal instead of trying on the sign-in page, and gives up sooner on a movement whose details PayPal does not return.&quot;,
+        &quot;es&quot;: &quot;El modo automático espera a que hayas entrado en PayPal en lugar de intentarlo en la página de inicio de sesión, y desiste antes cuando PayPal no devuelve el detalle de un movimiento.&quot;
+      }
+    },
+    {
       &quot;version&quot;: &quot;2026-08-26.1&quot;,
       &quot;changes&quot;: {
         &quot;en&quot;: &quot;Trust level raised to first-party: written and verified against the real service by the project, not contributed unreviewed. The label describes provenance, not permission — the same-domain guard, the consent screen and every other rule apply identically whatever it says.&quot;,
@@ -540,11 +557,13 @@
       <h2>Qué ha cambiado en esta fuente</h2>
       <p>Esta fuente es una definición pública y cada cambio queda registrado. De lo más reciente a lo más antiguo:</p>
       <ul class="changelog">
+        <li class="rev"><span class="ver">2026-12-28.1</span> — Cuando una aplicación pregunta a Habeas qué era un cargo, los movimientos de PayPal salen junto a las tiendas y no al final con los del banco: dicen a quién se pagó de verdad.</li>
+        <li class="rev"><span class="ver">2026-12-28</span> — El modo automático espera a que hayas entrado en PayPal en lugar de intentarlo en la página de inicio de sesión, y desiste antes cuando PayPal no devuelve el detalle de un movimiento.</li>
         <li class="rev"><span class="ver">2026-08-26.1</span> — Confianza elevada a first-party: escrita y verificada contra el servicio real por el proyecto, no una aportación sin revisar. La etiqueta describe procedencia, no permisos — la guardia de mismo dominio, la pantalla de consentimiento y las demás reglas se aplican igual diga lo que diga.</li>
         <li class="rev"><span class="ver">2026-08-26</span> — Registra la autoría: la sesión la grabó y la definición la escribió el mantenedor. No cambia la extracción.</li>
         <li class="rev"><span class="ver">2026-08-13</span> — Declara country: global. PayPal funciona en cualquier país, pero al no declararlo quedaba sin clasificar justo cuando la extensión y la web han empezado a ordenar las fuentes por relevancia geográfica.</li>
-        <li class="rev"><span class="ver">2026-08-08</span> — Sin cambios en lo que extrae esta fuente. Esta versión le dio su página de guía en habeas.dev.</li>
       </ul>
+      <p class="lead"><a href="/sources.html?lang=es#paypal">Ver el historial completo en el catálogo →</a></p>
 
     <h2>Más guías de bancos, tarjetas e inversión</h2>
     <ul>
