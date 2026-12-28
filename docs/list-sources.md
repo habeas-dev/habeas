@@ -70,7 +70,7 @@ has had time to respond" as "not granted" (see the polling helper in §6).
     }
     // ...one entry per enabled source
   ],
-  "queryFeatures": ["sources", "rates", "details"] // optional, since 0.11.2; "details" from 0.11.5
+  "queryFeatures": ["sources", "rates", "details"] // optional, since 0.11.2; "details" since 0.11.5
 }
 ```
 

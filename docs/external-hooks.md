@@ -276,7 +276,7 @@ let res = await habeas('query', {
     amountTolerance: 0.02,        //            (so your signed charge matches a positive receipt total)
     text: 'amazon',               // optional — free text over counterparty / description / number
     currency: 'EUR',              // the currency of `amount`
-    details: true,                // optional, from 0.11.5 — also the basic facts of what is linked, see below
+    details: true,                // optional, since 0.11.5 — also the basic facts of what is linked, see below
     rates: {                      // optional, since 0.11.2 — to match purchases in other currencies
       base: 'EUR',                //   must be `currency`, or the rates are ignored
       days: { '2026-08-14': { USD: 0.9235 } }, // units of `base` for 1 of the other currency
@@ -319,7 +319,7 @@ entry in Habeas, not that it had a file: with no document, or none that can be r
 facts and a link to the source. Habeas answers without reading the archive, which can be slow in the cloud; if the
 entry turns out to have left it, the viewer says so itself. On `denied`, fall back to opening `sourceUrl`.
 
-**The facts of the entry** (`details: true`, from 0.11.5, not released yet): the pointer also carries `entry`:
+**The facts of the entry** (`details: true`, since 0.11.5): the pointer also carries `entry`:
 
 ```json
 "entry": { "title": "Two used books", "counterparty": "Example Bookshop", "amount": -9.99, "currency": "EUR",

@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.5] — 2026-12-28
+
 ### Added
 - **An app can receive the basic facts of the purchase you link to a charge**, if you allow it: description, merchant,
   amount, currency, date, number and type. Habeas shows them before you link, with accounts, cards and email addresses
