@@ -60,4 +60,5 @@ test('the scheduled workflow runs it with the Edge package and the version of th
   assert.match(job, /--pattern 'habeas-edge-\*\.zip'/);
   assert.match(job, /node scripts\/edge-publish\.mjs "\$zip" \.github\/edge-certification-notes\.txt "\$\{tag#v\}"/);
   assert.doesNotMatch(job, /continue-on-error/, 'a real failure must be seen');
+  assert.match(job, /set -o pipefail[\s\S]*\| tee/, 'nor may the pipe swallow it: Actions runs bash without pipefail');
 });

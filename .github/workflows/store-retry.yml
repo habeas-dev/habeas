@@ -125,6 +125,7 @@ jobs:
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
         run: |
+          set -o pipefail # tee must not hide a failure
           tag=$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
                   --jq '.[] | select(.isDraft==false and .isPrerelease==false) | .tagName' | sort -V | tail -1)
           [ -n "$tag" ] || { echo 'no release to retry'; exit 0; }
