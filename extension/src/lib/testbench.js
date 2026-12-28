@@ -23,6 +23,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 
 // deps: version, installType, getLog(), getConfig(), collectionDef(provider), sessionAll(), sessionRemove(keys),
 // sessionSet(obj), webmails (definition ids), registrableDomain(host), hasSession(def, auth), loadAuth(def), getRecords(dsId),
+// runMarker(), runningRoutes(), siteTabs(dsId), syncSource(dsId),
 // fetchFromMailbox(record, {refreshSession}), refreshSession(def, trace) → bool, reload(), later(fn).
 export function makeTestbench(deps) {
   const fail = (error, extra) => ({ ok: false, error, ...extra });
@@ -147,6 +148,27 @@ export function makeTestbench(deps) {
       if (!deps.indexCollection) return fail('not available');
       try { const r = await deps.indexCollection(collection); return { ok: r && r.status === 'ok', ...r }; }
       catch (e) { return fail(String((e && e.message) || e), { stack: String((e && e.stack) || '').split('\n').slice(0, 6).join('\n') }); }
+    },
+
+    // What a source is doing right now: the run in flight and its phase, each route's waits, and every tab its
+    // requests could go through (host and path only — a query string can carry a token).
+    runs: async ({ datasource } = {}) => {
+      const cfg = await deps.getConfig();
+      if (!(cfg.datasources || []).some((d) => d.id === datasource)) return fail('unknown datasource');
+      const all = await deps.sessionAll();
+      const live = deps.runningRoutes ? deps.runningRoutes() : [];
+      const routes = (cfg.routes || []).filter((r) => r.datasource === datasource).map((r) => ({
+        id: r.id, sink: r.sink, mode: r.mode, running: live.includes(r.id), last: all['autoLast:' + r.id] || null, cooldown: all['autoCd:' + r.id] || null,
+      }));
+      const at = (url) => { try { const u = new URL(url); return u.host + u.pathname; } catch (e) { return ''; } };
+      const tabs = (await deps.siteTabs(datasource)).map((t) => ({ id: t.id, at: at(t.url), status: t.status, active: !!t.active, discarded: !!t.discarded }));
+      return { ok: true, run: (await deps.runMarker()) || null, routes, tabs };
+    },
+
+    sync: async ({ datasource } = {}) => {
+      if (!((await deps.getConfig()).datasources || []).some((d) => d.id === datasource)) return fail('unknown datasource');
+      const r = (await deps.syncSource(datasource)) || {};
+      return { ok: r.status === 'done', ...r };
     },
 
     reload: async () => { deps.later(() => deps.reload()); return { ok: true }; },

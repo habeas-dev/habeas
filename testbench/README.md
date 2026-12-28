@@ -37,6 +37,8 @@ prefix, the activity log.
 | `records` | `datasource`, `mail?`, `limit?` | record ids and dates (`mail`: only mailbox records with a file) |
 | `open-mail-pdf` | `datasource`, `id` | opens the record's PDF from the mailbox like the Archive does: size, `%PDF` check, hash, any session renewals with their trace |
 | `mail-session` | `collection` | runs a session renewal and returns its trace |
+| `runs` | `datasource` | the run in flight and its phase, each route's waits, the tabs its requests could go through (host and path only) |
+| `sync` | `datasource` | runs the source now to its automatic route's destination — it really delivers; how it ended |
 | `reload` | — | answers, then reloads the extension |
 
 ## Scenarios

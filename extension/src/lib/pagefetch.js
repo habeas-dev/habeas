@@ -544,6 +544,10 @@ export function withBrandHost(adapter, net, ds) {
 // pinned brand INSTANCE, only a tab on THAT country counts (an amazon.es tab must not serve the amazon.com
 // instance — it would write .es data into the .com store).
 export async function findSiteTab(adapter, ds) {
+  return (await siteTabs(adapter, ds))[0] || null;
+}
+// Every open tab on the source's site, in the browser's order.
+export async function siteTabs(adapter, ds) {
   const pinned = ds && ds.brandDomain && Array.isArray(adapter.domains) && adapter.domains.includes(ds.brandDomain) ? ds.brandDomain : null;
   const pats = [];
   if (pinned) { pats.push(`*://*.${pinned}/*`, `*://${pinned}/*`); }
@@ -557,7 +561,7 @@ export async function findSiteTab(adapter, ds) {
   }
   let tabs = [];
   try { tabs = await chrome.tabs.query({ url: pats }); } catch (e) {}
-  return tabs.find((t) => t && t.id != null && /^https?:/.test(t.url || '')) || null;
+  return tabs.filter((t) => t && t.id != null && /^https?:/.test(t.url || ''));
 }
 
 // The site's base URL (from the source's match / api host) — where a tab is opened to establish the

@@ -10,6 +10,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- The localhost testbench (development builds only) can show what a source is doing and run it on the spot.
+
 ## [0.11.0] — 2026-12-23
 
 ### Added

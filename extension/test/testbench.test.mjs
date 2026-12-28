@@ -174,3 +174,37 @@ test('open-mail-pdf passes on why a download failed', async () => {
   const r = await makeTestbench(deps)('open-mail-pdf', { datasource: 'ds1', id: 'r1' });
   assert.equal(r.code, 'download'); assert.equal(r.detail, 'Failed to fetch');
 });
+
+test('runs says what a source is doing: the run in flight, its routes\' waits, the tabs it could use — no query strings', async () => {
+  const { deps, session } = fakeDeps({
+    getConfig: async () => ({
+      datasources: [{ id: 'shop1', adapter: 'shop', enabled: true }],
+      routes: [{ id: 'rt1', datasource: 'shop1', sink: 's1', mode: 'auto' }, { id: 'rt2', datasource: 'other', sink: 's1', mode: 'auto' }],
+    }),
+    runMarker: async () => ({ datasource: 'shop1', phase: 'starting' }),
+    runningRoutes: () => ['rt1'],
+    siteTabs: async (dsId) => (dsId === 'shop1' ? [
+      { id: 7, url: `https://www.shop.example/signin?token=${SECRET}#${SECRET}`, status: 'complete', active: true, discarded: false, title: SECRET },
+      { id: 9, url: 'https://www.shop.example/orders', status: 'unloaded', active: false, discarded: true },
+    ] : []),
+  });
+  session['autoLast:rt1'] = 1000; session['autoCd:rt1'] = { n: 2, until: 5000 };
+  const r = await makeTestbench(deps)('runs', { datasource: 'shop1' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.run, { datasource: 'shop1', phase: 'starting' });
+  assert.deepEqual(r.routes, [{ id: 'rt1', sink: 's1', mode: 'auto', running: true, last: 1000, cooldown: { n: 2, until: 5000 } }]);
+  assert.deepEqual(r.tabs, [
+    { id: 7, at: 'www.shop.example/signin', status: 'complete', active: true, discarded: false },
+    { id: 9, at: 'www.shop.example/orders', status: 'unloaded', active: false, discarded: true },
+  ]);
+  assert.ok(!JSON.stringify(r).includes(SECRET));
+  assert.equal((await makeTestbench(deps)('runs', { datasource: 'nope' })).ok, false);
+});
+
+test('sync runs one source now and answers how it ended', async () => {
+  const seen = [];
+  const { deps } = fakeDeps({ syncSource: async (id) => { seen.push(id); return { status: 'done', new: 3 }; } });
+  assert.deepEqual(await makeTestbench(deps)('sync', { datasource: 'ds1' }), { ok: true, status: 'done', new: 3 });
+  assert.deepEqual(seen, ['ds1']);
+  assert.equal((await makeTestbench(deps)('sync', { datasource: 'nope' })).ok, false);
+});

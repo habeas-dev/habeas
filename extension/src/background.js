@@ -11,14 +11,14 @@ import { deliveredSet, markDelivered, appendLog, rememberDocMeta, getLog } from 
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
 import { syncVaultIfUnlocked } from './lib/secretsync.js';
 import { listInventory, listGroups, artifactKinds, fetchArtifact, documentExt } from './runtime/inventory.js';
-import { resolveSiteFetch, ensureSiteFetch, recoverSession, clearSiteCookies, siteOrigins, withBrandHost, findSiteTab, foregroundTab } from './lib/pagefetch.js';
+import { resolveSiteFetch, ensureSiteFetch, recoverSession, clearSiteCookies, siteOrigins, withBrandHost, findSiteTab, siteTabs, foregroundTab } from './lib/pagefetch.js';
 import { retrieveDelivered, isRetrievable } from './lib/retrieve.js';
 import { driveCache } from './sinks/drive.js';
 import { dropboxCache } from './sinks/dropbox.js';
 import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
-import { beginRun, markPhase, endRun, takeUnfinishedRun } from './lib/runwatch.js';
+import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
 import { markPointed, pointedSet, forgetPointedForSink } from './lib/state.js';
 import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
@@ -827,9 +827,24 @@ async function testbenchCall(cmd, args, origin) {
     sessionSet: (obj) => chrome.storage.session.set(obj),
     fetchFromMailbox: (rec, extra) => fetchFromMailbox(rec, { ...mailDeps(), ...extra }),
     refreshSession,
+    runMarker: async () => currentRun(),
+    runningRoutes: () => [...running],
+    siteTabs: async (dsId) => { const f = await testbenchSource(dsId); return f.adapter ? siteTabs(f.adapter, f.ds) : []; },
+    syncSource: async (dsId) => {
+      const f = await testbenchSource(dsId);
+      if (!f.adapter || !f.sink) return { status: 'error', error: 'no automatic route to a destination' };
+      return runRoute(f.ds, f.adapter, f.sink, { kind: 'manual' });
+    },
     reload: () => chrome.runtime.reload(),
     later: (fn) => setTimeout(fn, 300),
   })(cmd, args);
+}
+// A source with its adapter and the destination of its first automatic route.
+async function testbenchSource(dsId) {
+  const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
+  const ds = (cfg.datasources || []).find((d) => d.id === dsId);
+  const route = (cfg.routes || []).find((r) => r.datasource === dsId && r.mode === 'auto');
+  return { ds, adapter: ds && adapters[ds.adapter], sink: route && (cfg.sinks || []).find((s) => s.id === route.sink) };
 }
 async function refreshDerivedNow() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);

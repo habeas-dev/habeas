@@ -49,6 +49,9 @@ export async function markPhase(phase) {
   if (Date.now() - lastWrite >= MIN_WRITE_MS) await persist();
 }
 
+// The run in flight in this background, or null.
+export function currentRun() { return current ? { ...current } : null; }
+
 // The run finished — cleanly or with an error. Either way it is accounted for, so nothing is reported.
 export async function endRun() {
   current = null;
