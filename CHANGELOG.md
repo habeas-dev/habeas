@@ -10,9 +10,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.1] — 2026-12-28
+
 ### Added
 - The localhost testbench (development builds only) can show what a source is doing and run it on the spot.
-
 - **Entries without a document can now be opened.** When an app you connected (such as Cuéntamo) asks to see an entry
   that has no file, or whose file cannot be read back, Habeas shows what it has stored: merchant, date, amount,
   description, items and a link to the shop. It tells «this entry has no document» from «the document could not be

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-26T13:04:33.197Z",
+  "generated": "2026-12-28T10:43:10.226Z",
   "sources": [
     {
       "id": "aliexpress",
@@ -17,11 +17,18 @@
         "html"
       ],
       "crossDomain": [],
-      "version": "2026-08-26",
+      "version": "2026-12-02",
       "minVersion": "0.3.0",
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-02",
+          "changes": {
+            "en": "Nothing changes in what this source collects. It now describes how AliExpress's own page asks for your orders, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.",
+            "es": "No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo pide tus pedidos la propia página de AliExpress, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas."
+          }
+        },
         {
           "version": "2026-08-26",
           "changes": {
@@ -45,8 +52,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/aliexpress.json",
-      "updated": "2026-08-27T16:51:51+02:00",
-      "behaviourHash": "98e9b859b1efed48"
+      "updated": "2026-12-02T06:53:19+01:00",
+      "behaviourHash": "da3a7d1088b174b1"
     },
     {
       "id": "amazon",
@@ -228,11 +235,18 @@
         "pdf"
       ],
       "crossDomain": [],
-      "version": "2026-08-26",
+      "version": "2026-12-02",
       "minVersion": null,
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-02",
+          "changes": {
+            "en": "Nothing changes in what this source collects. An old ticket whose PDF Carrefour no longer keeps is now reported as such.",
+            "es": "No cambia nada de lo que recoge esta fuente. Un ticket antiguo cuyo PDF Carrefour ya no conserva se indica como tal."
+          }
+        },
         {
           "version": "2026-08-26",
           "changes": {
@@ -256,8 +270,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/carrefour-es.json",
-      "updated": "2026-08-27T16:51:51+02:00",
-      "behaviourHash": "d250117a4b6f1246"
+      "updated": "2026-12-02T06:53:19+01:00",
+      "behaviourHash": "5eeeec0893f04372"
     },
     {
       "id": "decathlon-es",
@@ -343,11 +357,18 @@
         "pdf"
       ],
       "crossDomain": [],
-      "version": "2026-08-26",
+      "version": "2026-12-03",
       "minVersion": null,
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-03",
+          "changes": {
+            "en": "Downloads all your tickets. It used to get only the six most recent, the ones the page shows before you scroll; it now asks for the rest six at a time, like the page does.",
+            "es": "Descarga todos tus tickets. Antes solo bajaba los seis más recientes, los que la página muestra antes de hacer scroll; ahora pide el resto de seis en seis, como hace la página."
+          }
+        },
         {
           "version": "2026-08-26",
           "changes": {
@@ -371,8 +392,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/dia-es.json",
-      "updated": "2026-08-27T16:51:51+02:00",
-      "behaviourHash": "31c6cd917ab353eb"
+      "updated": "2026-12-03T12:51:14+01:00",
+      "behaviourHash": "96b416ada8bd3769"
     },
     {
       "id": "financiera-elcorteingles-es",
@@ -965,11 +986,25 @@
         "json"
       ],
       "crossDomain": [],
-      "version": "2026-08-26.1",
+      "version": "2026-12-28.1",
       "minVersion": "0.7.0.10",
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-28.1",
+          "changes": {
+            "en": "When an app asks Habeas what a charge was, PayPal movements are listed with the shops instead of last with the bank movements: they say who was really paid.",
+            "es": "Cuando una aplicación pregunta a Habeas qué era un cargo, los movimientos de PayPal salen junto a las tiendas y no al final con los del banco: dicen a quién se pagó de verdad."
+          }
+        },
+        {
+          "version": "2026-12-28",
+          "changes": {
+            "en": "Automatic mode waits until you have signed in to PayPal instead of trying on the sign-in page, and gives up sooner on a movement whose details PayPal does not return.",
+            "es": "El modo automático espera a que hayas entrado en PayPal en lugar de intentarlo en la página de inicio de sesión, y desiste antes cuando PayPal no devuelve el detalle de un movimiento."
+          }
+        },
         {
           "version": "2026-08-26.1",
           "changes": {
@@ -1000,8 +1035,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/paypal.json",
-      "updated": "2026-08-27T16:51:51+02:00",
-      "behaviourHash": "296abe9ffd4bdebb"
+      "updated": "2026-12-28T10:53:40+01:00",
+      "behaviourHash": "08d0dd4f5f0bc001"
     },
     {
       "id": "pepeenergy-es",
@@ -1450,11 +1485,18 @@
       "country": "global",
       "formats": [],
       "crossDomain": [],
-      "version": "2026-11-26.1",
+      "version": "2026-12-02",
       "minVersion": "0.10.13.1",
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-02",
+          "changes": {
+            "en": "Nothing changes in what this source collects. It now describes the way Trade Republic's servers talk, instead of relying on Habeas knowing it, so it keeps working with the next versions of Habeas.",
+            "es": "No cambia nada de lo que recoge esta fuente. Ahora describe ella misma cómo hablan los servidores de Trade Republic, en vez de depender de que Habeas lo sepa, así que seguirá funcionando con las próximas versiones de Habeas."
+          }
+        },
         {
           "version": "2026-11-26.1",
           "changes": {
@@ -1534,8 +1576,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/traderepublic.json",
-      "updated": "2026-11-26T13:57:07+01:00",
-      "behaviourHash": "edffac917c57de39"
+      "updated": "2026-12-02T06:53:19+01:00",
+      "behaviourHash": "1ef3b06953608853"
     },
     {
       "id": "wizink-es",
@@ -1551,11 +1593,25 @@
       "country": "ES",
       "formats": [],
       "crossDomain": [],
-      "version": "2026-09-15",
-      "minVersion": "0.10.7.3",
+      "version": "2026-12-02.1",
+      "minVersion": "0.10.13.5",
       "gaps": [],
       "contributors": [],
       "changelog": [
+        {
+          "version": "2026-12-02.1",
+          "changes": {
+            "en": "Needs Habeas 0.10.13.5 or newer, which recognises the movements and statements you already have even though the new site names them differently, so they are not saved or sent again.",
+            "es": "Requiere Habeas 0.10.13.5 o posterior, que reconoce los movimientos y extractos que ya tienes aunque la web nueva los nombre de otra forma, así que no se guardan ni se envían otra vez."
+          }
+        },
+        {
+          "version": "2026-12-02",
+          "changes": {
+            "en": "Works with WiZink's new website. The old one no longer exists, so syncing had stopped. Movements (this period and the last 90 days) and statements (PDF and Excel) are read again, speaking to the new site exactly as its own pages do. Your account selection is kept. Each card's identity on the site has changed, so a destination that maps accounts by identifier may need to be pointed at the cards once more. Needs Habeas 0.10.13.3 or newer.",
+            "es": "Funciona con la nueva web de WiZink. La antigua ya no existe, así que la sincronización se había parado. Vuelven a leerse los movimientos (este periodo y los últimos 90 días) y los extractos (PDF y Excel), hablando con la web nueva exactamente igual que sus propias páginas. Se conserva tu selección de cuentas. La identidad de cada tarjeta en la web ha cambiado, así que un destino que asocie cuentas por identificador puede necesitar que le vuelvas a indicar las tarjetas. Requiere Habeas 0.10.13.3 o posterior."
+          }
+        },
         {
           "version": "2026-09-15",
           "changes": {
@@ -1600,8 +1656,8 @@
         }
       ],
       "url": "https://habeas-dev.github.io/sources/wizink-es.json",
-      "updated": "2026-09-16T05:34:26+02:00",
-      "behaviourHash": "74408fa89da06b38"
+      "updated": "2026-12-02T06:59:16+01:00",
+      "behaviourHash": "ed916241c323a65f"
     }
   ]
 }
