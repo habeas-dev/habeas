@@ -4,6 +4,7 @@
 //   1. Origin-bound sink — a site at origin X may only register/trigger a sink whose URL host === X.
 //      This alone blocks exfiltration: a site can only route your data back to ITSELF.
 //   2. Consent — every new scope needs the user's explicit Allow (handled by the consent page).
+import { sanitizeRates } from './fxmatch.js';
 import { hostOf } from '../adapters/validate.js';
 
 export const originHost = (origin) => hostOf(origin);
@@ -88,16 +89,27 @@ export function enabledSources(cfg, adapters) {
 export function sanitizeQuery(q) {
   q = (q && typeof q === 'object') ? q : {};
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
+  // Several sources (ids of a source or of its adapter). Unknown ones are kept: the search window shows them as such.
+  const several = (v) => {
+    const seen = new Set(), out = [];
+    for (const x of Array.isArray(v) ? v.slice(0, 1000) : []) {
+      const id = typeof x === 'string' ? x.trim().slice(0, 80) : '';
+      if (id && !seen.has(id.toLowerCase()) && out.length < 100) { seen.add(id.toLowerCase()); out.push(id); }
+    }
+    return out.length ? out : undefined;
+  };
   const numOr = (v) => (typeof v === 'number' && isFinite(v) ? v : undefined);
   return {
     schema: str(q.schema, 20),
     source: str(q.source, 80),
+    sources: several(q.sources),
     text: str(q.text, 200),
     dateFrom: str(q.dateFrom, 32),
     dateTo: str(q.dateTo, 32),
     amount: numOr(q.amount),
     amountTolerance: numOr(q.amountTolerance),
     currency: str(q.currency, 8),
+    rates: sanitizeRates(q.rates, q.currency), // exchange rates for the dates searched (lib/fxmatch.js)
   };
 }
 

@@ -838,7 +838,7 @@ async function testbenchCall(cmd, args, origin) {
       if (!f.adapter || !f.sink) return { status: 'error', error: 'no automatic route to a destination' };
       return runRoute(f.ds, f.adapter, f.sink, { kind: 'manual' });
     },
-    search: async (query, onUpdate) => searchArchive({ units: searchUnits(await getConfig(), await getAdapters(), query.source), query, readRange, onUpdate }),
+    search: async (query, onUpdate) => searchArchive({ units: searchUnits(await getConfig(), await getAdapters(), { wanted: [query.source].filter(Boolean) }).filter((u) => !query.source || u.source === query.source), query, readRange, onUpdate }),
     reload: () => chrome.runtime.reload(),
     later: (fn) => setTimeout(fn, 300),
   })(cmd, args);

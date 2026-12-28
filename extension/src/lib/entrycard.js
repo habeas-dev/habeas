@@ -27,9 +27,12 @@ export function isOwnCharge(adapter, stream) {
   return /^(transaction|investment)@/.test(eff.schema || '') && (eff.categories || []).some((c) => MONEY.has(c));
 }
 
-// The picker's list: own charges last, each group in the order it came, cut only after ordering.
+// The picker's list, ordered and only then cut: the exact amount, then converted ones by closeness, then own charges,
+// and at the end what could not be compared for want of an exchange rate. Otherwise, in the order it came.
+const MATCH_ORDER = { any: 0, exact: 0, nocurrency: 1, converted: 2, norate: 9 };
+const rank = (c) => (MATCH_ORDER[c.match] || 0) + (c.ownCharge && c.match !== 'norate' ? 4 : 0);
 export function rankCandidates(cands, cap) {
-  return [...cands.filter((c) => !c.ownCharge), ...cands.filter((c) => c.ownCharge)].slice(0, cap);
+  return [...cands].sort((a, b) => rank(a) - rank(b) || (a.match === 'converted' && b.match === 'converted' ? a.off - b.off : 0)).slice(0, cap);
 }
 
 // The entry's address at the service (a mail invoice: its message in the webmail), as stored.

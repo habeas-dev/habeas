@@ -269,17 +269,33 @@ let res = await habeas('query', {
   ref: 'txn_abc123',              // opaque; Habeas hands it back with the pointer so you can link the pick
   query: {
     source: 'amazon.es',          // optional — restrict to one source
+    sources: ['amazon.es', 'ikea'], // optional, since 0.11.2 — or to several; wins over `source`
     dateFrom: '2026-08-13',       // optional — booked-date range (YYYY-MM-DD)
     dateTo:   '2026-08-25',
     amount: -47.85,               // optional — matched on ABSOLUTE value ± tolerance
     amountTolerance: 0.02,        //            (so your signed charge matches a positive receipt total)
     text: 'amazon',               // optional — free text over counterparty / description / number
-    currency: 'EUR',
+    currency: 'EUR',              // the currency of `amount`
+    rates: {                      // optional, since 0.11.2 — to match purchases in other currencies
+      base: 'EUR',                //   must be `currency`, or the rates are ignored
+      days: { '2026-08-14': { USD: 0.9235 } }, // units of `base` for 1 of the other currency
+    },
   },
 });
 // first time   → { ok:true, status:'pending' }   (Habeas opened its consent screen; retry shortly)
 // once allowed → { ok:true, status:'shown' }      (Habeas opened its picker; the user chooses there)
 ```
+
+**Several sources** (`sources`, since 0.11.2): ids of a source or of its adapter, as in `source`; up to 100. Absent or
+empty means all. An id Habeas does not know is no error and is not told apart in the answer; if none is known, nothing
+is searched, rather than everything. Bank and card movements that already go to your own destination are left out
+unless you name their source, since they are the charge you are asking about; the user sees them listed as such.
+
+**Other currencies** (`rates`, since 0.11.2): an entry in the currency of `amount` matches within `amountTolerance`. One
+in another currency is converted at the rate of the entry's own day — or the last one before it, up to 7 days — and
+matches within 5 %, which the user can change. Without a rate it is listed last and marked, never compared by its bare
+number. Habeas asks no third party for rates. Up to 400 days (the latest are kept) and 60 currencies a day; codes are
+three capital letters and values positive numbers. Earlier versions ignore both fields.
 
 For each document the user ticks, Habeas POSTs a **pointer** to your origin-bound destination (server to
 server, same auth as a collection), shaped:

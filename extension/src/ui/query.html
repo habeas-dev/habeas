@@ -9,9 +9,23 @@
     .muted { color: var(--muted); }
     .warn { color: #c0392b; }
     #filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 10px 0; }
-    #filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+    #filters label, #filters .field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
     #filters input, #filters select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 13px; height: 34px; }
     #filters .wide { grid-column: span 2; }
+    #filters .where { grid-column: span 3; }
+    #filters .pair { display: flex; gap: 4px; }
+    #filters .pair select { width: 74px; flex: none; padding-inline: 6px; }
+    .pick { position: relative; font-size: 13px; color: var(--text, inherit); }
+    .pick summary { list-style: none; cursor: pointer; height: 34px; box-sizing: border-box; padding: 7px 28px 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pick summary::-webkit-details-marker { display: none; }
+    .pick summary::after { content: '▾'; position: absolute; right: 10px; }
+    .pick .pop { position: absolute; z-index: 5; left: 0; right: 0; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px #0003; }
+    .pick .opts { max-height: 230px; overflow: auto; margin-top: 6px; }
+    #filters .pick .opts label { flex-direction: row; align-items: center; gap: 8px; padding: 4px 2px; font-size: 13px; color: inherit; cursor: pointer; }
+    #filters .pick .opts input { width: auto; height: auto; flex: none; }
+    .pick .bulk { display: flex; gap: 6px; margin-top: 6px; }
+    .cand .conv { font-size: 12px; font-weight: 400; color: var(--muted); }
+    .cand .amt { text-align: right; }
     #filters .go { display: flex; }
     #filters .go button { width: 100%; height: 34px; padding-block: 0; }
     .state { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; }
@@ -37,12 +51,22 @@
     <div class="card">
       <p id="intro"></p>
       <form id="filters">
-        <label><span><span data-i18n="query_f_amount"></span> <span id="f-cur"></span></span><input id="f-amount" type="number" step="any" min="0" /></label>
+        <label class="wide"><span data-i18n="query_f_amount"></span><span class="pair"><input id="f-amount" type="number" step="any" min="0" /><select id="f-cur" data-i18n-title="query_f_currency"></select></span></label>
         <label><span data-i18n="query_f_tolerance"></span><input id="f-tol" type="number" step="any" min="0" /></label>
+        <label><span data-i18n="query_f_foreign"></span><input id="f-ftol" type="number" step="any" min="0" max="100" /></label>
         <label><span data-i18n="query_f_from"></span><input id="f-from" type="date" /></label>
         <label><span data-i18n="query_f_to"></span><input id="f-to" type="date" /></label>
+        <label><span data-i18n="query_f_entry_currency"></span><select id="f-ecur"></select></label>
         <label><span data-i18n="query_f_text"></span><input id="f-text" type="text" /></label>
-        <label class="wide"><span data-i18n="query_f_source"></span><select id="f-source"><option value="" data-i18n="query_f_all"></option></select></label>
+        <div class="field where"><span id="f-source-label" data-i18n="query_f_source"></span>
+          <details class="pick" id="f-source"><summary id="f-source-sum" aria-labelledby="f-source-label f-source-sum"></summary>
+            <div class="pop">
+              <input id="f-source-find" type="search" data-i18n-ph="query_f_find" data-i18n-title="query_f_find" />
+              <div class="bulk"><button type="button" class="link" id="f-all" data-i18n="query_f_check_all"></button><button type="button" class="link" id="f-none" data-i18n="query_f_check_none"></button></div>
+              <div class="opts" id="f-opts"></div>
+            </div>
+          </details>
+        </div>
         <div class="go"><button id="search" type="submit" disabled data-i18n="query_search"></button></div>
       </form>
       <div class="state muted"><span id="spin" class="spinner" aria-hidden="true"></span><span id="progress" role="status"></span></div>

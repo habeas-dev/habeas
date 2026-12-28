@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeShardedStore } from '../src/lib/store/sharded.js';
-import { searchUnits, searchArchive, readPicked, visibleCandidates, candKey } from '../src/lib/storesearch.js';
+import { searchUnits, chosenAtStart, searchArchive, readPicked, visibleCandidates, candKey } from '../src/lib/storesearch.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rec = (id, date, amount = -9.99, o = {}) => ({ internalId: id, date, amount, currency: 'EUR', ...o });
@@ -57,12 +57,53 @@ const shop = (id, o = {}) => ({ id, name: 'Shop ' + id, schema: 'receipt@1', cat
 const bank = (id) => ({ id, name: 'Bank ' + id, schema: 'transaction@1', categories: ['banking'], api: {} });
 const cfgOf = (ads, o = {}) => ({ cfg: { datasources: ads.map((a) => ({ id: a.id, adapter: a.id, enabled: true, ...o[a.id] })) }, adapters: Object.fromEntries(ads.map((a) => [a.id, a])) });
 
-test('the sources searched: the enabled ones, or the one asked for by either of its names', () => {
+const two = (id) => ({ id, name: 'Bank ' + id, categories: ['banking'], api: {}, streams: [{ id: 'mov', name: 'Movimientos', schema: 'transaction@1' }, { id: 'ext', name: 'Extractos', schema: 'invoice@1', api: { pdf: { path: '/p' } } }] });
+const SITE = { id: 'ext-app', type: 'http', url: 'https://app.example/in' };
+
+test('the sources offered: the enabled ones, all to be searched', () => {
   const { cfg, adapters } = cfgOf([shop('a'), shop('b'), bank('c')], { b: { enabled: false } });
-  cfg.datasources.push({ id: 'a-two', adapter: 'a', enabled: true }, { id: 'ghost', adapter: 'nope', enabled: true });
-  const ids = (s) => searchUnits(cfg, adapters, s).map((u) => u.id);
-  assert.deepEqual(ids(), ['a', 'c', 'a-two']);
-  assert.deepEqual(ids('A'), ['a', 'a-two']); assert.deepEqual(ids('a-two'), ['a-two']); assert.deepEqual(ids('b'), []);
+  cfg.datasources.push({ id: 'ghost', adapter: 'nope', enabled: true });
+  const u = searchUnits(cfg, adapters);
+  assert.deepEqual(u.map((x) => x.id), ['a', 'c']); assert.deepEqual([...chosenAtStart(u)], ['a', 'c']);
+});
+
+test('movements the asking site already imports are left out: by a route, or by past deliveries without one', () => {
+  const pp = { ...bank('paypal'), explainsCharges: true };
+  const { cfg, adapters } = cfgOf([bank('routed'), bank('past'), bank('other'), pp, shop('shop'), two('both'), bank('elsewhere')]);
+  cfg.sinks = [SITE, { id: 'mine', type: 'http', url: 'https://app.example/other' }, { id: 'dbx', type: 'dropbox' }];
+  cfg.routes = [['routed', 'ext-app'], ['paypal', 'ext-app'], ['shop', 'ext-app'], ['both', 'mine'], ['elsewhere', 'dbx']].map(([datasource, sink]) => ({ datasource, sink }));
+  const u = searchUnits(cfg, adapters, { host: 'app.example', delivered: { past: true } });
+  assert.deepEqual(u.filter((x) => x.imported).map((x) => x.id), ['routed', 'past', 'both#mov']);
+  assert.deepEqual([...chosenAtStart(u)], ['other', 'paypal', 'shop', 'both', 'elsewhere']);
+  assert.deepEqual(u.find((x) => x.id === 'both').streams.map((s) => s.stream), ['ext'], 'its statements still count');
+  assert.deepEqual(u.find((x) => x.id === 'both#mov').streams.map((s) => s.key), ['both:mov']);
+  assert.equal(u.find((x) => x.id === 'both#mov').source, 'both', 'what is linked still names the source');
+});
+
+test('a site that only receives a bank\'s statements does not import its movements', () => {
+  const { cfg, adapters } = cfgOf([two('b')]);
+  cfg.sinks = [{ ...SITE, accepts: { schemas: ['invoice'], categories: ['none'] } }]; cfg.routes = [{ datasource: 'b', sink: 'ext-app' }];
+  const u = searchUnits(cfg, adapters, { host: 'app.example', accepts: (sink, eff) => eff.schema === 'invoice@1' });
+  assert.deepEqual(u.map((x) => x.id), ['b']);
+});
+
+test('sources asked for by name are searched even when already imported; an unknown one is shown, never widened to all', () => {
+  const { cfg, adapters } = cfgOf([shop('a'), bank('b'), two('c')]);
+  cfg.datasources.push({ id: 'a-two', adapter: 'a', enabled: true }); cfg.sinks = [SITE]; cfg.routes = [{ datasource: 'b', sink: 'ext-app' }, { datasource: 'c', sink: 'ext-app' }];
+  const start = (q) => { const u = searchUnits(cfg, adapters, { host: 'app.example', wanted: q }); return [...chosenAtStart(u, q)]; };
+  assert.deepEqual(start(['B']), ['b']); assert.deepEqual(start(['a']), ['a', 'a-two']); assert.deepEqual(start(['a-two', 'c']), ['c', 'c#mov', 'a-two']);
+  assert.deepEqual(start(['nope']), ['?nope']);
+  const u = searchUnits(cfg, adapters, { wanted: ['nope'] }).at(-1);
+  assert.deepEqual([u.name, u.unknown, u.streams], ['nope', true, []]);
+});
+
+test('order: exact, then converted by closeness, then own charges, and what has no rate at the end', async () => {
+  const { cfg, adapters } = cfgOf([bank('bank'), shop('s')]);
+  const r = await searchArchive({ units: searchUnits(cfg, adapters), query: { amount: -46, currency: 'EUR', rates: { base: 'EUR', days: { '2026-08-14': { USD: 0.92 } } } },
+    readRange: async (k) => (k === 'bank' ? live(rec('charge', '2026-08-14', -46)) : live(rec('norate', '2026-08-14', 1, { currency: 'JPY' }), rec('far', '2026-08-14', 48, { currency: 'USD' }), rec('near', '2026-08-14', 50, { currency: 'USD' }), rec('exact', '2026-08-14', 46), rec('no', '2026-08-14', 47))) });
+  const v = visibleCandidates(r.candidates, 60, new Set());
+  assert.deepEqual(v.map((c) => c.internalId), ['exact', 'near', 'far', 'charge', 'norate']);
+  assert.deepEqual(v.map((c) => c.match), ['exact', 'converted', 'converted', 'exact', 'norate']); assert.equal(v[1].converted, 46); assert.equal(v[1].convertedCurrency, 'EUR');
 });
 
 test('several sources at a time with a ceiling, results as they come, progress to the end', async () => {
@@ -95,7 +136,7 @@ test('a new search silences the old one: no late result, no late progress, nothi
 });
 
 test('the visible list: charges last, cut at the cap, but what is ticked is never dropped out of sight', () => {
-  const c = (id, ownCharge) => ({ source: 's', stream: '', internalId: id, ownCharge }), all = [c('bank', true), c('x'), c('y'), c('z')];
+  const c = (id, ownCharge) => ({ source: 's', stream: '', internalId: id, ownCharge, match: 'exact' }), all = [c('bank', true), c('x'), c('y'), c('z')];
   const ids = (sel, cap) => visibleCandidates(all, cap, new Set(sel)).map((x) => x.internalId);
   assert.deepEqual(ids([], 3), ['x', 'y', 'z']);
   assert.deepEqual(ids([candKey(all[0])], 3), ['x', 'y', 'z', 'bank']);

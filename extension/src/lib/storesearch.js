@@ -2,27 +2,47 @@
 // a cloud backend, so this reads only the months a search spans, a few sources at a time, hands results over as they
 // come, and names whatever it could not read — "nothing found" is a claim about the archive, not about a bad link.
 // Pure: the reads are injected (lib/store.js#readRange).
-import { outputsOf, storeKeyOf } from './outputs.js';
+import { outputsForSink, outputsOf, storeKeyOf } from './outputs.js';
 import { storeIdOf } from './instances.js';
 import { canonicalize } from './normalize.js';
 import { queryAccepts } from './exthooks.js';
+import { hostOf } from '../adapters/validate.js';
+import { matchAmount } from './fxmatch.js';
 import { hasNoDocument, isOwnCharge, rankCandidates } from './entrycard.js';
 import { withDeadline } from './timeout.js';
 
 export const CANDIDATE_CAP = 60;
 const SOURCE_TIMEOUT_MS = 30000;
 
-// The enabled sources to search, each with its streams. `source` narrows to a datasource id or an adapter id.
-export function searchUnits(cfg, adapters, source) {
-  const want = String(source || '').toLowerCase();
-  return ((cfg && cfg.datasources) || []).filter((ds) => ds && ds.enabled && adapters[ds.adapter])
-    .filter((ds) => !want || [ds.id, adapters[ds.adapter].id].some((x) => String(x || '').toLowerCase() === want))
-    .map((ds) => {
-      const adapter = adapters[ds.adapter];
-      const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))];
-      return { id: ds.id, name: ds.name || adapter.name || ds.id, adapter, streams: streams.map((stream) => ({ stream, key: storeKeyOf(storeIdOf(ds, adapter), stream) })) };
-    });
+// The sources the window offers. Each is a unit: { id, source, name, adapter, streams, imported?, unknown? }.
+// Bank and card movements the asking site already receives (`imported`) are the very charge it is asking about, so
+// they are a unit apart, left out unless asked for; the rest of that bank — its statements — still counts.
+//   host       the site asking; its destinations are the sinks on that host
+//   delivered  { datasourceId: true } where something was ever delivered to one of them, route or not
+//   accepts    (sink, effective adapter) → bool: which streams that destination takes
+//   wanted     ids the site asked for; one that matches nothing becomes an empty, `unknown` unit
+const sameId = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+export const sinksOfHost = (cfg, host) => ((cfg && cfg.sinks) || []).filter((s) => host && s.type === 'http' && hostOf(s.url || '') === host);
+export function searchUnits(cfg, adapters, { host = '', delivered = {}, accepts, wanted = [] } = {}) {
+  const sinks = sinksOfHost(cfg, host), sinkIds = new Set(sinks.map((s) => s.id)), units = [];
+  for (const ds of (cfg && cfg.datasources) || []) {
+    const adapter = ds && ds.enabled && adapters[ds.adapter];
+    if (!adapter) continue;
+    const goes = delivered[ds.id] || ((cfg && cfg.routes) || []).some((r) => r && r.datasource === ds.id && sinkIds.has(r.sink));
+    const taken = new Set(goes ? sinks.flatMap((s) => outputsForSink(adapter, s, accepts).map((o) => o.stream)) : []);
+    const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))].map((stream) => ({ stream, key: storeKeyOf(storeIdOf(ds, adapter), stream) }));
+    const isIn = (s) => taken.has(s.stream) && isOwnCharge(adapter, s.stream);
+    const kept = streams.filter((s) => !isIn(s)), imported = streams.filter(isIn);
+    const unit = { id: ds.id, source: ds.id, name: ds.name || adapter.name || ds.id, adapter };
+    if (kept.length) units.push({ ...unit, streams: kept });
+    if (imported.length) units.push({ ...unit, id: kept.length ? ds.id + '#' + imported.map((s) => s.stream).join('+') : ds.id, streams: imported, imported: true, part: kept.length > 0 });
+  }
+  for (const w of wanted) if (!units.some((u) => isWanted(u, w))) units.push({ id: '?' + w, source: w, name: w, streams: [], unknown: true });
+  return units;
 }
+const isWanted = (u, w) => sameId(u.source, w) || sameId(u.adapter && u.adapter.id, w);
+// The units ticked when the window opens: what the site asked for, else all but the already imported.
+export const chosenAtStart = (units, wanted = []) => new Set(units.filter((u) => (wanted.length ? wanted.some((w) => isWanted(u, w)) : !u.imported)).map((u) => u.id));
 
 const liveRecords = (data) => Object.values((data && data.items) || {}).filter((e) => e && !e.gone && e.record && e.record.internalId != null).map((e) => e.record);
 
@@ -30,8 +50,10 @@ function candidatesOf(unit, stream, data, query) {
   const ownCharge = isOwnCharge(unit.adapter, stream), out = [];
   for (const r of liveRecords(data)) {
     const c = canonicalize(r);
-    if (!queryAccepts(r, query, c.counterparty)) continue;
-    out.push({ source: unit.id, sourceName: unit.name, stream, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description, noDocument: hasNoDocument(unit.adapter, stream, r), ownCharge });
+    if (!queryAccepts(r, { ...query, amount: undefined }, c.counterparty)) continue; // dates and text; the amount, across currencies, below
+    const m = matchAmount(r, query);
+    if (!m) continue;
+    out.push({ match: m.kind, off: m.off, ...(m.kind === 'converted' ? { converted: Math.round(m.value * 100) / 100, convertedCurrency: m.currency } : {}), source: unit.source, sourceName: unit.name, stream, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description, noDocument: hasNoDocument(unit.adapter, stream, r), ownCharge });
   }
   return out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }

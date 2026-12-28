@@ -4066,6 +4066,79 @@
   "entry_loading_long": {
     "message": "Looking for the entry in your archive…"
   },
+  "query_f_currency": {
+    "message": "Currency of the amount"
+  },
+  "query_f_foreign": {
+    "message": "Other currencies ± %"
+  },
+  "query_f_entry_currency": {
+    "message": "Only in currency"
+  },
+  "query_f_any": {
+    "message": "Any"
+  },
+  "query_f_find": {
+    "message": "Find a source"
+  },
+  "query_f_check_all": {
+    "message": "Tick all"
+  },
+  "query_f_check_none": {
+    "message": "Untick all"
+  },
+  "query_f_nowhere": {
+    "message": "Choose at least one source"
+  },
+  "query_f_all_but_imported": {
+    "message": "All but what $A$ already imports",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_f_imported": {
+    "message": "already imported into $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_f_unknown": {
+    "message": "not among your sources"
+  },
+  "query_movements_of": {
+    "message": "$A$: movements",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_only_currency": {
+    "message": "only in $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_about": {
+    "message": "about $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_tag_norate": {
+    "message": "No exchange rate"
+  },
+  "query_tag_nocurrency": {
+    "message": "Currency not stated"
+  },
   "query_note": {
     "message": "Only a reference to the documents you tick is sent, to this site's own destination. The documents themselves stay in Habeas."
   },

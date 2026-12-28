@@ -4066,6 +4066,79 @@
   "entry_loading_long": {
     "message": "Buscando la entrada en tu archivo…"
   },
+  "query_f_currency": {
+    "message": "Moneda del importe"
+  },
+  "query_f_foreign": {
+    "message": "Otra moneda ± %"
+  },
+  "query_f_entry_currency": {
+    "message": "Solo en moneda"
+  },
+  "query_f_any": {
+    "message": "Cualquiera"
+  },
+  "query_f_find": {
+    "message": "Buscar una fuente"
+  },
+  "query_f_check_all": {
+    "message": "Marcar todas"
+  },
+  "query_f_check_none": {
+    "message": "Desmarcar todas"
+  },
+  "query_f_nowhere": {
+    "message": "Elige al menos una fuente"
+  },
+  "query_f_all_but_imported": {
+    "message": "Todas menos lo que ya importa $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_f_imported": {
+    "message": "ya se importa en $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_f_unknown": {
+    "message": "no está entre tus fuentes"
+  },
+  "query_movements_of": {
+    "message": "$A$: movimientos",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_only_currency": {
+    "message": "solo en $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_about": {
+    "message": "unos $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_tag_norate": {
+    "message": "Sin cambio disponible"
+  },
+  "query_tag_nocurrency": {
+    "message": "Moneda sin indicar"
+  },
   "query_note": {
     "message": "Solo se envía una referencia a los documentos que marques, al destino del propio sitio. Los documentos se quedan en Habeas."
   },

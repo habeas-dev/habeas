@@ -128,6 +128,7 @@ try {
     const { markPointed } = await import(c.runtime.getURL('src/lib/state.js'));
     await markPointed('bank', cfg.sinks.find((x) => x.type === 'http').id, ['b1', 'b-gone']);
   }, origin);
+  const only = async (pg, ...ids) => { await pg.click('#f-source-sum'); await pg.click('#f-none'); for (const i of ids) await pg.check(`#f-opts input[value="${i}"]`); };
   const query = { amount: -9.99, amountTolerance: 0.01, currency: 'EUR', dateFrom: '2026-05-01', dateTo: '2026-05-31' };
   const picker = async () => { const next = ctx.waitForEvent('page', { timeout: 6000 }).catch(() => null); const res = await ask('query', { ref: 'm2', query }); const page = await next; if (page) page.setDefaultTimeout(6000); return { res, page }; };
   const vis = (pg, sel) => pg.locator(sel).isVisible();
@@ -137,9 +138,9 @@ try {
   check('cancel works while it is still searching', await vis(c1.page, '#spin') && await Promise.all([c1.page.waitForEvent('close', { timeout: 3000 }), c1.page.click('#cancel')]).then(() => true, () => false));
 
   const { page: q } = await picker();
-  await q.waitForSelector('#f-source option:nth-child(5)', { state: 'attached' });
+  await q.waitForSelector('#f-opts label:nth-child(4)', { state: 'attached' });
   const val = (id) => q.locator(id).inputValue();
-  check('what is searched and where, from the first moment', await vis(q, '#spin') && await val('#f-amount') === '9.99' && await val('#f-tol') === '0.01' && await val('#f-from') === '2026-05-01' && await val('#f-to') === '2026-05-31' && await val('#f-source') === '');
+  check('what is searched and where, from the first moment', await vis(q, '#spin') && await val('#f-amount') === '9.99' && await val('#f-tol') === '0.01' && await val('#f-from') === '2026-05-01' && await val('#f-to') === '2026-05-31' && await val('#f-cur') === 'EUR' && await q.locator('#f-opts input:checked').count() === 4);
   check('progress is announced', (await q.locator('#progress').getAttribute('role')) === 'status' && /\d+ \S+ 4/.test(await q.innerText('#progress')), await q.innerText('#progress'));
   await q.waitForFunction(() => document.querySelectorAll('.cand').length === 2);
   check('results come while it goes on searching', await vis(q, '#spin') && (await q.innerText('#progress')).includes('Banco Inventado'), await q.innerText('#progress'));
@@ -150,15 +151,15 @@ try {
   check('a tick survives later results, and the source that failed is named', await q.locator('.cand', { hasText: 'Tienda del Barrio' }).locator('input').isChecked() && (await q.innerText('#failed')).includes('Fuente Caída'));
   if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/done.png' });
 
-  await q.fill('#f-amount', '12345'); await q.selectOption('#f-source', 'shop'); await q.click('#search');
+  await q.fill('#f-amount', '12345'); await only(q, 'shop'); await q.click('#search');
   await q.waitForSelector('#empty', { state: 'visible' });
   check('a new search drops what was ticked, and says what found nothing', await q.locator('#route').isDisabled() && /12\D?345/.test(await q.innerText('#empty')) && (await q.innerText('#empty')).includes('Tienda Inventada') && await q.locator('.cand').count() === 0, await q.innerText('#empty'));
-  await q.selectOption('#f-source', 'down'); await q.click('#search');
+  await only(q, 'down'); await q.click('#search');
   await q.waitForFunction(() => document.querySelector('#failed').textContent.includes('Fuente Caída') && document.querySelector('#spin').hidden);
   check('"nothing found" is not claimed over what could not be read', !(await vis(q, '#empty')));
 
-  await q.selectOption('#f-source', 'bank'); await q.click('#search'); // slow, and replaced before it answers
-  await q.fill('#f-amount', ''); await q.fill('#f-from', ''); await q.fill('#f-text', 't-9'); await q.selectOption('#f-source', ''); wait.bank = 100; await q.click('#search');
+  await only(q, 'bank'); await q.click('#search'); // slow, and replaced before it answers
+  await q.fill('#f-amount', ''); await q.fill('#f-from', ''); await q.fill('#f-text', 't-9'); await q.click('#f-source-sum'); await q.click('#f-all'); wait.bank = 100; await q.click('#search');
   await q.waitForSelector('#spin', { state: 'hidden' }); await q.waitForTimeout(4200);
   const wide = await q.locator('.cand').allInnerTexts();
   check('widened without going back, and the replaced search does not slip in', wide.length === 1 && wide[0].includes('T-9'), wide.join(' / '));
@@ -167,6 +168,34 @@ try {
   await q.locator('.cand input').check(); await q.click('#route');
   await q.waitForEvent('close', { timeout: 6000 }).catch(() => {});
   check('only what was ticked is linked, with the original reference', posted.length === 1 && /"ref": ?"m2"/.test(posted[0]) && /"internalId": ?"s9"/.test(posted[0]) && !/"w1"|"b1"|"s1"|77\.5|12345/.test(posted[0]), posted.join().slice(0, 300));
+
+  // Other currencies, several sources asked for, and a bank the site already imports.
+  Object.assign(wait, { wallet: 0, shop: 0, bank: 0, down: 0 }); store.down = items();
+  store.shop = items({ internalId: 'usd', date: '2026-05-10', total: 49.9, currency: 'USD', store: { name: 'Tienda Dólar' } }, { internalId: 'same', date: '2026-05-10', total: 46, currency: 'USD', store: { name: 'Mismo Número' } }, { internalId: 'yen', date: '2026-05-10', total: 7000, currency: 'JPY', store: { name: 'Tienda Yen' } });
+  store.bank = items({ internalId: 'b46', date: '2026-05-11', amount: -46, currency: 'EUR', description: 'COMPRA TARJETA' });
+  store.wallet = items({ internalId: 'w46', date: '2026-05-10', amount: -46, currency: 'EUR', counterparty: 'Librería Ficticia' });
+  await seed.evaluate(async () => { const c = globalThis.browser ?? globalThis.chrome, k = 'habeas:config', cfg = (await c.storage.local.get(k))[k]; const sink = cfg.sinks.find((x) => x.type === 'http').id; cfg.routes = ['bank', 'wallet', 'shop'].map((d) => ({ id: d, datasource: d, sink, mode: 'manual' })); await c.storage.local.set({ [k]: cfg }); });
+  Object.assign(query, { amount: -46, rates: { base: 'EUR', days: { '2026-05-08': { USD: 0.9235 } } } });
+  const fx = (await picker()).page; await fx.waitForSelector('#spin', { state: 'hidden' });
+  const fr2 = await fx.locator('.cand').allInnerTexts();
+  check('converted amounts match, the same number in another currency does not, and no rate is said', fr2.length === 3 && fr2[0].includes('Librería') && fr2[1].includes('Tienda Dólar') && /49,90/.test(fr2[1]) && /46,08/.test(fr2[1]) && fr2[2].includes('Tienda Yen') && fr2[2].includes(await msg('query_tag_norate')), fr2.join(' / '));
+  check('movements the site already imports are not searched; PayPal-like and shops are', !fr2.some((x) => x.includes('COMPRA TARJETA')) && !(await fx.locator('#f-opts input[value="bank"]').isChecked()) && (await fx.locator('#f-opts label', { has: fx.locator('input[value="bank"]') }).textContent()).includes('localhost'));
+  await fx.click('#f-source-sum'); await fx.fill('#f-source-find', 'inventad');
+  if (process.env.SHOTS) await fx.screenshot({ path: process.env.SHOTS + '/where.png' });
+  check('sources can be found by name', await fx.locator('#f-opts label:visible').count() === 3);
+  await fx.fill('#f-source-find', ''); await fx.check('#f-opts input[value="bank"]'); await fx.click('#search'); await fx.waitForSelector('#spin', { state: 'hidden' });
+  check('and searched all the same when ticked by hand', (await fx.locator('.cand').allInnerTexts()).some((x) => x.includes('COMPRA TARJETA')));
+  if (process.env.SHOTS) await fx.screenshot({ path: process.env.SHOTS + '/fx.png' });
+  await fx.selectOption('#f-ecur', 'USD'); await fx.click('#search'); await fx.waitForSelector('#spin', { state: 'hidden' });
+  check('narrowed to one currency', (await fx.locator('.cand').allInnerTexts()).every((x) => x.includes('Tienda Dólar')) && await fx.locator('.cand').count() === 1);
+  await fx.close();
+  query.sources = ['BANK', 'ghost']; const some = await picker(); await some.page.waitForSelector('#spin', { state: 'hidden' });
+  check('several sources asked for: only those, even one already imported; the unknown one is said only here', JSON.stringify(some.res) === shown && (await some.page.locator('.cand').allInnerTexts()).join().includes('COMPRA TARJETA') && await some.page.locator('.cand').count() === 1 && (await some.page.innerText('#f-source-sum')).includes('ghost'));
+  await some.page.close();
+  query.sources = ['ghost']; const none = await picker(); await none.page.waitForSelector('#spin', { state: 'hidden' });
+  check('asked only for one that does not exist: not widened to all', JSON.stringify(none.res) === shown && (await none.page.innerText('#empty')).includes('ghost'));
+  await none.page.close();
+  store.bank = items({ internalId: 'b1', date: '2026-05-05', amount: -9.99, currency: 'EUR', description: 'COMPRA TARJETA' });
 
   wait.bank = 4000; const t0 = Date.now(); let took;
   const v = await opened(async () => { const x = await ask('show-document', { source: 'bank:', internalId: 'b1' }); took = Date.now() - t0; return x; });
@@ -181,4 +210,4 @@ try {
 } finally { await close(); server.close(); }
 
 console.log(`\nentry-card: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 28 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 36 && results.every(Boolean) ? 0 : 1);
