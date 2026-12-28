@@ -75,7 +75,7 @@ export function makeShardedStore(prim) {
   // Read-only and bounded: the entries a date range can hold, from the month shards it spans plus the year shards,
   // the undated one (which also keeps the marks of removed entries) and a legacy blob. Never writes or heals. Unlike
   // loadSource it does not pass a failure off as an empty source: a listing that fails throws, and a file that is
-  // listed but cannot be read marks the result partial. An entry whose date changed may show its older copy here;
+  // listed but cannot be read marks the result partial (`__why`: the first reason). An entry whose date changed may show its older copy here;
   // whoever acts on one re-reads it.
   async function loadRange(id, { from, to } = {}) {
     const month = (d) => (/^\d{4}-\d{2}/.test(d || '') ? String(d).slice(0, 7) : null);
@@ -84,13 +84,14 @@ export function makeShardedStore(prim) {
       const len = /^\d{4}-\d{2}$/.test(n) ? 7 : /^\d{4}$/.test(n) ? 4 : 0;
       return !len || ((!lo || n >= lo.slice(0, len)) && (!hi || n <= hi.slice(0, len)));
     };
-    let partial = false;
-    const [legacy, names] = await Promise.all([prim.readLegacy(id).catch(() => { partial = true; return null; }), prim.listShardNames(id, true)]);
-    const shards = await mapLimit(names.filter(within), 8, (n) => prim.readShard(id, n).catch(() => null));
+    let partial = false, why = '';
+    const missed = (e) => { why = why || String((e && e.message) || e); return null; };
+    const [legacy, names] = await Promise.all([prim.readLegacy(id).catch((e) => { partial = true; return missed(e); }), prim.listShardNames(id, true)]);
+    const shards = await mapLimit(names.filter(within), 8, (n) => prim.readShard(id, n).catch(missed));
     if (!legacy && !names.length && !partial) return null;
     let data = emptySource();
     for (const sh of [legacy, ...shards]) if (sh && sh.items) data = mergeSources(data, { meta: {}, items: sh.items });
-    if (partial || shards.some((sh) => !sh)) data.__partial = true;
+    if (partial || shards.some((sh) => !sh)) { data.__partial = true; data.__why = why || 'a listed file came back empty'; }
     return data;
   }
 

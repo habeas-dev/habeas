@@ -8,6 +8,7 @@ import { getSecret, encryptString, decryptString } from '../lib/secrets.js';
 import { pathFor, toRecords, mergeRecords, jsonBlob } from './format.js';
 import { makeShardedStore, pathPrim } from '../lib/store/sharded.js';
 import { timedFetch, DEFAULT_TIMEOUT_MS } from '../lib/timeout.js';
+import { politeFetch } from '../lib/politefetch.js';
 
 const TOKEN_URL = 'https://api.dropboxapi.com/oauth2/token';
 const UPLOAD_URL = 'https://content.dropboxapi.com/2/files/upload';
@@ -28,6 +29,8 @@ const dbxAppKey = (sink) => (sink && sink.appKey) || DEFAULT_DROPBOX_APP_KEY;
 // HTTPS with no deadline, so one request that never came back held the whole send open indefinitely with
 // nothing on screen but "Listing…". A timeout turns that into a reported failure the user can see.
 const dbxFetch = timedFetch((u, i) => fetch(u, i), DEFAULT_TIMEOUT_MS, 'Dropbox');
+// Reading the archive asks for many small files at once, which Dropbox answers with 429s when it is too many.
+const dbxRead = politeFetch(dbxFetch);
 
 // A single, STABLE redirect registered once on the Dropbox app: a static landing page on habeas.dev.
 // Browser-extension redirect URLs are per-install (and Firefox rejects a custom one in launchWebAuthFlow),
@@ -260,7 +263,7 @@ export function dropboxStore(sink, cfg = {}) {
   const folder = dbxPath(sink.rootFolderName || '', (cfg && cfg.storeFolder) || '_store');
   const io = {
     async readJson(path) {
-      const r = await dbxFetch(DOWNLOAD_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Dropbox-API-Arg': apiArg({ path }) } });
+      const r = await dbxRead(DOWNLOAD_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Dropbox-API-Arg': apiArg({ path }) } });
       if (r.status === 409) return null; // path/not_found → nothing there yet
       if (!r.ok) throw new Error(`Dropbox download ${r.status} for ${path}: ${(await r.text().catch(() => '')).slice(0, 200)}`); // 401 token &c. must surface
       const j = await r.json().catch(() => null);
@@ -270,7 +273,7 @@ export function dropboxStore(sink, cfg = {}) {
     async removePath(path) { await dbxDelete(await dropboxToken(sink), path); },
     async removeDir(path) { await dbxDelete(await dropboxToken(sink), path); }, // delete_v2 is recursive on a folder
     async listDir(path, strict) {
-      const r = await dbxFetch('https://api.dropboxapi.com/2/files/list_folder', { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+      const r = await dbxRead('https://api.dropboxapi.com/2/files/list_folder', { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
       if (strict && !r.ok && r.status !== 409) throw new Error('Dropbox list ' + r.status);
       if (!r.ok) return []; // 409 (folder not found) or any error → treat as empty
       const j = await r.json().catch(() => ({}));

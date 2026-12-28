@@ -62,7 +62,7 @@ function candidatesOf(unit, stream, data, query) {
 // being read now) every time something moves. Once `signal` aborts, nothing more is started or reported.
 export async function searchArchive({ units, query, readRange, concurrency, timeoutMs = SOURCE_TIMEOUT_MS, signal, onUpdate }) {
   const q = query || {}, range = { ...(q.dateFrom ? { from: q.dateFrom } : {}), ...(q.dateTo ? { to: q.dateTo } : {}) };
-  const candidates = [], failed = [], reading = new Set();
+  const candidates = [], failed = [], why = [], reading = new Set();
   let done = 0, next = 0;
   const stopped = () => !!(signal && signal.aborted);
   const tell = () => { if (!stopped() && onUpdate) onUpdate({ candidates: [...candidates], failed: [...failed], reading: [...reading].map((u) => u.name), done, total: units.length }); };
@@ -74,7 +74,7 @@ export async function searchArchive({ units, query, readRange, concurrency, time
       if (stopped()) return;
       let whole = true;
       results.forEach((r, i) => {
-        if (r.status === 'rejected' || (r.value && r.value.__partial)) whole = false;
+        if (r.status === 'rejected' || (r.value && r.value.__partial)) { whole = false; why.push(r.status === 'rejected' ? String((r.reason && r.reason.message) || r.reason) : r.value.__why || ''); }
         if (r.status === 'fulfilled') candidates.push(...candidatesOf(unit, unit.streams[i].stream, r.value, q));
       });
       if (!whole) failed.push(unit.name);
@@ -84,7 +84,7 @@ export async function searchArchive({ units, query, readRange, concurrency, time
   // Without both dates every month of a source is read (eight at a time each), so fewer sources share the line.
   const width = concurrency || (range.from && range.to ? 8 : 3);
   await Promise.all(Array.from({ length: Math.min(width, units.length) }, worker));
-  return { candidates, failed, done, total: units.length, aborted: stopped() };
+  return { candidates, failed, why, done, total: units.length, aborted: stopped() };
 }
 
 export const candKey = (c) => JSON.stringify([c.source, c.stream || '', String(c.internalId)]);

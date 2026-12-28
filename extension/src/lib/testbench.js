@@ -25,6 +25,8 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 // sessionSet(obj), webmails (definition ids), registrableDomain(host), hasSession(def, auth), loadAuth(def), getRecords(dsId),
 // runMarker(), runningRoutes(), siteTabs(dsId), syncSource(dsId),
 // fetchFromMailbox(record, {refreshSession}), refreshSession(def, trace) → bool, reload(), later(fn).
+// Kinds of failure and how many: the messages themselves may carry a path of the archive.
+const reasonsOf = (why) => (why || []).reduce((o, m) => { const k = (/timed out/.test(m) && 'timeout') || (/\b([45]\d\d)\b/.exec(m) || [])[1] || (/came back empty/.test(m) && 'empty') || 'other'; o[k] = (o[k] || 0) + 1; return o; }, {});
 export function makeTestbench(deps) {
   const fail = (error, extra) => ({ ok: false, error, ...extra });
 
@@ -156,7 +158,7 @@ export function makeTestbench(deps) {
     search: async (query = {}) => {
       const t0 = Date.now(); let firstResultMs = null;
       const r = await deps.search(query, (u) => { if (firstResultMs == null && u.candidates.length) firstResultMs = Date.now() - t0; });
-      return { ok: true, ms: Date.now() - t0, firstResultMs, sources: r.total, found: r.candidates.length, failed: r.failed.length };
+      return { ok: true, ms: Date.now() - t0, firstResultMs, sources: r.total, found: r.candidates.length, failed: r.failed.length, reasons: reasonsOf(r.why) };
     },
 
     runs: async ({ datasource } = {}) => {

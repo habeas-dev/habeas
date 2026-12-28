@@ -211,9 +211,9 @@ test('sync runs one source now and answers how it ended', async () => {
 
 test('search answers with times and counts, never with what was found', async () => {
   const { deps } = fakeDeps(); let asked;
-  deps.search = async (q, on) => { asked = q; on({ candidates: [1] }); return { candidates: [{ counterparty: 'Tienda Secreta', amount: 5 }], failed: ['Fuente Caída'], total: 3 }; };
+  deps.search = async (q, on) => { asked = q; on({ candidates: [1] }); return { candidates: [{ counterparty: 'Tienda Secreta', amount: 5 }], failed: ['Fuente Caída'], why: ['Dropbox download 429 for /Secreta/x.json', 'x timed out after 30s'], total: 3 }; };
   const r = await makeTestbench(deps)('search', { dateFrom: '2026-01-01' });
   assert.deepEqual(asked, { dateFrom: '2026-01-01' });
-  assert.deepEqual({ ...r, ms: 0, firstResultMs: 0 }, { ok: true, ms: 0, firstResultMs: 0, sources: 3, found: 1, failed: 1 });
+  assert.deepEqual({ ...r, ms: 0, firstResultMs: 0 }, { ok: true, ms: 0, firstResultMs: 0, sources: 3, found: 1, failed: 1, reasons: { 429: 1, timeout: 1 } });
   assert.ok(!/Secreta|Caída/.test(JSON.stringify(r)));
 });

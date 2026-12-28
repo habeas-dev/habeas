@@ -30,6 +30,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   was found.
 - **Opening a linked entry is immediate again.** Since 0.11.1 a large archive in the cloud could take so long to answer
   that the shop's page opened as well. The tab now opens at once and shows that it is loading.
+- **Habeas waits when Dropbox asks it to slow down** while reading an archive kept there, and tries again, instead of
+  taking those files for unreadable.
 - Entries are noted as linked only once the app has really received them.
 
 ## [0.11.1] — 2026-12-28
