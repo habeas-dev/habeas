@@ -134,8 +134,8 @@ try {
   const vis = (pg, sel) => pg.locator(sel).isVisible();
 
   const c1 = await picker();
-  await c1.page.waitForSelector('#f-amount');
-  check('cancel works while it is still searching', await vis(c1.page, '#spin') && await Promise.all([c1.page.waitForEvent('close', { timeout: 3000 }), c1.page.click('#cancel')]).then(() => true, () => false));
+  await c1.page.waitForSelector('#cancel:not(:empty)'); // its label is set right after its action
+  check('cancel works while it is still searching', await vis(c1.page, '#spin') && await Promise.all([c1.page.waitForEvent('close', { timeout: 3000 }).then(() => true, () => false), c1.page.click('#cancel').catch(() => {})]).then(([closed]) => closed)); // the window may close under the click itself
 
   const { page: q } = await picker();
   await q.waitForSelector('#f-opts label:nth-child(4)', { state: 'attached' });
