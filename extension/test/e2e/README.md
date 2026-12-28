@@ -92,3 +92,7 @@ fictional and in English. The source is never shipped in the extension nor publi
 `E2E_CHROMIUM=/path/to/chrome` uses a Chromium already on the machine:
 
     E2E_HEADLESS=1 E2E_CHROMIUM=/path/to/chrome node extension/test/e2e/entry-card.e2e.mjs
+
+`npm run e2e:firefox` runs the search window and `show-document` in a real, headless **Firefox** (the one installed,
+or `FIREFOX=/path/to/firefox`), over WebDriver BiDi and with a throwaway profile. Firefox lets no outside tool open an
+extension page, so the test copy of the extension opens the one used for seeding by itself.
