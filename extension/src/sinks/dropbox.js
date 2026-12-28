@@ -193,22 +193,36 @@ const idxRoot = (abs) => { const p = abs.split('/').filter(Boolean); return '/' 
 // caller then falls back to asking about the single path, i.e. exactly the old behaviour.
 function dbxIndex(sink, dir, cache) {
   const key = dir.toLowerCase();
-  if (!cache.dirs[key]) cache.dirs[key] = (async () => {
-    const set = new Set();
-    const headers = { Authorization: 'Bearer ' + (await dropboxToken(sink)), 'Content-Type': 'application/json' };
-    let url = 'https://api.dropboxapi.com/2/files/list_folder', body = { path: dir, recursive: true, limit: 2000 };
-    for (;;) {
-      const r = await dbxFetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
-      if (r.status === 409) break; // the folder isn't there → nothing was ever delivered under it
-      if (!r.ok) throw new Error(`Dropbox list_folder ${r.status}`);
-      const j = await r.json().catch(() => ({}));
-      for (const e of j.entries || []) if (e['.tag'] === 'file' && e.path_lower) set.add(e.path_lower);
-      if (!j.has_more) break;
-      url = 'https://api.dropboxapi.com/2/files/list_folder/continue'; body = { cursor: j.cursor };
-    }
-    return set;
-  })().catch(() => { delete cache.dirs[key]; return null; });
+  if (!cache.dirs[key]) cache.dirs[key] = dbxWalk(sink, dir, dbxFetch).catch(() => { delete cache.dirs[key]; return null; });
   return cache.dirs[key];
+}
+async function dbxWalk(sink, dir, fetcher) {
+  const set = new Set();
+  const headers = { Authorization: 'Bearer ' + (await dropboxToken(sink)), 'Content-Type': 'application/json' };
+  let url = 'https://api.dropboxapi.com/2/files/list_folder', body = { path: dir, recursive: true, limit: 2000 };
+  for (;;) {
+    const r = await fetcher(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (r.status === 409) break; // the folder isn't there → nothing under it
+    if (!r.ok) throw new Error(`Dropbox list_folder ${r.status}`);
+    const j = await r.json();
+    for (const e of j.entries || []) if (e['.tag'] === 'file' && e.path_lower) set.add(e.path_lower);
+    if (!j.has_more) break;
+    url = 'https://api.dropboxapi.com/2/files/list_folder/continue'; body = { cursor: j.cursor };
+  }
+  return set;
+}
+
+// Every file of the archive in one listing, for a search that reads a little of each source. Remembered for a moment
+// and forgotten on any write from here. Only for reading: nothing decides what to write or delete from it.
+const TREE_MS = 20000;
+const trees = new Map();
+function storeTree(sink, folder) {
+  const key = sink.id + '|' + folder, hit = trees.get(key);
+  if (hit && Date.now() - hit.at < TREE_MS) return hit.files;
+  const files = dbxWalk(sink, folder, dbxRead);
+  trees.set(key, { at: Date.now(), files });
+  files.catch(() => { if ((trees.get(key) || {}).files === files) trees.delete(key); }); // ask again next time
+  return files;
 }
 
 // Does the cache KNOW about this path? true/false once the folder is indexed, null when it isn't and the
@@ -269,9 +283,10 @@ export function dropboxStore(sink, cfg = {}) {
       const j = await r.json().catch(() => null);
       return j && typeof j === 'object' && !Array.isArray(j) ? j : null;
     },
-    async writeJson(path, obj) { await dbxUpload(await dropboxToken(sink), path, jsonBlob(JSON.stringify(obj))); },
-    async removePath(path) { await dbxDelete(await dropboxToken(sink), path); },
-    async removeDir(path) { await dbxDelete(await dropboxToken(sink), path); }, // delete_v2 is recursive on a folder
+    listTree: () => storeTree(sink, folder),
+    async writeJson(path, obj) { trees.clear(); await dbxUpload(await dropboxToken(sink), path, jsonBlob(JSON.stringify(obj))); },
+    async removePath(path) { trees.clear(); await dbxDelete(await dropboxToken(sink), path); },
+    async removeDir(path) { trees.clear(); await dbxDelete(await dropboxToken(sink), path); }, // delete_v2 is recursive on a folder
     async listDir(path, strict) {
       const r = await dbxRead('https://api.dropboxapi.com/2/files/list_folder', { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
       if (strict && !r.ok && r.status !== 409) throw new Error('Dropbox list ' + r.status);

@@ -17,7 +17,7 @@
 // strings the backend maps to its own layout (a file `<name>.json`, an IDB key `<id>/<name>`, a Drive file…):
 //   readShard(id,name)->obj|null  writeShard(id,name,obj)  removeShard(id,name)
 //   listShardNames(id, strict)->[name]  (excludes _meta; strict: throw if it cannot be listed, instead of [])   listSourceIds()->[id]
-//   readLegacy(id)->obj|null   removeLegacy(id)   removeSource(id)
+//   readLegacy(id, strict)->obj|null   removeLegacy(id)   removeSource(id)
 import { emptySource, mergeItems, mergeSources } from './format.js';
 
 const META = '_meta';
@@ -86,7 +86,7 @@ export function makeShardedStore(prim) {
     };
     let partial = false, why = '';
     const missed = (e) => { why = why || String((e && e.message) || e); return null; };
-    const [legacy, names] = await Promise.all([prim.readLegacy(id).catch((e) => { partial = true; return missed(e); }), prim.listShardNames(id, true)]);
+    const [legacy, names] = await Promise.all([prim.readLegacy(id, true).catch((e) => { partial = true; return missed(e); }), prim.listShardNames(id, true)]);
     const shards = await mapLimit(names.filter(within), 8, (n) => prim.readShard(id, n).catch(missed));
     if (!legacy && !names.length && !partial) return null;
     let data = emptySource();
@@ -180,6 +180,8 @@ export function makeShardedStore(prim) {
 // Adapt a PATH-based backend (folder/dropbox/webdav/s3) to the semantic shard ops. The backend supplies plain
 // file I/O over store-root-relative paths — shard names become `<id>/<name>.json`, the legacy blob `<id>.json`:
 //   readJson(path)->obj|null   writeJson(path,obj)   removePath(path)   listDir(dir, strict)->[{name,isDir}]
+//   listTree()->Set of every file path below the root, LOWERCASED  (optional: one listing for a search over many
+//                    sources, instead of asking each for its files; used by loadRange only)
 //   removeDir(dir)  (optional — else removeSource deletes each child file)
 export function pathPrim(io, root = '') {
   const base = String(root).replace(/\/+$/, '');
@@ -192,6 +194,10 @@ export function pathPrim(io, root = '') {
     writeShard: (id, name, obj) => io.writeJson(shardFile(id, name), obj),
     removeShard: (id, name) => io.removePath(shardFile(id, name)),
     async listShardNames(id, strict) {
+      if (strict && io.listTree) {
+        const dir = join(id).toLowerCase() + '/';
+        return [...await io.listTree()].filter((p) => p.startsWith(dir) && !p.slice(dir.length).includes('/')).map((p) => p.slice(dir.length)).filter(isShard).map((n) => n.slice(0, -5));
+      }
       return (await io.listDir(join(id), strict).catch((e) => { if (strict) throw e; return []; })).filter((k) => !k.isDir && isShard(k.name)).map((k) => k.name.slice(0, -5));
     },
     async listSourceIds() {
@@ -199,7 +205,7 @@ export function pathPrim(io, root = '') {
       for (const k of await io.listDir(join()).catch(() => [])) { if (k.isDir) s.add(k.name); else if (/\.json$/.test(k.name)) s.add(k.name.slice(0, -5)); }
       return [...s];
     },
-    readLegacy: (id) => io.readJson(legacyFile(id)),
+    readLegacy: async (id, strict) => (strict && io.listTree && !(await io.listTree()).has(legacyFile(id).toLowerCase()) ? null : io.readJson(legacyFile(id))),
     removeLegacy: (id) => io.removePath(legacyFile(id)),
     async removeSource(id) {
       if (io.removeDir) await io.removeDir(join(id)).catch(() => {});
