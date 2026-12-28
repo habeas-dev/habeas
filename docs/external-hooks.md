@@ -293,9 +293,12 @@ unless you name their source, since they are the charge you are asking about; th
 
 **Other currencies** (`rates`, since 0.11.2): an entry in the currency of `amount` matches within `amountTolerance`. One
 in another currency is converted at the rate of the entry's own day — or the last one before it, up to 7 days — and
-matches within 5 %, which the user can change. Without a rate it is listed last and marked, never compared by its bare
+matches within 10 %, the closest first; the user can change that margin. Without a rate it is listed last and marked, never compared by its bare
 number. Habeas asks no third party for rates. Up to 400 days (the latest are kept) and 60 currencies a day; codes are
-three capital letters and values positive numbers. Earlier versions ignore both fields.
+three capital letters and values positive numbers.
+
+Earlier versions ignore both fields without saying so. Once the user has allowed `list-sources`, its `ok` answer
+carries `queryFeatures: ['sources', 'rates']` with those this version takes; absent means neither.
 
 For each document the user ticks, Habeas POSTs a **pointer** to your origin-bound destination (server to
 server, same auth as a collection), shaped:

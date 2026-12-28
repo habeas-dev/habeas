@@ -2,7 +2,7 @@
 // 47.85 € charge. The rates come with the request (Habeas asks no third party for them); where one is missing it is
 // said, never guessed. Pure.
 
-export const FOREIGN_TOLERANCE = 0.05; // the shop's rate, the card's rate and their fees rarely agree to the cent
+export const FOREIGN_TOLERANCE = 0.1; // the shop's rate, the card's rate and their fees rarely agree to the cent
 const MAX_DAYS = 400, MAX_CURRENCIES = 60, MAX_AGE_DAYS = 7;
 export const isoCurrency = (c) => { const s = String(c || '').trim().toUpperCase(); return /^[A-Z]{3}$/.test(s) ? s : ''; };
 

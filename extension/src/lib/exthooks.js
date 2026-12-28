@@ -86,6 +86,9 @@ export function enabledSources(cfg, adapters) {
 
 // Trim a consumer's query to a known, bounded shape before it ever touches the store. The requesting
 // page controls these strings, so cap their length and drop anything unexpected.
+// The optional `query` fields this version takes, told to a site only with the list of sources the user allowed it to
+// see, so it does not offer something an older Habeas would ignore. Declare one only when it works.
+export const QUERY_FEATURES = ['sources', 'rates'];
 export function sanitizeQuery(q) {
   q = (q && typeof q === 'object') ? q : {};
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);

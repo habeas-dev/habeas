@@ -69,9 +69,14 @@ has had time to respond" as "not granted" (see the polling helper in §6).
       "trust": "community"       // "first-party" (audited) | "community"
     }
     // ...one entry per enabled source
-  ]
+  ],
+  "queryFeatures": ["sources", "rates"] // optional, since 0.11.2
 }
 ```
+
+`queryFeatures` names the optional fields of [`query`](external-hooks.md) this Habeas takes. Absent means none: an
+older version ignores those fields silently, so offer a choice of several sources only when `sources` is listed. It
+comes only with `ok`, never with `pending`, and says nothing else about the installation.
 
 ## 4. Data schema
 

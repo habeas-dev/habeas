@@ -10,10 +10,12 @@ const q = (o = {}) => ({ amount: -46, currency: 'EUR', rates, ...o });
 const e = (amount, currency, date = '2026-08-14', o = {}) => ({ amount, currency, date, ...o });
 const kind = (r, query) => { const m = matchAmount(r, query); return m && m.kind; };
 
-test('the shared example: 49.90 USD is the 46 EUR charge, 47.85 USD is not a 47.85 EUR one', () => {
+test('the shared example: 49.90 USD is the 46 EUR charge; 47.85 USD is compared as the 44.19 EUR it is worth', () => {
   const m = matchAmount(e(49.9, 'USD'), q());
   assert.equal(m.kind, 'converted'); assert.equal(m.currency, 'EUR'); assert.ok(Math.abs(m.value - 46.08) < 0.01); assert.ok(Math.abs(m.off - 0.08) < 0.01);
-  assert.equal(matchAmount(e(47.85, 'USD'), q({ amount: -47.85 })), null);
+  const same = matchAmount(e(47.85, 'USD'), q({ amount: -47.85 }));
+  assert.equal(same.kind, 'converted', 'within 10 %, but never as an exact match'); assert.ok(Math.abs(same.off - 3.66) < 0.01);
+  assert.equal(matchAmount(e(47.85, 'USD'), q({ amount: -47.85, foreignTolerance: 0.05 })), null);
 });
 
 test('the same currency keeps its two cents; another gets the wider margin, which can be changed', () => {
@@ -21,6 +23,7 @@ test('the same currency keeps its two cents; another gets the wider margin, whic
   assert.equal(kind(e(4.5, 'USD'), q({ amount: 4.88 })), null, '4.50 $ is some 4.16 €');
   assert.equal(kind(e(4.5, 'USD'), q({ amount: 4.88, foreignTolerance: 0.2 })), 'converted');
   assert.equal(kind(e(5.3, 'USD'), q({ amount: 4.88 })), 'converted');
+  assert.equal(kind(e(109.9, 'USD', '2026-08-20'), q({ amount: 92 })), 'converted', 'just inside 10 %'); assert.equal(kind(e(110.1, 'USD', '2026-08-20'), q({ amount: 92 })), null, 'just outside');
 });
 
 test('the rate is the entry\'s day, or the last one before it within a week — never a later or an invented one', () => {
@@ -61,4 +64,11 @@ test('several sources may be asked for: text only, capped, no repeats; unknown o
   assert.equal(sanitizeQuery({ sources: [] }).sources, undefined); assert.equal(sanitizeQuery({ sources: 'a' }).sources, undefined); assert.equal(sanitizeQuery({ sources: [7] }).sources, undefined);
   assert.equal(sanitizeQuery({ sources: Array.from({ length: 500 }, (_, i) => 's' + i) }).sources.length, 100);
   assert.equal(sanitizeQuery({ sources: ['x'.repeat(500)] }).sources[0].length, 80);
+});
+
+test('what list-sources declares about `query` is what this version really takes', async () => {
+  const { QUERY_FEATURES } = await import('../src/lib/exthooks.js');
+  assert.deepEqual(QUERY_FEATURES, ['sources', 'rates']);
+  const kept = sanitizeQuery({ currency: 'EUR', rates, sources: ['a'] });
+  for (const f of QUERY_FEATURES) assert.ok(kept[f], f);
 });

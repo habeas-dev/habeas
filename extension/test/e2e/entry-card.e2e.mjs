@@ -171,14 +171,14 @@ try {
 
   // Other currencies, several sources asked for, and a bank the site already imports.
   Object.assign(wait, { wallet: 0, shop: 0, bank: 0, down: 0 }); store.down = items();
-  store.shop = items({ internalId: 'usd', date: '2026-05-10', total: 49.9, currency: 'USD', store: { name: 'Tienda Dólar' } }, { internalId: 'same', date: '2026-05-10', total: 46, currency: 'USD', store: { name: 'Mismo Número' } }, { internalId: 'yen', date: '2026-05-10', total: 7000, currency: 'JPY', store: { name: 'Tienda Yen' } });
+  store.shop = items({ internalId: 'usd', date: '2026-05-10', total: 49.9, currency: 'USD', store: { name: 'Tienda Dólar' } }, { internalId: 'same', date: '2026-05-10', total: 40, currency: 'USD', store: { name: 'Lejos' } }, { internalId: 'yen', date: '2026-05-10', total: 7000, currency: 'JPY', store: { name: 'Tienda Yen' } });
   store.bank = items({ internalId: 'b46', date: '2026-05-11', amount: -46, currency: 'EUR', description: 'COMPRA TARJETA' });
   store.wallet = items({ internalId: 'w46', date: '2026-05-10', amount: -46, currency: 'EUR', counterparty: 'Librería Ficticia' });
   await seed.evaluate(async () => { const c = globalThis.browser ?? globalThis.chrome, k = 'habeas:config', cfg = (await c.storage.local.get(k))[k]; const sink = cfg.sinks.find((x) => x.type === 'http').id; cfg.routes = ['bank', 'wallet', 'shop'].map((d) => ({ id: d, datasource: d, sink, mode: 'manual' })); await c.storage.local.set({ [k]: cfg }); });
   Object.assign(query, { amount: -46, rates: { base: 'EUR', days: { '2026-05-08': { USD: 0.9235 } } } });
   const fx = (await picker()).page; await fx.waitForSelector('#spin', { state: 'hidden' });
   const fr2 = await fx.locator('.cand').allInnerTexts();
-  check('converted amounts match, the same number in another currency does not, and no rate is said', fr2.length === 3 && fr2[0].includes('Librería') && fr2[1].includes('Tienda Dólar') && /49,90/.test(fr2[1]) && /46,08/.test(fr2[1]) && fr2[2].includes('Tienda Yen') && fr2[2].includes(await msg('query_tag_norate')), fr2.join(' / '));
+  check('converted amounts match, distant ones do not, and no rate is said', fr2.length === 3 && fr2[0].includes('Librería') && fr2[1].includes('Tienda Dólar') && /49,90/.test(fr2[1]) && /46,08/.test(fr2[1]) && fr2[2].includes('Tienda Yen') && fr2[2].includes(await msg('query_tag_norate')), fr2.join(' / '));
   check('movements the site already imports are not searched; PayPal-like and shops are', !fr2.some((x) => x.includes('COMPRA TARJETA')) && !(await fx.locator('#f-opts input[value="bank"]').isChecked()) && (await fx.locator('#f-opts label', { has: fx.locator('input[value="bank"]') }).textContent()).includes('localhost'));
   await fx.click('#f-source-sum'); await fx.fill('#f-source-find', 'inventad');
   if (process.env.SHOTS) await fx.screenshot({ path: process.env.SHOTS + '/where.png' });
@@ -197,6 +197,13 @@ try {
   await none.page.close();
   store.bank = items({ internalId: 'b1', date: '2026-05-05', amount: -9.99, currency: 'EUR', description: 'COMPRA TARJETA' });
 
+  const asks = await opened(() => ask('list-sources', {}));
+  check('capabilities are not told before the user allows it', JSON.stringify(asks.res) === JSON.stringify({ ok: true, status: 'pending' }), JSON.stringify(asks.res));
+  if (asks.page) await asks.page.close();
+  await seed.evaluate(async (origin) => { const c = globalThis.browser ?? globalThis.chrome; const { addGrant } = await import(c.runtime.getURL('src/lib/grants.js')); await addGrant({ kind: 'list-sources', origin }); }, origin);
+  const caps = await ask('list-sources', {});
+  check('and then come with the sources', caps.status === 'ok' && caps.sources.length > 0 && JSON.stringify(caps.queryFeatures) === '["sources","rates"]' && !JSON.stringify(caps).includes('0.11.'), JSON.stringify(caps.queryFeatures));
+
   wait.bank = 4000; const t0 = Date.now(); let took;
   const v = await opened(async () => { const x = await ask('show-document', { source: 'bank:', internalId: 'b1' }); took = Date.now() - t0; return x; });
   check('a slow archive does not hold the answer to «show»', JSON.stringify(v.res) === shown && took < 2000, took + ' ms');
@@ -210,4 +217,4 @@ try {
 } finally { await close(); server.close(); }
 
 console.log(`\nentry-card: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 36 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 38 && results.every(Boolean) ? 0 : 1);

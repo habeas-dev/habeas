@@ -51,7 +51,7 @@ import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
-import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery } from './lib/exthooks.js';
+import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, QUERY_FEATURES } from './lib/exthooks.js';
 import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant } from './lib/grants.js';
 import { migrateSinkHeaders } from './lib/sinkheaders.js';
 import { makeSessionUpdater } from './lib/sessionupdate.js';
@@ -1657,7 +1657,7 @@ async function listSourcesForOrigin(origin) {
   if (grant) {
     await touchGrant(grant.id, new Date().toISOString());
     const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
-    return { ok: true, status: 'ok', sources: enabledSources(cfg, adapters) };
+    return { ok: true, status: 'ok', sources: enabledSources(cfg, adapters), queryFeatures: QUERY_FEATURES };
   }
   const pendKey = 'extls:' + origin;
   const o = await chrome.storage.session.get(pendKey);
