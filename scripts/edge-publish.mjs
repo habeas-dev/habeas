@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Publish the Edge package to Microsoft Edge Add-ons (Update REST API v1.1).
 //
-//   node scripts/edge-publish.mjs <package.zip> [notes-file]
+//   node scripts/edge-publish.mjs <package.zip> [notes-file] [version]
+//
+// With a version it does nothing when the store already serves it (the scheduled retry, store-retry.yml).
 //
 // Env: EDGE_PRODUCT_ID, EDGE_CLIENT_ID, EDGE_API_KEY.
 //
@@ -38,45 +40,64 @@ export function classifyOperation(op) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function poll(url, h, label, tries = 60) {
+async function poll(io, url, h, label, tries = 60) {
   for (let i = 0; i < tries; i++) {
-    const res = await fetch(url, { headers: h });
+    const res = await io.fetch(url, { headers: h });
     const body = await res.json().catch(() => null);
     const v = classifyOperation(body);
     if (v.done) return v;
-    await sleep(5000);
+    await io.sleep(5000);
   }
   return { done: true, ok: false, note: `${label}: still in progress after 5 minutes` };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const [zip, notesFile] = process.argv.slice(2);
-  const { EDGE_PRODUCT_ID: product, EDGE_CLIENT_ID: clientId, EDGE_API_KEY: apiKey } = process.env;
-  if (!zip) { console.error('usage: edge-publish.mjs <package.zip> [notes-file]'); process.exit(2); }
-  if (!product || !clientId || !apiKey) {
-    console.error('EDGE_PRODUCT_ID / EDGE_CLIENT_ID / EDGE_API_KEY not set — refusing to pretend it published');
-    process.exit(2);
+const LIVE_URL = 'https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/clcjdklighbiegkncdicfbgkeahjmaoa';
+/** The version users get today, or '' when the store does not say (it sometimes answers 200 with an empty body). */
+export async function liveVersion(fetch, wait = sleep, tries = 4) {
+  for (let i = 0; i < tries; i++) {
+    if (i) await wait(3000);
+    try { const v = (await (await fetch(LIVE_URL)).json()).version; if (v) return String(v); } catch (e) { /* ask again */ }
   }
-  const { readFileSync } = await import('node:fs');
+  return '';
+}
+
+/** Upload and submit; returns the exit code. With `version`, first checks whether the store serves it already. */
+export async function run({ zip, notesFile, version, env, fetch, read, sleep: wait = sleep, log = console.log }) {
+  const { EDGE_PRODUCT_ID: product, EDGE_CLIENT_ID: clientId, EDGE_API_KEY: apiKey } = env;
+  if (!product || !clientId || !apiKey) {
+    log('EDGE_PRODUCT_ID / EDGE_CLIENT_ID / EDGE_API_KEY not set — refusing to pretend it published');
+    return 2;
+  }
+  if (version) {
+    const live = await liveVersion(fetch, wait);
+    log(`the store serves ${live || 'an unknown version'}; the latest release is ${version}`);
+    if (live === version) return 0;
+  }
+  const io = { fetch, sleep: wait };
   const h = headers(apiKey, clientId);
 
   const up = await fetch(`${BASE}/products/${product}/submissions/draft/package`, {
-    method: 'POST', headers: { ...h, 'Content-Type': 'application/zip' }, body: readFileSync(zip),
+    method: 'POST', headers: { ...h, 'Content-Type': 'application/zip' }, body: read(zip),
   });
-  if (up.status !== 202) { console.error(`upload failed: HTTP ${up.status} ${await up.text()}`); process.exit(1); }
-  const upOp = up.headers.get('location');
-  const upV = await poll(`${BASE}/products/${product}/submissions/draft/package/operations/${upOp}`, h, 'upload');
-  console.log('upload:', upV.note);
-  if (!upV.ok) process.exit(1);
+  if (up.status !== 202) { log(`upload failed: HTTP ${up.status} ${await up.text()}`); return 1; }
+  const upV = await poll(io, `${BASE}/products/${product}/submissions/draft/package/operations/${up.headers.get('location')}`, h, 'upload');
+  log('upload: ' + upV.note);
+  if (!upV.ok) return 1;
 
   // Notes for certification are required on EVERY submission; the store flags submissions without them.
-  const notes = notesFile ? readFileSync(notesFile, 'utf8') : 'Automated release. See the repository for build provenance.';
+  const notes = notesFile ? read(notesFile, 'utf8') : 'Automated release. See the repository for build provenance.';
   const pub = await fetch(`${BASE}/products/${product}/submissions`, {
     method: 'POST', headers: { ...h, 'Content-Type': 'text/plain' }, body: notes,
   });
-  if (pub.status !== 202) { console.error(`publish failed: HTTP ${pub.status} ${await pub.text()}`); process.exit(1); }
-  const pubOp = pub.headers.get('location');
-  const pubV = await poll(`${BASE}/products/${product}/submissions/operations/${pubOp}`, h, 'publish');
-  console.log('publish:', pubV.note);
-  process.exit(pubV.ok ? 0 : 1);
+  if (pub.status !== 202) { log(`publish failed: HTTP ${pub.status} ${await pub.text()}`); return 1; }
+  const pubV = await poll(io, `${BASE}/products/${product}/submissions/operations/${pub.headers.get('location')}`, h, 'publish');
+  log('publish: ' + pubV.note);
+  return pubV.ok ? 0 : 1;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [zip, notesFile, version] = process.argv.slice(2);
+  if (!zip) { console.error('usage: edge-publish.mjs <package.zip> [notes-file] [version]'); process.exit(2); }
+  const { readFileSync } = await import('node:fs');
+  process.exit(await run({ zip, notesFile, version, env: process.env, fetch: globalThis.fetch, read: readFileSync }));
 }

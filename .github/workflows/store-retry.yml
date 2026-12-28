@@ -1,4 +1,4 @@
-name: Store retry (Chrome Web Store)
+name: Store retry (Chrome Web Store, Edge)
 
 # Chrome Web Store rejects a new package while the PREVIOUS submission is still "in review / ready to
 # publish" (ITEM_NOT_UPDATABLE). The tag build's upload is best-effort, so a milestone released during that
@@ -47,6 +47,8 @@ jobs:
     env:
       HAS_CWS: ${{ secrets.CWS_REFRESH_TOKEN != '' }}
     steps:
+      - uses: actions/checkout@v4 # scripts/cws-live-version.mjs, below
+
       - name: Download the latest release zip
         if: env.HAS_CWS == 'true'
         id: dl
@@ -104,3 +106,28 @@ jobs:
           client-secret: ${{ secrets.CWS_CLIENT_SECRET }}
           refresh-token: ${{ secrets.CWS_REFRESH_TOKEN }}
           publish: true
+
+  # Edge accepts the package but refuses to submit it while a previous one is under review, so a release could stay
+  # uploaded and never submitted. No-op once the store serves it, or while the review goes on; anything else fails
+  # visibly. As with Chrome: after a POLICY rejection, disable this workflow before fixing the listing.
+  edge-retry:
+    runs-on: ubuntu-latest
+    env:
+      HAS_EDGE: ${{ secrets.EDGE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Submit the latest release to Microsoft Edge
+        if: env.HAS_EDGE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease \
+                  --jq '.[] | select(.isDraft==false and .isPrerelease==false) | .tagName' | sort -V | tail -1)
+          [ -n "$tag" ] || { echo 'no release to retry'; exit 0; }
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'habeas-edge-*.zip' --dir dist
+          zip=$(ls dist/habeas-edge-*.zip | head -1)
+          node scripts/edge-publish.mjs "$zip" .github/edge-certification-notes.txt "${tag#v}" | tee -a "$GITHUB_STEP_SUMMARY"
