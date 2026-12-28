@@ -13,6 +13,12 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Added
 - The localhost testbench (development builds only) can show what a source is doing and run it on the spot.
 
+### Fixed
+- **A service that stops answering no longer holds up a whole sync.** When a site listed your entries but never
+  answered for their details (seen with PayPal), Habeas waited a minute and a half for each one, for hours, and
+  saved nothing meanwhile. Now it stops asking after two in a row, puts the entries in your archive straight away,
+  tells you, and asks for the missing files again on the next sync instead of treating them as delivered.
+
 ## [0.11.0] — 2026-12-23
 
 ### Added

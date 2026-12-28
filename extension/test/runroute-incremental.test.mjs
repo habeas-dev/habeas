@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../src/background.js', import.meta.url), 'utf8');
-const body = src.slice(src.indexOf('async function runRoute('), src.indexOf('async function runRoute(') + 12000);
+const body = src.slice(src.indexOf('async function runRoute('), src.indexOf('async function runRoute(') + 14000);
 const call = body.slice(body.indexOf('await listInventory('), body.indexOf('await listInventory(') + 600);
 
 test('runRoute lists incrementally from its own delivery ledger', () => {
@@ -19,7 +19,7 @@ test('runRoute lists incrementally from its own delivery ledger', () => {
 // back from there — a closed statement never changes, so asking the bank for it again is pure cost. Measured
 // 2026-09-29: an auto run re-downloaded two months of WiZink PDF + Excel that Dropbox already held.
 test('runRoute reads a document back from another destination before fetching it from the source', () => {
-  const loop = body.slice(body.indexOf('for (const k of kinds)'), body.indexOf('for (const k of kinds)') + 900);
+  const loop = body.slice(body.indexOf('for (const k of kinds)'), body.indexOf('for (const k of kinds)') + 1100);
   const kept = loop.indexOf('await retrieveArt(');
   const fetched = loop.indexOf('fetchArtifact(');
   assert.ok(kept > 0, 'runRoute must try retrieveArt');

@@ -979,6 +979,17 @@
       }
     }
   },
+  "err_docs_stalled": {
+    "message": "$NAME$ is not answering when asked for its documents. $N$ entries are in your archive; their files will be requested again next time.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Auto-sync error: $MSG$",
     "placeholders": {

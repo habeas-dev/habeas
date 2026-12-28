@@ -1,7 +1,7 @@
 // Canonical store — public API over an injected in-memory backend (IndexedDB isn't available in node).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setBackend, putItems, recordDelivered, markGone, getRecords, getViews, countLive, migrate } from '../src/lib/store.js';
+import { setBackend, putItems, recordDelivered, markGone, getRecords, getViews, archivedIds, countLive, migrate } from '../src/lib/store.js';
 
 function mem() {
   const db = {};
@@ -78,4 +78,16 @@ test('migrate: union every source from one backend into another (moving the stor
   setBackend(b);
   assert.deepEqual((await getRecords('s')).map((r) => r.internalId).sort(), ['1', '2']);
   assert.deepEqual((await getRecords('t')).map((r) => r.internalId), ['x']); // whole source moved too
+});
+
+test('archivedIds tells an empty source from one that could not be read, and counts gone entries', async () => {
+  const b = mem(); setBackend(b);
+  assert.deepEqual([...await archivedIds('s')], []);
+  await putItems('s', [{ internalId: 'x', record: rec('x', '2026-01-01') }, { internalId: 'y', record: rec('y', '2026-01-02') }]);
+  await markGone('s', ['y'], 'retention');
+  assert.deepEqual([...await archivedIds('s')].sort(), ['x', 'y']);
+  setBackend({ ...b, loadSource: async () => ({ meta: {}, items: { x: {} }, __partial: true }) });
+  assert.equal(await archivedIds('s'), null, 'partly read');
+  setBackend({ ...b, loadSource: async () => { throw new Error('offline'); } });
+  assert.equal(await archivedIds('s'), null, 'not read');
 });

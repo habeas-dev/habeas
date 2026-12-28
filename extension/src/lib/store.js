@@ -145,6 +145,15 @@ export async function deleteSource(sourceId) {
   try { await backend.saveSource(sourceId, { meta: {}, items: {} }, { prune: true }); } catch (e) {} // explicit delete fallback
 }
 export async function getRecords(sourceId, opts) { try { return project(await loadShared(sourceId), opts); } catch (e) { return project(null, opts); } }
+// Every id the archive knows for a source, entries marked gone included — or null when it could not be read, or only
+// in part. getRecords answers both of those as "no records", which is no basis for deciding what to write.
+export async function archivedIds(sourceId) {
+  try {
+    const s = await loadShared(sourceId);
+    if (s && s.__partial) return null;
+    return new Set(Object.keys((s && s.items) || {}));
+  } catch (e) { return null; }
+}
 export async function getViews(sourceId, delivered) { try { return views(await loadShared(sourceId), delivered); } catch (e) { return views(null, delivered); } }
 // Passive UI hint (the "Load from store" button badge) → never pop an OAuth window just to count; a Drive
 // backend reads this silently (interactive:false) and returns null if no token is available yet.

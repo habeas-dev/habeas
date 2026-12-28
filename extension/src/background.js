@@ -18,11 +18,12 @@ import { dropboxCache } from './sinks/dropbox.js';
 import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
+import { makeDocGuard, notArchived } from './lib/docguard.js';
 import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
 import { markPointed, pointedSet, forgetPointedForSink } from './lib/state.js';
 import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
-import { recordDelivered, putItems, getRecords } from './lib/store.js';
+import { recordDelivered, putItems, getRecords, archivedIds } from './lib/store.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -1291,7 +1292,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
     const outs = outputsForSink(adapter, sink, sinkAcceptsSource);
     const streamIds = [...new Set(outs.map((o) => o.stream))];
     const fmtsFor = (sid) => outs.filter((o) => o.stream === sid).map((o) => o.format);
-    let totalNew = 0;
+    let totalNew = 0, stalledDocs = 0;
     let retrieveArt = null;
     // Account continuity (lib/accountsync.js): a re-issued card is followed to its successor, a new account is
     // announced rather than silently skipped. Not for a single-account collect (opts.groupId), which asks for one.
@@ -1318,6 +1319,9 @@ async function runRoute(ds, adapter, sink, opts = {}) {
       if (!retrieveArt) retrieveArt = await storeRetriever(adapter, sink, opts); // only built when something is owed
       const files = new Map();
       let fetched = 0, anyArts = false, pending = [];
+      // Documents the service did not answer for: archived as records, but NOT marked delivered, so the next run asks
+      // for them again. Two silences in a row and the rest are not asked for at all (lib/docguard.js).
+      const guard = makeDocGuard(), owed = [];
       // Checkpoint every CHUNK docs so a long download persists incrementally (sink files + delivery ledger +
       // canonical-store records). An interruption — Stop, the service worker recycling, the browser closing —
       // then loses at most one chunk instead of the whole batch (the reported "500 downloaded, metadata lost").
@@ -1340,20 +1344,24 @@ async function runRoute(ds, adapter, sink, opts = {}) {
       };
       for (const d of eligible) {
         if (opts.signal && opts.signal.aborted) break; // stop fetching mid-source (already-flushed chunks are safe)
+        if (guard.stalled) { owed.push(d); continue; }
         keepAlive(); // progress renews the watchdog
         markPhase('fetching ' + name + ' ' + (fetched + 1) + '/' + eligible.length);
         const arts = [];
+        let timedOut = false;
         for (const fmt of (fmts.length ? fmts : [''])) {
           const oeff = resolveOutput(adapter, sid + (fmt ? '/' + fmt : ''));
           const kinds = artifactKinds(oeff).filter((k) => sinkAcceptsArtifact(sink, k));
           const avail = artifactKinds(oeff, d); // per-doc: drops the document (e.g. invoice PDF) if this doc lacks it
           for (const k of kinds) {
+            if (timedOut) break;
             if (!avail.some((a) => a.kind === k.kind)) continue; // this ticket has no such artifact (no invoice) → skip cleanly
             const kept = await retrieveArt(d, k.ext || documentExt(oeff) || 'pdf'); // already in another destination → never ask the source again
             if (kept) { arts.push(kept); continue; }
             const rec = recordingNet(net); // remember which request fails inside a multi-step fetch
-            try { arts.push(await fetchArtifact(oeff, auth, d, rec.net, renderPage, k.kind)); }
+            try { arts.push(await fetchArtifact(oeff, auth, d, rec.net, renderPage, k.kind)); guard.answered(); }
             catch (e) {
+              guard.failed(e); timedOut = !!(e && e.timeout);
               const msg = (e && e.message) || String(e);
               if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) { // benign skip → not a failure
                 pushDiag(adapter.id, { phase: 'document', output: sid, kind: k.kind, item: d.date || d.internalId, message: msg, method: rec.ref.last && rec.ref.last.method, url: rec.ref.last && rec.ref.last.url, status: rec.ref.last && rec.ref.last.status });
@@ -1361,6 +1369,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
             }
           }
         }
+        if (timedOut) { owed.push(d); continue; }
         await adoptRealDate(adapter, sid, auth, d, arts, net); // real date/amount from the JSON detail (fetched for adoption even if the sink filters it out)
         if (arts.length) { files.set(d.internalId, arts); anyArts = true; }
         emitProgress(ds.id, [{ internalId: d.internalId, stream: sid, record: bakeLearned(d) }]); // live date/amount on the card
@@ -1369,6 +1378,10 @@ async function runRoute(ds, adapter, sink, opts = {}) {
         if (pending.length >= CHUNK) await flushChunk(); // checkpoint this chunk before fetching the next
       }
       await flushChunk(); // final partial chunk (and, for the download sink, the whole batch at once)
+      if (owed.length) {
+        try { await recordDelivered(sk, notArchived(owed, await archivedIds(sk), Object.keys(delivered).length > 0), { source: adapter.id, schema: eff.schema, srcVersion: adapter.version }); } catch (e) { /* store is best-effort */ }
+        stalledDocs += owed.length;
+      }
       // A stream that HAS a document (a statement PDF) but produced none from any eligible item — a silent
       // "0 documents" the contributor can't explain. Record it so "Report a problem" surfaces it.
       if (!anyArts && eligible.length && documentExt(eff)) {
@@ -1376,6 +1389,13 @@ async function runRoute(ds, adapter, sink, opts = {}) {
       }
     }
     await announceAccounts(ds, name, accSync.notices);
+    if (stalledDocs) { // some files are still owed: say so, and let the next run ask again
+      const msg = t('err_docs_stalled', [name, String(stalledDocs)]);
+      await appendLog({ ...base, status: 'error', op: 'document', error: msg, new: totalNew });
+      if (kind === 'auto') notify(t('notify_autoerr', [msg]));
+      await badgeError(); setStatus(msg);
+      return { status: 'error', error: msg, new: totalNew };
+    }
     if (!totalNew) { await appendLog({ ...base, status: 'none', new: 0 }); await badgeClear(); setStatus(t('status_none', [name])); return { status: 'done', new: 0 }; }
 
     await appendLog({ ...base, status: 'ok', new: totalNew });

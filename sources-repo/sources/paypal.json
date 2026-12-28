@@ -14,7 +14,7 @@
       "url": "https://davefx.com"
     }
   },
-  "version": "2026-08-26.1",
+  "version": "2026-12-28",
   "minVersion": "0.7.0.10",
   "domain": "paypal.com",
   "match": [
@@ -25,8 +25,10 @@
     "banking"
   ],
   "schema": "transaction@1",
+  "timeoutMs": 30000,
   "auth": {
     "mode": "cookie",
+    "loginUrl": "https://www.paypal.com/signin",
     "replayHeaders": [
       "x-csrf-token",
       "x-requested-with"
@@ -124,6 +126,13 @@
   },
   "brand": "PayPal",
   "changelog": [
+    {
+      "version": "2026-12-28",
+      "changes": {
+        "en": "Automatic mode waits until you have signed in to PayPal instead of trying on the sign-in page, and gives up sooner on a movement whose details PayPal does not return.",
+        "es": "El modo automático espera a que hayas entrado en PayPal en lugar de intentarlo en la página de inicio de sesión, y desiste antes cuando PayPal no devuelve el detalle de un movimiento."
+      }
+    },
     {
       "version": "2026-08-26.1",
       "changes": {

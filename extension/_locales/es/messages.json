@@ -979,6 +979,17 @@
       }
     }
   },
+  "err_docs_stalled": {
+    "message": "$NAME$ no responde al pedirle los documentos. Hay $N$ movimientos en tu archivo; sus ficheros se volverán a pedir la próxima vez.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Error de auto-sync: $MSG$",
     "placeholders": {
