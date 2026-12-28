@@ -4081,14 +4081,16 @@
   "query_f_find": {
     "message": "Buscar una fuente"
   },
-  "query_f_check_all": {
-    "message": "Marcar todas"
+  "query_f_hint": {
+    "message": "Sin marcar ninguna: $A$.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
   },
   "query_f_check_none": {
-    "message": "Desmarcar todas"
-  },
-  "query_f_nowhere": {
-    "message": "Elige al menos una fuente"
+    "message": "Quitar la selección"
   },
   "query_f_all_but_imported": {
     "message": "Todas menos lo que ya importa $A$",

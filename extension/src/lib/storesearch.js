@@ -43,8 +43,10 @@ export function searchUnits(cfg, adapters, { host = '', delivered = {}, accepts,
   return units;
 }
 const isWanted = (u, w) => sameId(u.source, w) || sameId(u.adapter && u.adapter.id, w);
-// The units ticked when the window opens: what the site asked for, else all but the already imported.
-export const chosenAtStart = (units, wanted = []) => new Set(units.filter((u) => (wanted.length ? wanted.some((w) => isWanted(u, w)) : !u.imported)).map((u) => u.id));
+// Ticking a source means «only there», so with nothing ticked everything is searched but the already imported.
+// When the window opens only what the site asked for is ticked.
+export const tickedAtStart = (units, wanted = []) => new Set(units.filter((u) => wanted.some((w) => isWanted(u, w))).map((u) => u.id));
+export const unitsToSearch = (units, ticked) => units.filter((u) => (ticked.size ? ticked.has(u.id) : !u.imported && !u.unknown));
 
 const liveRecords = (data) => Object.values((data && data.items) || {}).filter((e) => e && !e.gone && e.record && e.record.internalId != null).map((e) => e.record);
 

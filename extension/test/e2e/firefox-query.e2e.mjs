@@ -14,13 +14,13 @@ const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' :
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(100)) { const v = await Promise.resolve().then(f).catch(() => null); if (v) return v; } return null; };
 
-const store = {}, wait = {}, posted = [];
+const store = {}, wait = {}, posted = [], reads = [];
 const server = createServer(async (q, r) => {
   const path = q.url.split('?')[0];
   if (path.startsWith('/store/')) {
     const id = decodeURIComponent(path.slice(7).replace(/\.json$/, ''));
     if (id === 'index') return r.end(JSON.stringify({ sources: Object.keys(store) }));
-    if (wait[id]) await sleep(wait[id]);
+    reads.push(id); if (wait[id]) await sleep(wait[id]);
     r.statusCode = store[id] ? 200 : 404; return r.end(JSON.stringify(store[id] || null));
   }
   if (path === '/in') { let b = ''; for await (const c of q) b += c; posted.push(b); return r.end('{}'); }
@@ -100,6 +100,19 @@ try {
   const end = await until(async () => { const s = await state(p.context); return !s.spin && s; });
   check('both are found, the dollars converted', !!end && end.cands.length === 2 && end.cands[1].includes('Tienda Dólar') && /49[.,]90/.test(end.cands[1]) && /46[.,]08/.test(end.cands[1]), JSON.stringify(end && end.cands));
   await shot(p.context, 'firefox-done.png');
+  // Choosing where, with a real mouse.
+  const press = async (sel) => {
+    const [x, y] = await run(p.context, (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)]; }, sel);
+    await bidi('input.performActions', { context: p.context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x, y }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] });
+  };
+  const where = () => run(p.context, () => ({ sum: document.querySelector('#f-source-sum').innerText, on: [...document.querySelectorAll('#f-opts input:checked')].map((x) => x.value) }));
+  const before = await where(); wait.shop = 0; reads.length = 0;
+  await press('#f-source-sum'); await press('#f-opts label:has([value=wallet]) span');
+  const one = await where(); await press('#intro');
+  const narrowed = await until(async () => { const s = await state(p.context); return !s.spin && s.cands.length === 1 && s; });
+  check('clicking a source chooses only it, and closing the list searches there', before.on.length === 0 && one.on.join() === 'wallet' && one.sum === 'Cartera Inventada' && !!narrowed && [...new Set(reads)].join() === 'wallet', JSON.stringify([before, one, reads]));
+  await press('#f-source-sum'); await press('#f-opts [value=wallet]'); const back = await where(); await press('#intro');
+  check('unticking it goes back to all', back.sum === before.sum && !!(await until(async () => { const s = await state(p.context); return !s.spin && s.cands.length === 2; })), JSON.stringify(back));
   await run(p.context, () => { document.querySelectorAll('.cand input')[1].click(); document.querySelector('#route').click(); });
   check('what was ticked is linked, and the window closes', !!(await gone(p.context)) && posted.length === 1 && /"internalId": ?"usd"/.test(posted[0]) && !/"w1"/.test(posted[0]), `${posted.length} posted`);
 
@@ -118,4 +131,4 @@ try {
   for (const x of [profile, extDir]) rmSync(x, { recursive: true, force: true, maxRetries: 3 });
 }
 console.log(`\nfirefox-query: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 7 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 9 && results.every(Boolean) ? 0 : 1);

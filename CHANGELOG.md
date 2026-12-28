@@ -13,7 +13,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Added
 - **The search window says what it is looking for and where, and lets you change it.** When an app you connected asks
   what a charge was, the amount, dates, text and source are shown at the top. Edit or clear any of them and search
-  again without going back. What you change stays in Habeas. You can choose several sources, from a list with a finder.
+  again without going back. What you change stays in Habeas. You can choose one or several
+  sources, from a list with a finder; with none chosen, all are searched.
 - **Purchases in another currency are found.** If the app sends exchange rates, a 49.90 $ purchase matches the 46 €
   your bank charged, with a wider margin (10 %, which you can change) and the closest first, and both amounts are shown. When there is no rate, the entry
   is listed at the end and says so. The same number in another currency no longer counts as the same amount, and you can

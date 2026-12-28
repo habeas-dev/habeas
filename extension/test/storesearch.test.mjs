@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeShardedStore } from '../src/lib/store/sharded.js';
-import { searchUnits, chosenAtStart, searchArchive, readPicked, visibleCandidates, candKey } from '../src/lib/storesearch.js';
+import { searchUnits, tickedAtStart, unitsToSearch, searchArchive, readPicked, visibleCandidates, candKey } from '../src/lib/storesearch.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rec = (id, date, amount = -9.99, o = {}) => ({ internalId: id, date, amount, currency: 'EUR', ...o });
@@ -60,11 +60,20 @@ const cfgOf = (ads, o = {}) => ({ cfg: { datasources: ads.map((a) => ({ id: a.id
 const two = (id) => ({ id, name: 'Bank ' + id, categories: ['banking'], api: {}, streams: [{ id: 'mov', name: 'Movimientos', schema: 'transaction@1' }, { id: 'ext', name: 'Extractos', schema: 'invoice@1', api: { pdf: { path: '/p' } } }] });
 const SITE = { id: 'ext-app', type: 'http', url: 'https://app.example/in' };
 
+// Nothing ticked means everything but the already imported; ticking narrows it to what is ticked.
+const byDefault = (u) => { assert.equal(tickedAtStart(u).size, 0); return unitsToSearch(u, new Set()).map((x) => x.id); };
+
+test('unticking a source the site asked for in vain searches the default, not the unknown', () => {
+  const { cfg, adapters } = cfgOf([shop('a')]);
+  assert.deepEqual(byDefault(searchUnits(cfg, adapters)), ['a']);
+  assert.deepEqual(unitsToSearch(searchUnits(cfg, adapters, { wanted: ['nope'] }), new Set()).map((x) => x.id), ['a']);
+});
+
 test('the sources offered: the enabled ones, all to be searched', () => {
   const { cfg, adapters } = cfgOf([shop('a'), shop('b'), bank('c')], { b: { enabled: false } });
   cfg.datasources.push({ id: 'ghost', adapter: 'nope', enabled: true });
   const u = searchUnits(cfg, adapters);
-  assert.deepEqual(u.map((x) => x.id), ['a', 'c']); assert.deepEqual([...chosenAtStart(u)], ['a', 'c']);
+  assert.deepEqual(u.map((x) => x.id), ['a', 'c']); assert.deepEqual(byDefault(u), ['a', 'c']);
 });
 
 test('movements the asking site already imports are left out: by a route, or by past deliveries without one', () => {
@@ -74,7 +83,8 @@ test('movements the asking site already imports are left out: by a route, or by 
   cfg.routes = [['routed', 'ext-app'], ['paypal', 'ext-app'], ['shop', 'ext-app'], ['both', 'mine'], ['elsewhere', 'dbx']].map(([datasource, sink]) => ({ datasource, sink }));
   const u = searchUnits(cfg, adapters, { host: 'app.example', delivered: { past: true } });
   assert.deepEqual(u.filter((x) => x.imported).map((x) => x.id), ['routed', 'past', 'both#mov']);
-  assert.deepEqual([...chosenAtStart(u)], ['other', 'paypal', 'shop', 'both', 'elsewhere']);
+  assert.deepEqual(byDefault(u), ['other', 'paypal', 'shop', 'both', 'elsewhere']);
+  assert.deepEqual(unitsToSearch(u, new Set(['past'])).map((x) => x.id), ['past'], 'unless ticked');
   assert.deepEqual(u.find((x) => x.id === 'both').streams.map((s) => s.stream), ['ext'], 'its statements still count');
   assert.deepEqual(u.find((x) => x.id === 'both#mov').streams.map((s) => s.key), ['both:mov']);
   assert.equal(u.find((x) => x.id === 'both#mov').source, 'both', 'what is linked still names the source');
@@ -90,7 +100,7 @@ test('a site that only receives a bank\'s statements does not import its movemen
 test('sources asked for by name are searched even when already imported; an unknown one is shown, never widened to all', () => {
   const { cfg, adapters } = cfgOf([shop('a'), bank('b'), two('c')]);
   cfg.datasources.push({ id: 'a-two', adapter: 'a', enabled: true }); cfg.sinks = [SITE]; cfg.routes = [{ datasource: 'b', sink: 'ext-app' }, { datasource: 'c', sink: 'ext-app' }];
-  const start = (q) => { const u = searchUnits(cfg, adapters, { host: 'app.example', wanted: q }); return [...chosenAtStart(u, q)]; };
+  const start = (q) => { const u = searchUnits(cfg, adapters, { host: 'app.example', wanted: q }); return unitsToSearch(u, tickedAtStart(u, q)).map((x) => x.id); };
   assert.deepEqual(start(['B']), ['b']); assert.deepEqual(start(['a']), ['a', 'a-two']); assert.deepEqual(start(['a-two', 'c']), ['c', 'c#mov', 'a-two']);
   assert.deepEqual(start(['nope']), ['?nope']);
   const u = searchUnits(cfg, adapters, { wanted: ['nope'] }).at(-1);

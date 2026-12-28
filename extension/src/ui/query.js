@@ -14,7 +14,7 @@ import { readRange } from '../lib/store.js';
 import { deliveredSet } from '../lib/state.js';
 import { sinkAcceptsSource } from '../sinks/format.js';
 import { FOREIGN_TOLERANCE, isoCurrency } from '../lib/fxmatch.js';
-import { searchUnits, chosenAtStart, sinksOfHost, searchArchive, visibleCandidates, candKey, CANDIDATE_CAP } from '../lib/storesearch.js';
+import { searchUnits, tickedAtStart, unitsToSearch, sinksOfHost, searchArchive, visibleCandidates, candKey, CANDIDATE_CAP } from '../lib/storesearch.js';
 
 const $ = (s) => document.querySelector(s);
 const reqId = new URLSearchParams(location.search).get('req');
@@ -23,7 +23,8 @@ let all = [];               // every match so far
 let shown = [];             // the ones listed
 let rows = new Map();       // candKey → its row, so a late result never rebuilds the one being clicked
 let units = [];             // the sources offered in «Where»
-let asked = {}, site = '', running = null;
+let asked = {}, site = '', running = null, routing = false;
+let searchedIn = '';        // the ticked sources of the last search
 
 $('#cancel').onclick = () => window.close(); // before anything else: it must work while the search runs
 applyI18n();
@@ -82,16 +83,16 @@ function renderList() {
 }
 
 const optBoxes = () => [...document.querySelectorAll('#f-opts input')];
-const chosenUnits = () => { const on = new Set(optBoxes().filter((x) => x.checked).map((x) => x.value)); return units.filter((u) => on.has(u.id)); };
+const ticked = () => new Set(optBoxes().filter((x) => x.checked).map((x) => x.value));
+const tickedKey = () => JSON.stringify([...ticked()]);
 const unitLabel = (u) => (u.part ? t('query_movements_of', [u.name]) : u.name);
+const defaultLabel = () => (units.some((u) => u.imported) ? t('query_f_all_but_imported', [site]) : t('query_f_all'));
 function sourceLabel() {
-  const on = chosenUnits(), known = units.filter((u) => !u.unknown);
-  if (!on.length) return t('query_f_nowhere');
-  if (on.length === known.length && on.every((u) => !u.unknown)) return t('query_f_all');
-  if (known.some((u) => u.imported) && on.length === known.filter((u) => !u.imported).length && on.every((u) => !u.imported && !u.unknown)) return t('query_f_all_but_imported', [site]);
+  const ids = ticked(), on = unitsToSearch(units, ids);
+  if (!ids.size) return defaultLabel();
   return on.slice(0, 3).map(unitLabel).join(', ') + (on.length > 3 ? ' +' + (on.length - 3) : '');
 }
-function sourcesChanged() { $('#f-source-sum').textContent = sourceLabel(); $('#search').disabled = !chosenUnits().length; }
+function sourcesChanged() { $('#f-source-sum').textContent = sourceLabel(); $('#f-none').hidden = !ticked().size; }
 
 function readFilters() {
   const num = (id) => ($(id).value === '' ? undefined : Number($(id).value)), str = (id) => $(id).value.trim() || undefined;
@@ -109,7 +110,8 @@ function describe(q) {
 async function search() {
   if (running) running.abort(); // the replaced search neither reports nor adds anything from here on
   const ctl = running = new AbortController();
-  const q = readFilters(), where = chosenUnits(), what = describe(q);
+  const q = readFilters(), where = unitsToSearch(units, ticked()), what = describe(q);
+  searchedIn = tickedKey();
   $('#f-source').open = false;
   all = []; selected.clear(); rows.forEach((r) => r.remove()); rows = new Map();
   $('#status').textContent = ''; $('#status').className = 'muted';
@@ -143,9 +145,9 @@ function fillFilters(q) {
   $('#f-cur').value = own;
 }
 
-// «Where»: every source, with what the site already receives apart and unticked.
+// «Where»: every source, what the site already receives last. Closing the list with other ones ticked searches again.
 function fillSources(wanted) {
-  const on = chosenAtStart(units, wanted), names = units.map(unitLabel);
+  const on = tickedAtStart(units, wanted), names = units.map(unitLabel);
   const order = [...units].sort((a, b) => !!a.imported - !!b.imported || unitLabel(a).localeCompare(unitLabel(b)));
   for (const u of order) {
     const row = document.createElement('label'), cb = document.createElement('input'), text = document.createElement('span');
@@ -157,19 +159,20 @@ function fillSources(wanted) {
     $('#f-opts').append(row);
   }
   const plain = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const listed = () => optBoxes().filter((x) => !x.parentElement.hidden);
   $('#f-source-find').addEventListener('input', () => { const f = plain($('#f-source-find').value.trim()); for (const x of optBoxes()) x.parentElement.hidden = !plain(x.parentElement.textContent).includes(f); });
-  const bulk = (v) => () => { for (const x of listed()) x.checked = v; sourcesChanged(); }; // of the ones the finder leaves in sight
-  $('#f-all').onclick = bulk(true); $('#f-none').onclick = bulk(false);
+  $('#f-hint').textContent = t('query_f_hint', [defaultLabel()]);
+  $('#f-none').onclick = () => { for (const x of optBoxes()) x.checked = false; sourcesChanged(); $('#f-source-find').focus(); };
+  $('#f-source').addEventListener('toggle', () => { if (!$('#f-source').open && !routing && tickedKey() !== searchedIn) $('#filters').requestSubmit(); });
   document.addEventListener('click', (e) => { if (!$('#f-source').contains(e.target)) $('#f-source').open = false; });
   $('#f-source').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#f-source').open = false; $('#f-source-sum').focus(); } });
-  sourcesChanged();
+  sourcesChanged(); $('#search').disabled = false;
 }
 
 async function route() {
   // Only what is ticked AND listed: never something the user is not looking at.
   const pick = shown.filter((c) => selected.has(candKey(c))).map((c) => ({ source: c.source, stream: c.stream, internalId: c.internalId, date: c.date }));
   if (!pick.length) return;
+  routing = true;
   if (running) { running.abort(); $('#spin').hidden = true; $('#progress').textContent = ''; }
   const lock = (on) => document.querySelectorAll('#filters input, #filters select, #filters button, #cancel, #list input').forEach((x) => { x.disabled = on; });
   lock(true); $('#route').disabled = true;
@@ -182,7 +185,7 @@ async function route() {
     $('#cancel').disabled = false;
     setTimeout(() => window.close(), 1200);
   } else {
-    lock(false); refreshRouteBtn();
+    routing = false; lock(false); refreshRouteBtn();
     $('#status').className = 'warn'; $('#status').textContent = t(r && r.error === 'expired' ? 'query_expired' : 'query_error');
   }
 }

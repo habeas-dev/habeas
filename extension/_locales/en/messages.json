@@ -4081,14 +4081,16 @@
   "query_f_find": {
     "message": "Find a source"
   },
-  "query_f_check_all": {
-    "message": "Tick all"
+  "query_f_hint": {
+    "message": "With none ticked: $A$.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
   },
   "query_f_check_none": {
-    "message": "Untick all"
-  },
-  "query_f_nowhere": {
-    "message": "Choose at least one source"
+    "message": "Clear selection"
   },
   "query_f_all_but_imported": {
     "message": "All but what $A$ already imports",

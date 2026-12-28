@@ -6,12 +6,13 @@ import { launchExtension } from './setup.mjs';
 const results = [];
 const check = (n, c, d = '') => { results.push(!!c); console.log(`${c ? 'PASS' : 'FAIL'}  ${n}${d ? ' — ' + d : ''}`); };
 let stored = true; // whether the WebDAV destination still holds the shop's document
-const store = {}, wait = {}, posted = []; // the archive on a server of the user's: per-source JSON, as slow as `wait` says; -1 = down
+const store = {}, wait = {}, posted = [], reads = []; // the archive on a server of the user's: per-source JSON, as slow as `wait` says; -1 = down
 const server = createServer(async (q, r) => {
   const path = q.url.split('?')[0];
   if (path.startsWith('/store/')) {
     const id = decodeURIComponent(path.slice(7).replace(/\.json$/, ''));
     if (id === 'index') return r.end(JSON.stringify({ sources: Object.keys(store) }));
+    reads.push(id);
     if (wait[id]) await new Promise((z) => setTimeout(z, Math.abs(wait[id])));
     r.statusCode = wait[id] < 0 ? 500 : store[id] ? 200 : 404;
     return r.end(JSON.stringify(store[id] || null));
@@ -128,7 +129,7 @@ try {
     const { markPointed } = await import(c.runtime.getURL('src/lib/state.js'));
     await markPointed('bank', cfg.sinks.find((x) => x.type === 'http').id, ['b1', 'b-gone']);
   }, origin);
-  const only = async (pg, ...ids) => { await pg.click('#f-source-sum'); await pg.click('#f-none'); for (const i of ids) await pg.check(`#f-opts input[value="${i}"]`); };
+  const only = async (pg, ...ids) => { await pg.click('#f-source-sum'); if (await pg.locator('#f-none').isVisible()) await pg.click('#f-none'); for (const i of ids) await pg.check(`#f-opts input[value="${i}"]`); };
   const query = { amount: -9.99, amountTolerance: 0.01, currency: 'EUR', dateFrom: '2026-05-01', dateTo: '2026-05-31' };
   const picker = async () => { const next = ctx.waitForEvent('page', { timeout: 6000 }).catch(() => null); const res = await ask('query', { ref: 'm2', query }); const page = await next; if (page) page.setDefaultTimeout(6000); return { res, page }; };
   const vis = (pg, sel) => pg.locator(sel).isVisible();
@@ -140,7 +141,7 @@ try {
   const { page: q } = await picker();
   await q.waitForSelector('#f-opts label:nth-child(4)', { state: 'attached' });
   const val = (id) => q.locator(id).inputValue();
-  check('what is searched and where, from the first moment', await vis(q, '#spin') && await val('#f-amount') === '9.99' && await val('#f-tol') === '0.01' && await val('#f-from') === '2026-05-01' && await val('#f-to') === '2026-05-31' && await val('#f-cur') === 'EUR' && await q.locator('#f-opts input:checked').count() === 4);
+  check('what is searched and where, from the first moment', await vis(q, '#spin') && await val('#f-amount') === '9.99' && await val('#f-tol') === '0.01' && await val('#f-from') === '2026-05-01' && await val('#f-to') === '2026-05-31' && await val('#f-cur') === 'EUR' && await q.locator('#f-opts input:checked').count() === 0 && (await q.innerText('#f-source-sum')) === await msg('query_f_all'));
   check('progress is announced', (await q.locator('#progress').getAttribute('role')) === 'status' && /\d+ \S+ 4/.test(await q.innerText('#progress')), await q.innerText('#progress'));
   await q.waitForFunction(() => document.querySelectorAll('.cand').length === 2);
   check('results come while it goes on searching', await vis(q, '#spin') && (await q.innerText('#progress')).includes('Banco Inventado'), await q.innerText('#progress'));
@@ -159,7 +160,7 @@ try {
   check('"nothing found" is not claimed over what could not be read', !(await vis(q, '#empty')));
 
   await only(q, 'bank'); await q.click('#search'); // slow, and replaced before it answers
-  await q.fill('#f-amount', ''); await q.fill('#f-from', ''); await q.fill('#f-text', 't-9'); await q.click('#f-source-sum'); await q.click('#f-all'); wait.bank = 100; await q.click('#search');
+  await q.fill('#f-amount', ''); await q.fill('#f-from', ''); await q.fill('#f-text', 't-9'); await q.click('#f-source-sum'); await q.click('#f-none'); wait.bank = 100; await q.click('#search');
   await q.waitForSelector('#spin', { state: 'hidden' }); await q.waitForTimeout(4200);
   const wide = await q.locator('.cand').allInnerTexts();
   check('widened without going back, and the replaced search does not slip in', wide.length === 1 && wide[0].includes('T-9'), wide.join(' / '));
@@ -186,6 +187,18 @@ try {
   await fx.fill('#f-source-find', ''); await fx.check('#f-opts input[value="bank"]'); await fx.click('#search'); await fx.waitForSelector('#spin', { state: 'hidden' });
   check('and searched all the same when ticked by hand', (await fx.locator('.cand').allInnerTexts()).some((x) => x.includes('COMPRA TARJETA')));
   if (process.env.SHOTS) await fx.screenshot({ path: process.env.SHOTS + '/fx.png' });
+  // With the mouse, as a person does: find it, click its name, look, click its box again.
+  const sum = () => fx.innerText('#f-source-sum'), idle = () => fx.waitForSelector('#spin', { state: 'hidden' }), press = async (l) => { const b = await l.boundingBox(); await fx.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
+  await only(fx); const start = await sum(); await fx.fill('#f-source-find', 'cartera'); reads.length = 0;
+  const wallet = fx.locator('#f-opts label', { has: fx.locator('input[value="wallet"]') });
+  await press(wallet.locator('span').first());
+  check('clicking the name of a source chooses it, and only it', await wallet.locator('input').isChecked() && (await sum()) === 'Cartera Inventada' && await fx.locator('#f-opts input:checked').count() === 1, await sum());
+  await press(fx.locator('#intro')); await fx.waitForFunction(() => document.querySelector('#progress').textContent.includes('Cartera Inventada') && document.querySelector('#spin').hidden);
+  check('closing the list searches there, and reads nothing else', [...new Set(reads)].join() === 'wallet' && (await fx.locator('.cand').allInnerTexts()).every((x) => x.includes('Librería')) && await fx.locator('.cand').count() === 1, reads.join());
+  await fx.click('#f-source-sum'); await press(wallet.locator('input'));
+  check('clicking its box again goes back to everything', !(await wallet.locator('input').isChecked()) && (await sum()) === start && await fx.locator('#search').isEnabled(), await sum());
+  reads.length = 0; await fx.click('#search'); await idle(); await fx.waitForTimeout(300);
+  check('which is searched once, without what the site already imports', reads.filter((x) => x === 'shop').length === 1 && !reads.includes('bank') && await fx.locator('.cand').count() === 3, reads.join());
   await fx.selectOption('#f-ecur', 'USD'); await fx.click('#search'); await fx.waitForSelector('#spin', { state: 'hidden' });
   check('narrowed to one currency', (await fx.locator('.cand').allInnerTexts()).every((x) => x.includes('Tienda Dólar')) && await fx.locator('.cand').count() === 1);
   await fx.close();
@@ -239,4 +252,4 @@ try {
 } finally { await close(); server.close(); }
 
 console.log(`\nentry-card: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 43 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 47 && results.every(Boolean) ? 0 : 1);
