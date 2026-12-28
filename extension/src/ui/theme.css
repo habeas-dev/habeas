@@ -129,6 +129,7 @@ button.link.danger:hover { background: color-mix(in srgb, #d33 22%, var(--surfac
 .spinner { width: 15px; height: 15px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; display: inline-block; animation: habeas-spin 0.7s linear infinite; flex: none; }
 .spinner[hidden] { display: none; }
 @keyframes habeas-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
 /* Buttons */
 button, .btn {

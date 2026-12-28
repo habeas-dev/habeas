@@ -368,11 +368,12 @@ export function webdavStore(sink, cfg = {}) {
     async writeJson(rel, obj) { const auth = await webdavAuthHeader(sink); await webdavMkcols(base, rel, auth, new Set()); await webdavPut(url(rel), jsonBlob(JSON.stringify(obj)), auth); },
     async removePath(rel) { try { const auth = await webdavAuthHeader(sink); await fetch(url(rel), { method: 'DELETE', headers: auth ? { Authorization: auth } : {} }); } catch (e) { /* best-effort */ } },
     async removeDir(rel) { try { const auth = await webdavAuthHeader(sink); await fetch(url(rel) + '/', { method: 'DELETE', headers: auth ? { Authorization: auth } : {} }); } catch (e) { /* best-effort */ } },
-    async listDir(rel) {
+    async listDir(rel, strict) {
       try {
         const auth = await webdavAuthHeader(sink);
         const dirUrl = url(rel) + '/';
         const r = await fetch(dirUrl, { method: 'PROPFIND', headers: { ...(auth ? { Authorization: auth } : {}), Depth: '1' } });
+        if (strict && !r.ok && r.status !== 404) throw new Error('WebDAV list ' + r.status);
         if (!r.ok) return [];
         const txt = await r.text();
         const self = decodeURIComponent(new URL(dirUrl).pathname).replace(/\/+$/, '');
@@ -386,7 +387,7 @@ export function webdavStore(sink, cfg = {}) {
           if (name) out.push({ name, isDir });
         }
         return out;
-      } catch (e) { return []; }
+      } catch (e) { if (strict) throw e; return []; }
     },
   };
   return makeShardedStore(pathPrim(io, folder));
@@ -401,18 +402,18 @@ export function s3Store(sink, cfg = {}) {
     },
     async writeJson(rel, obj) { const c = await s3Config(sink); await s3Put(c, s3Key(c, rel), jsonBlob(JSON.stringify(obj))); },
     async removePath(rel) { try { const c = await s3Config(sink); await s3Delete(c, s3Key(c, rel)); } catch (e) { /* best-effort */ } },
-    async listDir(rel) {
+    async listDir(rel, strict) {
       try {
         const c = await s3Config(sink);
         const prefix = s3Key(c, rel + '/');
         const url = `${s3BucketRoot(c)}/?list-type=2&delimiter=%2F&prefix=${encodeURIComponent(prefix)}`;
         const { headers } = await sigv4Sign({ method: 'GET', url, region: c.region, accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, amzDate: amzNow(), payloadHash: S3_EMPTY_SHA });
-        const r = await fetch(url, { headers }); if (!r.ok) return [];
+        const r = await fetch(url, { headers }); if (strict && !r.ok && r.status !== 404) throw new Error('S3 list ' + r.status); if (!r.ok) return [];
         const txt = await r.text(); const out = [];
         for (const m of txt.matchAll(/<Key>\s*([^<]+?)\s*<\/Key>/gi)) { if (m[1] === prefix) continue; const name = m[1].split('/').filter(Boolean).pop(); if (name) out.push({ name, isDir: false }); }
         for (const m of txt.matchAll(/<Prefix>\s*([^<]+?)\s*<\/Prefix>/gi)) { if (m[1] === prefix) continue; const name = m[1].replace(/\/+$/, '').split('/').filter(Boolean).pop(); if (name) out.push({ name, isDir: true }); }
         return out;
-      } catch (e) { return []; }
+      } catch (e) { if (strict) throw e; return []; }
     },
   };
   return makeShardedStore(pathPrim(io, folder)); // no removeDir → removeSource deletes each child object

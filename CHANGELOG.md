@@ -10,6 +10,22 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **The search window says what it is looking for and where, and lets you change it.** When an app you connected asks
+  what a charge was, the amount, dates, text and source are shown at the top. Edit or clear any of them and search
+  again without going back. What you change stays in Habeas.
+- The localhost testbench (development builds only) can time an archive search.
+
+### Fixed
+- **Finding what a charge was no longer shows a blank window.** With an archive in the cloud, Habeas read all of it,
+  one source after another, before showing anything, and Cancel did nothing meanwhile. It now reads only the months
+  it needs, several sources at once, shows results as they arrive with its progress, and Cancel always works.
+- A source that fails or takes too long no longer hides the rest: the window names it instead of saying that nothing
+  was found.
+- **Opening a linked entry is immediate again.** Since 0.11.1 a large archive in the cloud could take so long to answer
+  that the shop's page opened as well. The tab now opens at once and shows that it is loading.
+- Entries are noted as linked only once the app has really received them.
+
 ## [0.11.1] — 2026-12-28
 
 ### Added

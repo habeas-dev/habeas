@@ -144,8 +144,8 @@ Two rules, both enforced:
   separate ledgers: a pointer never counts as a content delivery, so being pointed to a document does not
   suppress a later content delivery of it, and vice versa.) A consumer can display something it was given;
   it cannot go fishing through documents the user never sent it.
-- **Every refusal is identical.** `denied` covers "not yours", "no such entry", "no longer in the archive" and
-  "you are not a paired integration" alike. If they read differently you could walk ids and learn what
+- **Every refusal is identical.** `denied` covers "not yours", "no such entry" and "you are not a paired
+  integration" alike. If they read differently you could walk ids and learn what
   somebody owns without receiving a byte, and the refusal would become the leak.
 
 ## B. Request collection
@@ -293,12 +293,13 @@ server, same auth as a collection), shaped:
 No amount, no line items, no counterparty beyond the merchant name. Match it to your own context by
 `ref`. **To re-open the document later**, call `show-document` with its `{ source, internalId }` — Habeas
 displays it in its **own** viewer (the contents never cross to you). `shown` means the user is looking at the
-entry, not that it had a file: with no document, or none that can be read back, Habeas shows the stored facts and
-a link to the source. On `denied` — which includes an entry that has left the archive — fall back to opening
-`sourceUrl`.
+entry in Habeas, not that it had a file: with no document, or none that can be read back, Habeas shows the stored
+facts and a link to the source. Habeas answers without reading the archive, which can be slow in the cloud; if the
+entry turns out to have left it, the viewer says so itself. On `denied`, fall back to opening `sourceUrl`.
 
 The picker lists purchases first and bank or card movements last, since those are usually the very charge you are
-asking about, and marks the entries known to have no document. None of that is reported to your page.
+asking about, and marks the entries known to have no document. Your `query` is only its starting point: the user sees
+the amount, dates, text and source, and may change them and search again. None of that is reported to your page.
 
 A pointer you were handed is recorded in a **pointer ledger**
 kept separate from content deliveries — it authorizes exactly this re-open and nothing more, and it is

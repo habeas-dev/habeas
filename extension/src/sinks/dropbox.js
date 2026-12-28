@@ -53,7 +53,13 @@ async function storeDropboxTokens(sinkId, d) {
   await chrome.storage.local.set({ [key]: { ...cur, ...patch } });
 }
 
-async function dropboxToken(sink) {
+// Shared while in flight: a search opens many files at once, and each used to renew an expired token on its own.
+const renewing = new Map();
+function dropboxToken(sink) {
+  if (!renewing.has(sink.id)) renewing.set(sink.id, freshToken(sink).finally(() => renewing.delete(sink.id)));
+  return renewing.get(sink.id);
+}
+async function freshToken(sink) {
   const key = 'dbx:' + sink.id;
   const cached = (await chrome.storage.local.get(key))[key];
   if (cached && cached.expiresAt > Date.now() && cached.tokenEnc) { const t = await decryptString(cached.tokenEnc); if (t) return t; }
@@ -263,8 +269,9 @@ export function dropboxStore(sink, cfg = {}) {
     async writeJson(path, obj) { await dbxUpload(await dropboxToken(sink), path, jsonBlob(JSON.stringify(obj))); },
     async removePath(path) { await dbxDelete(await dropboxToken(sink), path); },
     async removeDir(path) { await dbxDelete(await dropboxToken(sink), path); }, // delete_v2 is recursive on a folder
-    async listDir(path) {
+    async listDir(path, strict) {
       const r = await dbxFetch('https://api.dropboxapi.com/2/files/list_folder', { method: 'POST', headers: { Authorization: 'Bearer ' + await dropboxToken(sink), 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+      if (strict && !r.ok && r.status !== 409) throw new Error('Dropbox list ' + r.status);
       if (!r.ok) return []; // 409 (folder not found) or any error → treat as empty
       const j = await r.json().catch(() => ({}));
       return (j.entries || []).map((e) => ({ name: e.name || '', isDir: e['.tag'] === 'folder' }));

@@ -5,19 +5,21 @@
 import { chrome } from '../lib/ext.js';
 import { getConfig } from '../lib/config.js';
 import { getAdapters } from '../adapters/index.js';
-import { listSources, getSource } from '../lib/store.js';
+import { listSources, getSource, getSourceCached, readRange } from '../lib/store.js';
 import { getDocMeta } from '../lib/state.js';
 import { retrieveDelivered } from '../lib/retrieve.js';
 import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
 import { mailDeps } from '../lib/mailfetchdeps.js';
 import { t } from '../lib/i18n.js';
 import { storeIdOf } from '../lib/instances.js';
-import { cardModel, findEntry, hasNoDocument } from '../lib/entrycard.js';
+import { outputsOf, storeKeyOf } from '../lib/outputs.js';
+import { cardModel, findCached, findEntry, hasNoDocument } from '../lib/entrycard.js';
 
 const qs = new URLSearchParams(location.search);
 const sinkId = qs.get('sink'), base = qs.get('src'), id = qs.get('id'), preferExt = qs.get('ext') || undefined;
 const bar = document.getElementById('bar');
 const mount = document.getElementById('mount');
+document.getElementById('loading').textContent = t('entry_loading_long'); // until an entry, a file or an error replaces it
 const fail = (m) => { mount.innerHTML = ''; const p = document.createElement('p'); p.className = 'msg'; p.textContent = m; mount.appendChild(p); };
 
 const el = (tag, txt, cls) => { const n = document.createElement(tag); if (txt != null) n.textContent = txt; if (cls) n.className = cls; return n; };
@@ -28,6 +30,7 @@ function money(v, currency) {
   catch (e) { return n + ' ' + currency; }
 }
 const FIELD_LABEL = { merchant: 'entry_f_merchant', date: 'entry_f_date', amount: 'entry_f_amount', description: 'entry_f_description', number: 'entry_f_number', account: 'entry_f_account', type: 'entry_f_type' };
+const link = (url) => { const a = el('a', t('entry_open_source')); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
 // The entry itself, when there is no file to show. Every value is written as TEXT: a record is third-party content.
 function showEntry(record, title, note, detail) {
   const m = cardModel(record), box = el('div', null, 'entry');
@@ -40,7 +43,7 @@ function showEntry(record, title, note, detail) {
     for (const it of m.items) { const tr = el('tr'); tr.append(el('td', (it.quantity != null ? it.quantity + ' × ' : '') + (it.name || '—')), el('td', it.price != null ? money(it.price, m.currency) : '')); tb.append(tr); }
     box.append(el('h2', t('entry_items')), tb);
   }
-  if (m.url) { const a = el('a', t('entry_open_source')); a.href = m.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; const p = el('p'); p.append(a); box.append(p); }
+  if (m.url) { const p = el('p'); p.append(link(m.url)); box.append(p); }
   if (detail) { const d = el('details'); d.append(el('summary', t('entry_why')), el('pre', detail)); box.append(d); }
   mount.replaceChildren(box);
 }
@@ -54,8 +57,17 @@ function showEntry(record, title, note, detail) {
     const adapter = (ds && ADAPTERS[ds.adapter]) || ADAPTERS[base] || null;
     const fromMail = sinkId === 'mailbox'; // a document that lives in the user's mailbox (EMAIL-SOURCE.md §6)
 
-    const entry = await findEntry([...new Set([base, storeIdOf(ds, adapter)])], id, { listSources, getSource });
-    if (!entry) return fail(t('entry_not_found'));
+    const storeId = storeIdOf(ds, adapter) || base;
+    const keys = adapter ? [...new Set(outputsOf(adapter).map((o) => storeKeyOf(storeId, o.stream)))] : [base];
+    const entry = await findEntry([...new Set([base, storeId])], id, { listSources, getSource, keys, lastSeen: getSourceCached, readRange });
+    if (!entry) {
+      bar.textContent = (adapter && adapter.name) || base;
+      fail(t('entry_not_found'));
+      const old = await findCached(keys, id, getSourceCached);
+      const url = old && cardModel(old.record).url;
+      if (url) { const p = el('p', null, 'entry'); p.append(link(url)); mount.append(p); }
+      return;
+    }
     let record = entry.record;
 
     // Overlay the real date/amount learned at download time (docMeta), same as the popup.

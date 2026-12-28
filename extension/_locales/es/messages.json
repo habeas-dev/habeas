@@ -3981,6 +3981,91 @@
   "query_empty": {
     "message": "No se encontraron documentos que encajen."
   },
+  "query_searching": {
+    "message": "Buscando…"
+  },
+  "query_progress": {
+    "message": "Buscando… $A$ de $B$ · leyendo $C$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
+  "query_searched": {
+    "message": "Buscado: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_empty_for": {
+    "message": "No se ha encontrado nada para: $A$. Amplía arriba las fechas o el importe y vuelve a buscar.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_failed": {
+    "message": "No se ha podido leer entero, así que puede faltar algo: $A$. Vuelve a buscar para reintentarlo.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_found_cut": {
+    "message": "$A$ de $B$ encontrados",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      }
+    }
+  },
+  "query_search_error": {
+    "message": "La búsqueda ha fallado."
+  },
+  "query_dates_order": {
+    "message": "La fecha «desde» no puede ser posterior a «hasta»."
+  },
+  "query_search": {
+    "message": "Buscar"
+  },
+  "query_f_amount": {
+    "message": "Importe"
+  },
+  "query_f_tolerance": {
+    "message": "Margen ±"
+  },
+  "query_f_from": {
+    "message": "Desde"
+  },
+  "query_f_to": {
+    "message": "Hasta"
+  },
+  "query_f_text": {
+    "message": "Texto"
+  },
+  "query_f_source": {
+    "message": "Dónde"
+  },
+  "query_f_all": {
+    "message": "Todas las fuentes"
+  },
+  "entry_loading_long": {
+    "message": "Buscando la entrada en tu archivo…"
+  },
   "query_note": {
     "message": "Solo se envía una referencia a los documentos que marques, al destino del propio sitio. Los documentos se quedan en Habeas."
   },

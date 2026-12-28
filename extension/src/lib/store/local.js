@@ -35,6 +35,7 @@ const prim = {
 
 const backend = makeShardedStore(prim);
 export const loadSource = backend.loadSource;
+export const loadRange = backend.loadRange;
 export const saveSource = backend.saveSource;
 export const appendItems = backend.appendItems;
 export const listSources = backend.listSources;

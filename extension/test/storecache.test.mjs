@@ -56,7 +56,9 @@ test('the cache is wired for display only, never for writes', async () => {
     if (/lib[/\\](store|storecache)\.js$/.test(f)) return false;   // the cache itself and its owner
     return /getSourceCached|storecache/.test(readFileSync(f, 'utf8'));
   });
-  const allowed = [/ui[/\\]archive\.js$/];  // draws documents; writes nothing
+  // archive.js draws documents; docview.js shows one entry, and takes from the copy only where to look for it
+  // (its month) and the shop's link when it is gone. Neither writes.
+  const allowed = [/ui[/\\]archive\.js$/, /ui[/\\]docview\.js$/];
   const rogue = users.filter((f) => !allowed.some((re) => re.test(f)));
   assert.deepEqual(rogue, [], `cached store reads outside the display layer: ${rogue.join(', ')}`);
 });

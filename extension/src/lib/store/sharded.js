@@ -16,7 +16,7 @@
 // A backend supplies SEMANTIC ops over (sourceId, shardName); all period logic lives here. Names are opaque
 // strings the backend maps to its own layout (a file `<name>.json`, an IDB key `<id>/<name>`, a Drive file…):
 //   readShard(id,name)->obj|null  writeShard(id,name,obj)  removeShard(id,name)
-//   listShardNames(id)->[name]  (excludes _meta)   listSourceIds()->[id]
+//   listShardNames(id, strict)->[name]  (excludes _meta; strict: throw if it cannot be listed, instead of [])   listSourceIds()->[id]
 //   readLegacy(id)->obj|null   removeLegacy(id)   removeSource(id)
 import { emptySource, mergeItems, mergeSources } from './format.js';
 
@@ -69,6 +69,28 @@ export function makeShardedStore(prim) {
       try { await saveSource(id, data); } catch (e) { /* no token/permission for a write → serve the read-only assembly */ }
     }
     if (partial) data.__partial = true; // a caller that resaves (migrate) must bail on this
+    return data;
+  }
+
+  // Read-only and bounded: the entries a date range can hold, from the month shards it spans plus the year shards,
+  // the undated one (which also keeps the marks of removed entries) and a legacy blob. Never writes or heals. Unlike
+  // loadSource it does not pass a failure off as an empty source: a listing that fails throws, and a file that is
+  // listed but cannot be read marks the result partial. An entry whose date changed may show its older copy here;
+  // whoever acts on one re-reads it.
+  async function loadRange(id, { from, to } = {}) {
+    const month = (d) => (/^\d{4}-\d{2}/.test(d || '') ? String(d).slice(0, 7) : null);
+    const lo = month(from), hi = month(to);
+    const within = (n) => {
+      const len = /^\d{4}-\d{2}$/.test(n) ? 7 : /^\d{4}$/.test(n) ? 4 : 0;
+      return !len || ((!lo || n >= lo.slice(0, len)) && (!hi || n <= hi.slice(0, len)));
+    };
+    let partial = false;
+    const [legacy, names] = await Promise.all([prim.readLegacy(id).catch(() => { partial = true; return null; }), prim.listShardNames(id, true)]);
+    const shards = await mapLimit(names.filter(within), 8, (n) => prim.readShard(id, n).catch(() => null));
+    if (!legacy && !names.length && !partial) return null;
+    let data = emptySource();
+    for (const sh of [legacy, ...shards]) if (sh && sh.items) data = mergeSources(data, { meta: {}, items: sh.items });
+    if (partial || shards.some((sh) => !sh)) data.__partial = true;
     return data;
   }
 
@@ -151,12 +173,12 @@ export function makeShardedStore(prim) {
     return !!(legacy && legacy.items && Object.keys(legacy.items).length);
   }
 
-  return { loadSource, saveSource, appendItems, listSources, clearSource, hasItems, getConfig, putConfig, getSecrets, putSecrets };
+  return { loadSource, loadRange, saveSource, appendItems, listSources, clearSource, hasItems, getConfig, putConfig, getSecrets, putSecrets };
 }
 
 // Adapt a PATH-based backend (folder/dropbox/webdav/s3) to the semantic shard ops. The backend supplies plain
 // file I/O over store-root-relative paths — shard names become `<id>/<name>.json`, the legacy blob `<id>.json`:
-//   readJson(path)->obj|null   writeJson(path,obj)   removePath(path)   listDir(dir)->[{name,isDir}]
+//   readJson(path)->obj|null   writeJson(path,obj)   removePath(path)   listDir(dir, strict)->[{name,isDir}]
 //   removeDir(dir)  (optional — else removeSource deletes each child file)
 export function pathPrim(io, root = '') {
   const base = String(root).replace(/\/+$/, '');
@@ -168,8 +190,8 @@ export function pathPrim(io, root = '') {
     readShard: (id, name) => io.readJson(shardFile(id, name)),
     writeShard: (id, name, obj) => io.writeJson(shardFile(id, name), obj),
     removeShard: (id, name) => io.removePath(shardFile(id, name)),
-    async listShardNames(id) {
-      return (await io.listDir(join(id)).catch(() => [])).filter((k) => !k.isDir && isShard(k.name)).map((k) => k.name.slice(0, -5));
+    async listShardNames(id, strict) {
+      return (await io.listDir(join(id), strict).catch((e) => { if (strict) throw e; return []; })).filter((k) => !k.isDir && isShard(k.name)).map((k) => k.name.slice(0, -5));
     },
     async listSourceIds() {
       const s = new Set();

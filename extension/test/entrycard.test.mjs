@@ -68,3 +68,13 @@ test('findEntry reads the entry from the stream that holds it, and only a live o
   for (const id of ['3', '9', 'constructor']) assert.equal(await findEntry(['shop'], id, deps), null, id);
   assert.equal(await findEntry(['broken'], '1', deps), null);
 });
+
+test('findEntry reads only the month when this device knows the date, and never trusts the copy itself', async () => {
+  const asked = [], item = (date, o = {}) => ({ items: { 1: { record: { date, v: 'fresh' }, ...o } } });
+  const deps = (month, full) => ({ keys: ['a', 'a:b'], listSources: async () => { asked.push('list'); return []; }, getSource: async (k) => { asked.push('full ' + k); return full && k === 'a:b' ? full : null; },
+    lastSeen: async (k) => (k === 'a:b' ? { items: { 1: { record: { date: '2026-05-04', v: 'old' } } } } : null), readRange: async (k, r) => { asked.push(`${k} ${r.from}`); if (month === 'down') throw new Error('x'); return month; } });
+  assert.deepEqual(await findEntry(['a'], '1', deps(item('2026-05-04'))), { stream: 'b', record: { date: '2026-05-04', v: 'fresh' } });
+  assert.deepEqual(asked, ['a:b 2026-05-04']);
+  for (const month of [null, 'down']) assert.equal((await findEntry(['a'], '1', deps(month, item('2026-06-01')))).record.v, 'fresh', 'moved or unreadable: the whole source');
+  assert.equal(await findEntry(['a'], '1', deps(item('2026-05-04', { gone: true }), null)), null, 'removed: the copy is not shown as if it were there');
+});

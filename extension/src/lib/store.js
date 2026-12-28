@@ -145,6 +145,12 @@ export async function deleteSource(sourceId) {
   try { await backend.saveSource(sourceId, { meta: {}, items: {} }, { prune: true }); } catch (e) {} // explicit delete fallback
 }
 export async function getRecords(sourceId, opts) { try { return project(await loadShared(sourceId), opts); } catch (e) { return project(null, opts); } }
+// The entries a date range can hold ({from,to}, either optional), read-only. THROWS when they cannot be read, and marks
+// `__partial` what was read in part — a search must be able to say so. A backend with no months reads it all.
+export async function readRange(sourceId, range) {
+  const b = await backendFor();
+  return typeof b.loadRange === 'function' ? b.loadRange(sourceId, range) : b.loadSource(sourceId, { interactive: false });
+}
 // Every id the archive knows for a source, entries marked gone included — or null when it could not be read, or only
 // in part. getRecords answers both of those as "no records", which is no basis for deciding what to write.
 export async function archivedIds(sourceId) {

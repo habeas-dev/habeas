@@ -3981,6 +3981,91 @@
   "query_empty": {
     "message": "No matching documents found."
   },
+  "query_searching": {
+    "message": "Searching…"
+  },
+  "query_progress": {
+    "message": "Searching… $A$ of $B$ · reading $C$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
+  "query_searched": {
+    "message": "Searched: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_empty_for": {
+    "message": "Nothing found for: $A$. Widen the dates or the amount above and search again.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_failed": {
+    "message": "Could not be read in full, so something may be missing: $A$. Search again to retry.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "query_found_cut": {
+    "message": "Showing $A$ of $B$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      }
+    }
+  },
+  "query_search_error": {
+    "message": "The search failed."
+  },
+  "query_dates_order": {
+    "message": "The first date must not be later than the last one."
+  },
+  "query_search": {
+    "message": "Search"
+  },
+  "query_f_amount": {
+    "message": "Amount"
+  },
+  "query_f_tolerance": {
+    "message": "Margin ±"
+  },
+  "query_f_from": {
+    "message": "From"
+  },
+  "query_f_to": {
+    "message": "To"
+  },
+  "query_f_text": {
+    "message": "Text"
+  },
+  "query_f_source": {
+    "message": "Where"
+  },
+  "query_f_all": {
+    "message": "All sources"
+  },
+  "entry_loading_long": {
+    "message": "Looking for the entry in your archive…"
+  },
   "query_note": {
     "message": "Only a reference to the documents you tick is sent, to this site's own destination. The documents themselves stay in Habeas."
   },

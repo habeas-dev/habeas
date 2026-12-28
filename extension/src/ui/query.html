@@ -8,7 +8,15 @@
     body { min-width: 480px; max-width: 640px; }
     .muted { color: var(--muted); }
     .warn { color: #c0392b; }
-    #list { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; max-height: 380px; overflow: auto; }
+    #filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; margin: 10px 0; }
+    #filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+    #filters input, #filters select { width: 100%; min-width: 0; box-sizing: border-box; font-size: 13px; height: 34px; }
+    #filters .wide { grid-column: span 2; }
+    #filters .go { display: flex; }
+    #filters .go button { width: 100%; height: 34px; padding-block: 0; }
+    .state { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; }
+    #failed { font-size: 13px; margin-top: 4px; }
+    #list { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
     .cand { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--border, #0002); border-radius: 8px; }
     .cand:hover { background: #00000008; }
     .cand .cp { font-weight: 600; }
@@ -28,7 +36,18 @@
   <div class="app">
     <div class="card">
       <p id="intro"></p>
-      <div id="empty" class="muted" hidden data-i18n="query_empty"></div>
+      <form id="filters">
+        <label><span><span data-i18n="query_f_amount"></span> <span id="f-cur"></span></span><input id="f-amount" type="number" step="any" min="0" /></label>
+        <label><span data-i18n="query_f_tolerance"></span><input id="f-tol" type="number" step="any" min="0" /></label>
+        <label><span data-i18n="query_f_from"></span><input id="f-from" type="date" /></label>
+        <label><span data-i18n="query_f_to"></span><input id="f-to" type="date" /></label>
+        <label><span data-i18n="query_f_text"></span><input id="f-text" type="text" /></label>
+        <label class="wide"><span data-i18n="query_f_source"></span><select id="f-source"><option value="" data-i18n="query_f_all"></option></select></label>
+        <div class="go"><button id="search" type="submit" disabled data-i18n="query_search"></button></div>
+      </form>
+      <div class="state muted"><span id="spin" class="spinner" aria-hidden="true"></span><span id="progress" role="status"></span></div>
+      <div id="failed" class="warn" role="status" hidden></div>
+      <div id="empty" role="status" hidden></div>
       <div id="list"></div>
       <div class="row" style="margin-top:6px;justify-content:space-between;align-items:center">
         <span id="count" class="muted"></span>
@@ -38,7 +57,7 @@
         </div>
       </div>
       <p class="muted" id="note" data-i18n="query_note" style="margin-top:10px"></p>
-      <div id="status" class="muted" style="margin-top:8px"></div>
+      <div id="status" class="muted" role="status" style="margin-top:8px"></div>
     </div>
   </div>
   <script type="module" src="query.js"></script>

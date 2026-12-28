@@ -92,6 +92,7 @@ test('query-route records a POINTER, never a content delivery', async () => {
   const i = bg.indexOf("msg.type === 'habeas:query-route'");
   const j = bg.indexOf("msg.type === 'habeas:sched-run'", i);
   const route = bg.slice(i, j > i ? j : i + 4000);
-  assert.match(route, /markPointed\(ds\.id, sink\.id/, 'the pointer handover goes to the pointer ledger');
+  assert.match(route, /markPointed\(dsId, sink\.id/, 'the pointer handover goes to the pointer ledger');
+  assert.ok(route.indexOf('postRecordsToHttpSink(') < route.indexOf('markPointed('), 'noted only once it was really handed over');
   assert.ok(!/markDelivered\(/.test(route), 'and NOT to the content ledger — that was the bug');
 });

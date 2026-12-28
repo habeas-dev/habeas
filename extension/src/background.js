@@ -19,12 +19,13 @@ import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
 import { makeDocGuard, notArchived } from './lib/docguard.js';
-import { findEntry, hasNoDocument, isOwnCharge, rankCandidates, sourceUrlOf } from './lib/entrycard.js';
+import { sourceUrlOf } from './lib/entrycard.js';
+import { readPicked, searchArchive, searchUnits } from './lib/storesearch.js';
 import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
 import { markPointed, pointedSet, forgetPointedForSink } from './lib/state.js';
 import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
-import { recordDelivered, putItems, getRecords, archivedIds, listSources, getSource } from './lib/store.js';
+import { recordDelivered, putItems, getRecords, archivedIds, readRange } from './lib/store.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -50,8 +51,7 @@ import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
-import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, queryAccepts } from './lib/exthooks.js';
-import { canonicalize } from './lib/normalize.js';
+import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery } from './lib/exthooks.js';
 import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant } from './lib/grants.js';
 import { migrateSinkHeaders } from './lib/sinkheaders.js';
 import { makeSessionUpdater } from './lib/sessionupdate.js';
@@ -437,6 +437,8 @@ function stopOp() { try { if (__opAbort) __opAbort.abort(); } catch (e) {} stopK
 let __progSeq = 0;
 function emitProgress(dsId, docs) { try { chrome.storage.local.set({ 'habeas:doc-progress': { ds: dsId, seq: ++__progSeq, docs } }); } catch (e) {} }
 
+// Habeas's own search window, and nothing else, may read a search request or hand over what was ticked in it.
+const isPicker = (sender) => String((sender && sender.url) || '').startsWith(chrome.runtime.getURL('src/ui/query.html'));
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === 'habeas:ext') {
@@ -542,17 +544,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true; // async response
   }
-  if (msg.type === 'habeas:query-candidates' && msg.req) { // Habeas's OWN picker asks for the candidates of a stored query request (never reaches the consumer page)
+  if (msg.type === 'habeas:query-request' && msg.req && isPicker(sender)) { // Habeas's OWN picker asks what was requested; it searches by itself (ui/query.js), and nothing of it reaches the consumer page
     (async () => {
       const o = await chrome.storage.session.get('queryreq:' + msg.req);
       const req = o['queryreq:' + msg.req];
       if (!req) return { ok: false, error: 'expired' };
-      const candidates = await searchStoreCandidates(req.query);
-      return { ok: true, origin: req.origin, dest: originHost(req.origin), candidates };
+      return { ok: true, dest: originHost(req.origin), query: req.query };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
-  if (msg.type === 'habeas:query-route' && msg.req && Array.isArray(msg.pick)) { // hand the consumer a POINTER to each USER-picked doc (never the content)
+  if (msg.type === 'habeas:query-route' && msg.req && isPicker(sender) && Array.isArray(msg.pick)) { // hand the consumer a POINTER to each USER-picked doc (never the content)
     (async () => {
       const o = await chrome.storage.session.get('queryreq:' + msg.req);
       const req = o['queryreq:' + msg.req];
@@ -569,21 +570,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // exists and to re-open it later (via show-document or its own URL), but NOT its content: no amount,
       // no lines, no counterparty beyond the merchant name. The document stays in Habeas.
       const bySource = new Map();
-      for (const p of msg.pick) { if (!p || p.source == null || p.internalId == null) continue; (bySource.get(p.source) || bySource.set(p.source, []).get(p.source)).push(String(p.internalId)); }
-      const pointers = [];
+      for (const p of msg.pick) { if (!p || p.source == null || p.internalId == null) continue; (bySource.get(p.source) || bySource.set(p.source, []).get(p.source)).push({ stream: String(p.stream || ''), internalId: String(p.internalId), date: p.date }); }
+      const pointers = [], handed = [];
       let routed = 0;
       for (const [sourceId, ids] of bySource) {
         const ds = (cfg.datasources || []).find((d) => d.id === sourceId);
         const adapter = ds && adapters[ds.adapter];
         if (!ds || !adapter) continue;
-        const wanted = new Set(ids);
         const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))];
         const deliveredIds = [];
         for (const sid of streams) {
           const sk = storeKeyOf(storeIdOf(ds, adapter), sid);
-          let recs; try { recs = await getRecords(sk, {}); } catch (e) { continue; }
-          for (const r of recs || []) {
-            if (r.internalId == null || !wanted.has(String(r.internalId))) continue;
+          const picks = ids.filter((p) => p.stream === sid);
+          if (!picks.length) continue;
+          let recs; try { recs = await readPicked(sk, picks, readRange); } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; } // before anything is sent or noted
+          for (const r of recs) {
             pointers.push({
               _schema: 'purchase-pointer@1',
               ref: req.ref,
@@ -605,13 +606,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // show-document({source, internalId}) to re-open the doc in Habeas's own viewer, bounded to what the
         // user handed a pointer for. Keeping it out of the content ledger means a pointer never makes a
         // collect route think it has already sent the document.
-        try { await markPointed(ds.id, sink.id, deliveredIds); } catch (e) {}
+        handed.push([ds.id, deliveredIds]);
         routed += deliveredIds.length;
       }
-      if (pointers.length) {
-        try { await postRecordsToHttpSink(sink, pointers); }
-        catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
-      }
+      if (!pointers.length) return { ok: false, error: 'not in the archive any more' };
+      try { await postRecordsToHttpSink(sink, pointers); }
+      catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
+      for (const [dsId, ids] of handed) try { await markPointed(dsId, sink.id, ids); } catch (e) {} // once it is really handed over
       await touchGrant(grant.id, new Date().toISOString());
       await appendLog({ kind: 'ext-query-route', origin: req.origin, sink: originHost(req.origin), status: 'ok', count: routed });
       return { ok: true, routed };
@@ -837,6 +838,7 @@ async function testbenchCall(cmd, args, origin) {
       if (!f.adapter || !f.sink) return { status: 'error', error: 'no automatic route to a destination' };
       return runRoute(f.ds, f.adapter, f.sink, { kind: 'manual' });
     },
+    search: async (query, onUpdate) => searchArchive({ units: searchUnits(await getConfig(), await getAdapters(), query.source), query, readRange, onUpdate }),
     reload: () => chrome.runtime.reload(),
     later: (fn) => setTimeout(fn, 300),
   })(cmd, args);
@@ -1587,13 +1589,14 @@ async function showDocumentForOrigin(origin, payload) {
     deliveredSet(ds.id, sinkId).catch(() => ({})),
     pointedSet(ds.id, sinkId).catch(() => ({})),
   ]);
-  if (!delivered[internalId] && !pointed[internalId]) return denied;
+  const listed = (set) => Object.hasOwn(set, String(internalId)); // a plain lookup would also find 'constructor'
+  if (!listed(delivered) && !listed(pointed)) return denied;
 
-  // Nothing to show if the archive no longer holds it — the consumer falls back to the shop's own page. An entry
-  // that IS there is always shown: its file when it can be read, otherwise the stored facts (ui/docview.js).
+  // Authorized: open the tab at once and answer. The archive is NOT read here — on a cloud backend that takes longer
+  // than a consumer waits, and it would open the shop's page as well. The viewer reads it, and says so itself when
+  // the entry has left the archive or has no file (ui/docview.js).
   const adapters = await getAdapters();
   const storeId = storeIdOf(ds, adapters[ds.adapter]);
-  if (!(await findEntry([storeId, base], internalId, { listSources, getSource }))) return denied;
 
   // Rendered from a destination that can actually be read back — never the consumer's own, which is
   // typically an HTTP endpoint and holds nothing retrievable.
@@ -1676,38 +1679,6 @@ async function listSourcesForOrigin(origin) {
   return { ok: true, status: 'pending' };
 }
 
-// Search the user's canonical store for records matching a consumer's query. Runs ONLY in the background
-// / Habeas's own picker (never returns to the requesting page). Spans the enabled sources; the query
-// narrows by source, free text (counterparty/description/number), date range and amount±tolerance
-// (via the pure `queryAccepts`). Projected through `canonicalize` to a bounded field set, capped so a
-// wide query can't stall.
-async function searchStoreCandidates(query) {
-  const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
-  const q = query || {};
-  const wantSource = (q.source || '').toLowerCase();
-  const accepts = (r) => queryAccepts(r, q, r ? canonicalize(r).counterparty : '');
-  const out = [];
-  const CAP = 60;
-  for (const ds of (cfg.datasources || [])) {
-    if (!ds || !ds.enabled) continue;
-    const adapter = adapters[ds.adapter];
-    if (!adapter) continue;
-    if (wantSource && ds.id.toLowerCase() !== wantSource && String(adapter.id || '').toLowerCase() !== wantSource) continue;
-    const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))];
-    for (const sid of streams) {
-      const sk = storeKeyOf(storeIdOf(ds, adapter), sid);
-      const ownCharge = isOwnCharge(adapter, sid);
-      let recs; try { recs = await getRecords(sk, { accepts }); } catch (e) { continue; }
-      for (const r of recs || []) {
-        if (r.internalId == null) continue;
-        const c = canonicalize(r);
-        out.push({ source: ds.id, sourceName: adapter.name || ds.id, stream: sid, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description, noDocument: hasNoDocument(adapter, sid, r), ownCharge });
-      }
-    }
-  }
-  return rankCandidates(out, CAP); // ordered BEFORE the cut: a busy bank must not push the shops off the list
-}
-
 // A consumer asks Habeas to SEARCH the user's canonical store and route the records the user picks back to
 // the consumer's own origin-bound sink. The read vein — but with NO channel out to the page: candidates are
 // shown in Habeas's OWN picker window (like show-document), the page only ever learns `{status:'shown'}`
@@ -1729,7 +1700,7 @@ async function queryForGrant(origin, payload) {
     const ref = typeof (payload && payload.ref) === 'string' ? payload.ref.slice(0, 200) : undefined;
     await chrome.storage.session.set({ ['queryreq:' + reqId]: { origin, sinkId, ref, query: sanitizeQuery(payload && payload.query), at: Date.now() } });
     const url = chrome.runtime.getURL('src/ui/query.html?req=' + reqId);
-    try { await chrome.windows.create({ url, type: 'popup', width: 640, height: 660 }); }
+    try { await chrome.windows.create({ url, type: 'popup', width: 640, height: 760 }); }
     catch (e) { try { await chrome.tabs.create({ url }); } catch (e2) {} }
     await appendLog({ kind: 'ext-query', origin, status: 'shown' });
     return { ok: true, status: 'shown' }; // a picker was opened — the count never leaves Habeas

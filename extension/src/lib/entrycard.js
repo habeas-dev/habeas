@@ -63,16 +63,38 @@ export function cardModel(record) {
   return { fields, currency: r.currency || '', items, url: http(sourceUrlOf(r)) };
 }
 
-// The stored entry with this id, looked up in every stream of the given store ids. null when it is not there, was
-// removed, or could not be read.
-export async function findEntry(bases, internalId, { listSources, getSource }) {
+const pickLive = (key, data, id) => {
+  const items = (data && data.items) || {}, e = Object.hasOwn(items, String(id)) ? items[String(id)] : null;
+  return e && !e.gone && e.record ? { stream: String(key).split(':').slice(1).join(':'), record: e.record } : null;
+};
+
+// The entry as last read on this device (display only: it may be out of date), or null.
+export async function findCached(keys, internalId, lastSeen) {
+  for (const key of keys) {
+    const hit = pickLive(key, await lastSeen(key).catch(() => null), internalId);
+    if (hit) return { ...hit, key };
+  }
+  return null;
+}
+
+// The stored entry with this id, in any stream of the given store ids. null when it is not there, was removed, or
+// could not be read. `keys` are the streams the source declares: asked first, all at once. When this device already
+// knows the entry's date, its month alone is read; the whole source only if it is not there.
+export async function findEntry(bases, internalId, { listSources, getSource, keys = [], lastSeen, readRange }) {
+  if (lastSeen && readRange) {
+    const known = await findCached(keys, internalId, lastSeen), day = String((known && known.record.date) || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      const hit = pickLive(known.key, await readRange(known.key, { from: day, to: day }).catch(() => null), internalId);
+      if (hit) return hit;
+    }
+  }
+  const read = async (key) => pickLive(key, await getSource(key).catch(() => null), internalId);
+  const hit = (await Promise.all(keys.map(read))).find(Boolean);
+  if (hit) return hit;
   for (const key of (await listSources()) || []) {
-    const [base, ...rest] = String(key).split(':');
-    if (!bases.includes(base)) continue;
-    const src = await getSource(key).catch(() => null);
-    const items = (src && src.items) || {};
-    const e = Object.hasOwn(items, String(internalId)) ? items[String(internalId)] : null;
-    if (e && !e.gone && e.record) return { stream: rest.join(':'), record: e.record };
+    if (keys.includes(key) || !bases.includes(String(key).split(':')[0])) continue;
+    const other = await read(key);
+    if (other) return other;
   }
   return null;
 }

@@ -152,6 +152,13 @@ export function makeTestbench(deps) {
 
     // What a source is doing right now: the run in flight and its phase, each route's waits, and every tab its
     // requests could go through (host and path only — a query string can carry a token).
+    // Times the archive search behind «what is this?». Counts and times only, never what was found.
+    search: async (query = {}) => {
+      const t0 = Date.now(); let firstResultMs = null;
+      const r = await deps.search(query, (u) => { if (firstResultMs == null && u.candidates.length) firstResultMs = Date.now() - t0; });
+      return { ok: true, ms: Date.now() - t0, firstResultMs, sources: r.total, found: r.candidates.length, failed: r.failed.length };
+    },
+
     runs: async ({ datasource } = {}) => {
       const cfg = await deps.getConfig();
       if (!(cfg.datasources || []).some((d) => d.id === datasource)) return fail('unknown datasource');

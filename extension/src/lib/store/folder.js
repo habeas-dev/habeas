@@ -29,9 +29,9 @@ export function make(cfg) {
     },
     async removePath(path) { try { const p = parts(path); const file = p.pop(); await (await walk(p, false)).removeEntry(file); } catch (e) { /* already gone */ } },
     async removeDir(path) { try { const p = parts(path); const name = p.pop(); await (await walk(p, false)).removeEntry(name, { recursive: true }); } catch (e) { /* already gone */ } },
-    async listDir(path) {
+    async listDir(path, strict) {
       try { const d = await walk(parts(path), false); const out = []; for await (const [name, h] of d.entries()) out.push({ name, isDir: h.kind === 'directory' }); return out; }
-      catch (e) { return []; }
+      catch (e) { if (strict && e.name !== 'NotFoundError') throw e; return []; } // not there → nothing in it
     },
   };
   return makeShardedStore(pathPrim(io)); // root '' → the SUB dir is io's own root

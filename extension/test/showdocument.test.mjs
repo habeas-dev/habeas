@@ -45,7 +45,7 @@ test('it may only show what was routed to that consumer', () => {
   // apart (see pointer-ledger.test.mjs) so one never masks the other.
   assert.match(body, /deliveredSet\(ds\.id, sinkId\)/, 'checked against what that sink was delivered');
   assert.match(body, /pointedSet\(ds\.id, sinkId\)/, 'or what it was pointed to');
-  assert.match(body, /if \(!delivered\[internalId\] && !pointed\[internalId\]\) return denied/, 'and refused only when in neither');
+  assert.match(body, /Object\.hasOwn\(set, String\(internalId\)\)[^\n]*\n\s*if \(!listed\(delivered\) && !listed\(pointed\)\) return denied/, 'and refused only when in neither');
 });
 
 test('every refusal is the same refusal, so it cannot be used to guess', () => {
@@ -67,4 +67,10 @@ test('it renders from a readable destination, never from the consumer’s own', 
   const i = bg.indexOf('async function showDocumentForOrigin');
   const body = bg.slice(i, bg.indexOf('\nasync function routesForOrigin', i));
   assert.match(body, /s\.id !== sinkId && isRetrievable\(s\)/);
+});
+
+test('the answer never waits for the archive: a consumer gives up after a few seconds and opens the shop', () => {
+  const bg = read('src/background.js'), i = bg.indexOf('async function showDocumentForOrigin');
+  const body = bg.slice(i, bg.indexOf('\nasync function routesForOrigin', i));
+  assert.doesNotMatch(body, /findEntry|getSource|getRecords|readRange|listSources/);
 });

@@ -16,12 +16,16 @@
     .entry dt { opacity: .7; } .entry dd { margin: 0; overflow-wrap: anywhere; }
     .entry table { width: 100%; border-collapse: collapse; font-size: 14px; } .entry td { padding: 6px 0; border-top: 1px solid #8884; } .entry td:last-child { text-align: right; white-space: nowrap; }
     .entry h2 { font-size: 15px; } .entry details { font-size: 12px; margin-top: 20px; opacity: .8; } .entry pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .loading { display: flex; align-items: center; gap: 10px; padding: 24px; font-size: 14px; }
+    .spinner { width: 16px; height: 16px; border: 2px solid #8888; border-top-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
     @media (prefers-color-scheme: dark) { #bar { background: #ffffff14; border-color: #ffffff22; color: #eee; } body { background: #1e1e1e; color: #eee; } .entry a { color: #8ab4f8; } }
   </style>
 </head>
 <body>
   <div id="bar">…</div>
-  <div id="mount"></div>
+  <div id="mount"><div class="loading" role="status"><span class="spinner" aria-hidden="true"></span><span id="loading"></span></div></div>
   <script type="module" src="docview.js"></script>
 </body>
 </html>
