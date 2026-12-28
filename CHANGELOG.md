@@ -10,6 +10,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Fixed
+- **Amounts written with a long minus sign or in parentheses are negative.** `−12.50` and `(12.50)` were read as money
+  coming in. Entries already in your archive are not changed until their source lists them again.
+
 ## [0.11.2] — 2026-12-28
 
 ### Added

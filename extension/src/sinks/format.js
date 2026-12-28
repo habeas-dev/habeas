@@ -196,7 +196,10 @@ function num(v) { if (v == null || v === '') return v; const n = Number(v); retu
 // unchanged (byte-identical); an unparseable value is kept as-is so nothing is silently lost.
 function money(v) {
   if (v == null || v === '' || typeof v === 'number') return v;
-  let t = String(v).replace(/[^\d.,-]/g, '');
+  const s = String(v).replace(/[\u2212\u2013]/g, '-'); // a typographic minus is a minus
+  // Accountants' negative: the whole amount in parentheses, with at most its currency beside it ("(12.50) USD").
+  const inParens = /^[^\p{L}\d()]*\([^\p{L}\d()-]*\d[\d.,\s]*[^\p{L}\d()]*\)[^\p{L}\d()]*$/u.test(s.replace(/\b[A-Z]{3}\b/g, ''));
+  let t = (inParens ? '-' : '') + s.replace(/[^\d.,-]/g, '');
   if (t.includes(',') && t.includes('.')) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
   else if (t.includes(',')) t = /,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, '');
   const n = Number(t);
