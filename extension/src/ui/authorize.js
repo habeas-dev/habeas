@@ -2,7 +2,7 @@ import { chrome } from '../lib/ext.js';
 import { applyI18n, t } from '../lib/i18n.js';
 import { upsert, getConfig } from '../lib/config.js';
 import { getAdapters } from '../adapters/index.js';
-import { addGrant } from '../lib/grants.js';
+import { addGrant, getGrant, grantUsableBy, updateGrant } from '../lib/grants.js';
 import { appendLog } from '../lib/state.js';
 import { sinkIdForOrigin, originHost } from '../lib/exthooks.js';
 import { secureSinkHeaders } from '../lib/sinkheaders.js';
@@ -41,8 +41,10 @@ async function init() {
     // Consent to SEARCH-and-return-picks: the site may ask Habeas to search the user's documents; results
     // are shown in Habeas's own window and only the ones the USER picks get routed to this destination.
     // No source is named (a query spans the enabled sources) and no scope, so those rows stay hidden.
-    $('#intro').textContent = t('authz_query_intro');
-    $('#note').textContent = t('authz_query_note');
+    // With `details`, also the facts of what the user links; `grantId` widens a permission already given.
+    $('#intro').textContent = t(req.details ? 'authz_query_details_intro' : 'authz_query_intro');
+    $('#note').textContent = t(req.details ? 'authz_query_details_note' : 'authz_query_note');
+    if (req.grantId) $('#row-name').hidden = true;
     $('#dest').textContent = req.sink.url;
     $('#namein').value = (req.sink && req.sink.name) || originHost(req.origin);
     for (const id of ['row-source', 'row-scope']) { const el = document.getElementById(id); if (el) el.hidden = true; }
@@ -100,6 +102,15 @@ async function resolve(allow, req, adapter) {
     setTimeout(() => window.close(), 900);
     return;
   }
+  if (req.kind === 'query' && req.grantId) { // the destination stays exactly as it is
+    const g = await getGrant(req.grantId), ok = grantUsableBy(g, req.origin);
+    if (ok) await updateGrant(g.id, { details: true });
+    await appendLog({ kind: 'authz-query', origin: req.origin, sink: originHost(req.origin), status: ok ? 'granted' : 'denied' });
+    await cleanup();
+    $('#status').textContent = t(ok ? 'authz_granted' : 'authz_denied'); disable();
+    setTimeout(() => window.close(), 900);
+    return;
+  }
   if (req.kind === 'query') {
     // Register the origin-bound destination (so the user's picks have somewhere to go) AND mint the
     // query capability grant. One consent covers both: search-and-return-picks needs a place to return to.
@@ -115,7 +126,7 @@ async function resolve(allow, req, adapter) {
       else if (prev && prev.headers) sink.headers = prev.headers;
     }
     await upsert('sinks', await secureSinkHeaders(sink));
-    await addGrant({ id: 'g_' + crypto.randomUUID(), origin: req.origin, kind: 'query', sinkId, createdAt: new Date().toISOString(), lastUsedAt: null });
+    await addGrant({ id: 'g_' + crypto.randomUUID(), origin: req.origin, kind: 'query', sinkId, ...(req.details ? { details: true } : {}), createdAt: new Date().toISOString(), lastUsedAt: null });
     await appendLog({ kind: 'authz-query', origin: req.origin, sink: originHost(req.origin), status: 'granted' });
     await cleanup();
     $('#status').textContent = t('authz_granted'); disable();

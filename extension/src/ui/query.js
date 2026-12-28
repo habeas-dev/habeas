@@ -65,6 +65,11 @@ function rowOf(c) {
   const amt = document.createElement('div'); amt.className = 'amt'; amt.textContent = c.match === 'nocurrency' ? String(c.amount) : fmtAmount(c.amount, c.currency);
   if (c.match === 'converted') { const v = document.createElement('div'); v.className = 'conv'; v.textContent = t('query_about', [fmtAmount(c.converted, c.convertedCurrency)]); amt.append(v); }
   row.append(cb, mid, amt);
+  if (asked.details && c.entry) { // exactly what will be sent, seen as soon as it is ticked
+    const e = c.entry, s = document.createElement('div'); s.className = 'sent';
+    s.textContent = t('query_sent', [[e.title, e.counterparty, e.amount == null ? '' : e.amount + (e.currency ? ' ' + e.currency : ''), e.date, e.number, e.type].filter(Boolean).join(' · ') || '—']);
+    row.append(s);
+  }
   return row;
 }
 
@@ -96,7 +101,7 @@ function sourcesChanged() { $('#f-source-sum').textContent = sourceLabel(); $('#
 
 function readFilters() {
   const num = (id) => ($(id).value === '' ? undefined : Number($(id).value)), str = (id) => $(id).value.trim() || undefined;
-  return { amount: num('#f-amount'), amountTolerance: num('#f-tol'), foreignTolerance: ($('#f-ftol').value === '' ? 0 : Number($('#f-ftol').value)) / 100, currency: str('#f-cur'), entryCurrency: str('#f-ecur'), rates: asked.rates, dateFrom: str('#f-from'), dateTo: str('#f-to'), text: str('#f-text') };
+  return { amount: num('#f-amount'), amountTolerance: num('#f-tol'), foreignTolerance: ($('#f-ftol').value === '' ? 0 : Number($('#f-ftol').value)) / 100, currency: str('#f-cur'), entryCurrency: str('#f-ecur'), rates: asked.rates, details: asked.details, dateFrom: str('#f-from'), dateTo: str('#f-to'), text: str('#f-text') };
 }
 function describe(q) {
   const out = [];
@@ -170,7 +175,7 @@ function fillSources(wanted) {
 
 async function route() {
   // Only what is ticked AND listed: never something the user is not looking at.
-  const pick = shown.filter((c) => selected.has(candKey(c))).map((c) => ({ source: c.source, stream: c.stream, internalId: c.internalId, date: c.date }));
+  const pick = shown.filter((c) => selected.has(candKey(c))).map((c) => ({ source: c.source, stream: c.stream, internalId: c.internalId, date: c.date, entry: c.entry }));
   if (!pick.length) return;
   routing = true;
   if (running) { running.abort(); $('#spin').hidden = true; $('#progress').textContent = ''; }
@@ -197,8 +202,9 @@ async function init() {
   let res = null;
   try { if (reqId) res = await chrome.runtime.sendMessage({ type: 'habeas:query-request', req: reqId }); } catch (e) {}
   if (!res || !res.ok) return expired();
-  $('#intro').textContent = t('query_intro', [res.dest || '']);
   asked = res.query || {}; site = res.dest || '';
+  $('#intro').textContent = t(asked.details ? 'query_details_intro' : 'query_intro', [site]);
+  if (asked.details) $('#note').textContent = t('query_details_note');
   fillFilters(asked);
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   const wanted = asked.sources || (asked.source ? [asked.source] : []), delivered = {};

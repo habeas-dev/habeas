@@ -28,6 +28,7 @@ import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sin
 import { recordDelivered, putItems, getRecords, archivedIds, readRange } from './lib/store.js';
 import { learnItems, lacksItems } from './lib/orderitems.js';
 import { addsTo } from './lib/store/format.js';
+import { entryDetails, sameEntry } from './lib/pointerdetails.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -53,8 +54,8 @@ import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
 import { listSourceInto } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
-import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, QUERY_FEATURES } from './lib/exthooks.js';
-import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant } from './lib/grants.js';
+import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, QUERY_FEATURES, needsDetailsConsent } from './lib/exthooks.js';
+import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant, updateGrant } from './lib/grants.js';
 import { migrateSinkHeaders } from './lib/sinkheaders.js';
 import { makeSessionUpdater } from './lib/sessionupdate.js';
 import { runStoreMigration } from './lib/migrate.js';
@@ -554,7 +555,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const o = await chrome.storage.session.get('queryreq:' + msg.req);
       const req = o['queryreq:' + msg.req];
       if (!req) return { ok: false, error: 'expired' };
-      return { ok: true, dest: originHost(req.origin), query: req.query };
+      const g = (await grantsForOrigin(req.origin)).find((x) => x.kind === 'query');
+      return { ok: true, dest: originHost(req.origin), query: { ...req.query, details: !!(g && g.details && req.query.details) } };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
   }
@@ -572,11 +574,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const sink = (cfg.sinks || []).find((s) => s.id === req.sinkId);
       if (!sink) return { ok: false, error: 'no sink' };
       // Group picks by source. For each we send the consumer a POINTER — enough to remember the receipt
-      // exists and to re-open it later (via show-document or its own URL), but NOT its content: no amount,
-      // no lines, no counterparty beyond the merchant name. The document stays in Habeas.
+      // exists and to re-open it later (via show-document or its own URL), but NOT its content. With a permission
+      // that says so and when the app asked for it, also a few facts the user was shown (lib/pointerdetails.js). The
+      // document and its articles stay in Habeas.
       const bySource = new Map();
-      for (const p of msg.pick) { if (!p || p.source == null || p.internalId == null) continue; (bySource.get(p.source) || bySource.set(p.source, []).get(p.source)).push({ stream: String(p.stream || ''), internalId: String(p.internalId), date: p.date }); }
-      const pointers = [], handed = [];
+      for (const p of msg.pick) { if (!p || p.source == null || p.internalId == null) continue; (bySource.get(p.source) || bySource.set(p.source, []).get(p.source)).push({ stream: String(p.stream || ''), internalId: String(p.internalId), date: p.date, entry: p.entry }); }
+      const pointers = [], handed = [], details = !!(grant.details && req.query && req.query.details);
       let routed = 0;
       for (const [sourceId, ids] of bySource) {
         const ds = (cfg.datasources || []).find((d) => d.id === sourceId);
@@ -590,6 +593,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (!picks.length) continue;
           let recs; try { recs = await readPicked(sk, picks, readRange); } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; } // before anything is sent or noted
           for (const r of recs) {
+            const entry = details ? sameEntry(entryDetails(r), (picks.find((p) => p.internalId === String(r.internalId)) || {}).entry) : {};
             pointers.push({
               _schema: 'purchase-pointer@1',
               ref: req.ref,
@@ -602,6 +606,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               sourceUrl: sourceUrlOf(r),
               date: r.date || null,
               docType: r.type || (isMailRecord(r) ? 'invoice' : null),
+              ...(Object.keys(entry).length ? { entry } : {}),
             });
             deliveredIds.push(r.internalId);
           }
@@ -1704,18 +1709,24 @@ async function listSourcesForOrigin(origin) {
 // Generic over every schema in the store; Cuéntamo's purchase-justificante case is one caller.
 async function queryForGrant(origin, payload) {
   const grant = (await grantsForOrigin(origin)).find((g) => g.kind === 'query');
+  const query = sanitizeQuery(payload && payload.query), pendKey = 'extq:' + origin;
   if (grant) {
     const cfg = await getConfig();
     const sinkId = grant.sinkId || sinkIdForOrigin(origin);
     const sink = (cfg.sinks || []).find((s) => s.id === sinkId);
     if (!sink) return { ok: false, status: 'denied' }; // routing target gone → refuse identically, reveal nothing
+    if (await consentOpen(pendKey)) return { ok: true, status: 'pending' };
+    if (needsDetailsConsent(grant, query) && await askQueryConsent(origin, { url: sink.url }, pendKey, { details: true, grantId: grant.id })) {
+      await updateGrant(grant.id, { detailsAsked: true }); // asked once: closing the window counts as a no
+      return { ok: true, status: 'pending' };
+    }
     await touchGrant(grant.id, new Date().toISOString());
     const reqId = 'q_' + crypto.randomUUID();
     // `ref` is an OPAQUE correlation token the consumer supplies (e.g. the id of the movement it is
     // asking about). Habeas doesn't interpret it — it just hands it back with the pointer so the consumer
     // can link the pick to its own context. Capped; never parsed.
     const ref = typeof (payload && payload.ref) === 'string' ? payload.ref.slice(0, 200) : undefined;
-    await chrome.storage.session.set({ ['queryreq:' + reqId]: { origin, sinkId, ref, query: sanitizeQuery(payload && payload.query), at: Date.now() } });
+    await chrome.storage.session.set({ ['queryreq:' + reqId]: { origin, sinkId, ref, query, at: Date.now() } });
     const url = chrome.runtime.getURL('src/ui/query.html?req=' + reqId);
     try { await chrome.windows.create({ url, type: 'popup', width: 640, height: 760 }); }
     catch (e) { try { await chrome.tabs.create({ url }); } catch (e2) {} }
@@ -1723,12 +1734,7 @@ async function queryForGrant(origin, payload) {
     return { ok: true, status: 'shown' }; // a picker was opened — the count never leaves Habeas
   }
   // No grant yet → open the consent screen, deduped per origin so polling can't stack windows.
-  const pendKey = 'extq:' + origin;
-  const o = await chrome.storage.session.get(pendKey);
-  const pend = o[pendKey];
-  if (pend && pend.windowId != null) {
-    try { await chrome.windows.get(pend.windowId); return { ok: true, status: 'pending' }; } catch (e) { /* window gone → open a new one */ }
-  }
+  if (await consentOpen(pendKey)) return { ok: true, status: 'pending' };
   // Reuse an already-registered origin sink if the consumer omits one; else require a valid origin-bound
   // sink proposal (validateSink enforces host === origin: a site can only route data back to itself).
   const cfg = await getConfig();
@@ -1742,15 +1748,25 @@ async function queryForGrant(origin, payload) {
   } else {
     return { ok: false, status: 'error', error: 'no destination: register one first or include a sink' };
   }
+  await askQueryConsent(origin, sinkForReq, pendKey, { details: query.details });
+  return { ok: true, status: 'pending' };
+}
+async function consentOpen(pendKey) {
+  const pend = (await chrome.storage.session.get(pendKey))[pendKey];
+  if (!pend || pend.windowId == null) return false;
+  try { await chrome.windows.get(pend.windowId); return true; } catch (e) { return false; } // window gone
+}
+// Opens the permission window; false when it could not be opened at all. `grantId`: widen that permission, nothing else.
+async function askQueryConsent(origin, sink, pendKey, { details, grantId } = {}) {
   const reqId = 'qz_' + crypto.randomUUID();
-  await chrome.storage.session.set({ ['extreq:' + reqId]: { kind: 'query', origin, sink: sinkForReq, at: Date.now() } });
+  await chrome.storage.session.set({ ['extreq:' + reqId]: { kind: 'query', origin, sink, details: !!details, ...(grantId ? { grantId } : {}), at: Date.now() } });
   const url = chrome.runtime.getURL('src/ui/authorize.html?req=' + reqId);
-  let win = null;
+  let win = null, opened = true;
   try { win = await chrome.windows.create({ url, type: 'popup', width: 540, height: 560 }); }
-  catch (e) { try { await chrome.tabs.create({ url }); } catch (e2) {} }
+  catch (e) { try { await chrome.tabs.create({ url }); } catch (e2) { opened = false; } }
   await chrome.storage.session.set({ [pendKey]: { reqId, at: Date.now(), windowId: (win && win.id != null) ? win.id : null } });
   await appendLog({ kind: 'authz-query', origin, status: 'pending' });
-  return { ok: true, status: 'pending' };
+  return opened;
 }
 
 // Mask a sensitive group value (IBAN, card number) before exposing it to a consumer that only needs

@@ -4555,5 +4555,10 @@
   },
   "archive_items_more": {"message": "$NAME$ and $N$ more", "placeholders": {"name": {"content": "$1"}, "n": {"content": "$2"}}},
   "archive_items_kept": {"message": "Recovering the items of your saved orders… $N$ of $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
-  "archive_items_site": {"message": "Reading the items of each order… $N$ of $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}}
+  "archive_items_site": {"message": "Reading the items of each order… $N$ of $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
+  "authz_query_details_intro": {"message": "A website wants to SEARCH your Habeas documents. Matches are shown in Habeas's own window; for the ones you link it receives a reference to re-open them here and these facts: description, merchant, amount, currency, date, number and type."},
+  "authz_query_details_note": {"message": "The description may include people's names. Accounts, cards and email addresses are covered. Neither the document nor the articles are sent. You will see what is sent before linking, and it goes to the site's own domain. Revoke anytime in Settings, Site integrations."},
+  "query_details_note": {"message": "For what you tick, a reference and the facts shown when you tick it are sent to this site's own destination. The documents and the articles stay in Habeas."},
+  "query_sent": {"message": "Will be sent: $TEXT$", "placeholders": {"text": {"content": "$1"}}},
+  "query_details_intro": {"message": "$DEST$ asked to find matching documents. Pick the ones to link — it gets a reference to re-open them here and the facts you will see when you tick them.", "placeholders": {"dest": {"content": "$1"}}}
 }

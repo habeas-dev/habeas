@@ -230,6 +230,34 @@ try {
     check('its destination is kept, its credential not in the clear', kept.there && !kept.plain);
     if (second.page) await second.page.close();
   }
+  // «details»: the agreed facts of what is linked, with a permission of their own.
+  store.wallet = items({ internalId: 'w1', date: '2026-05-04', amount: -9.99, currency: 'EUR', counterparty: 'Librería Ficticia', description: 'Pago con ' + '4'.repeat(12) + '9876 de dos libros', items: [{ name: 'Libro secreto', price: 1 }] });
+  const link = async (win) => { // tick the bookshop and link it; what was shown and what arrived
+    await win.waitForSelector('#spin', { state: 'hidden' });
+    const row = win.locator('.cand', { hasText: 'Librería Ficticia' }), before = await row.locator('.sent').isVisible().catch(() => false);
+    await row.locator('input').check(); const said = (await row.locator('.sent').count()) ? await row.locator('.sent').innerText() : '';
+    if (process.env.SHOTS) await win.screenshot({ path: process.env.SHOTS + '/details.png' });
+    const at = posted.length; await win.click('#route'); await win.waitForEvent('close', { timeout: 6000 }).catch(() => {});
+    const body = posted.slice(at).join(''); return { before, said, body, sent: JSON.parse(/\[\{.*\}\]/s.exec(body)?.[0] || '[]')[0] || {} };
+  };
+  const qd = { ...q2, details: true };
+  const plain = await opened(() => askNew({ ref: 'd0', query: q2 })), p0 = await link(plain.page);
+  check('without asking for them, the facts are neither shown nor sent', p0.said === '' && p0.sent.internalId === 'w1' && !('entry' in p0.sent));
+  const up = await opened(() => askNew({ ref: 'd1', query: qd }));
+  check('the earlier permission does not cover them: it is asked again', up.res.status === 'pending' && !!up.page && (await up.page.innerText('#intro')) === await msg('authz_query_details_intro'), JSON.stringify(up.res));
+  if (process.env.SHOTS) await up.page.screenshot({ path: process.env.SHOTS + '/consent.png' });
+  await Promise.all([up.page.waitForEvent('close', { timeout: 5000 }).catch(() => {}), up.page.click('#deny')]);
+  const no2 = await opened(() => askNew({ ref: 'd2', query: qd })), p1 = await link(no2.page);
+  check('refused, everything goes on as before', JSON.stringify(no2.res) === shown && p1.said === '' && p1.sent.internalId === 'w1' && !('entry' in p1.sent), JSON.stringify(p1.sent));
+  await seed.evaluate(async (o) => { const { grantsForOrigin, updateGrant } = await import(chrome.runtime.getURL('src/lib/grants.js')); const g = (await grantsForOrigin(o)).find((x) => x.kind === 'query'); await updateGrant(g.id, { detailsAsked: false }); }, newcomer);
+  const again = await opened(() => askNew({ ref: 'd3', query: qd }));
+  await Promise.all([again.page.waitForEvent('close', { timeout: 5000 }).catch(() => {}), again.page.click('#allow')]);
+  const yes = await opened(() => askNew({ ref: 'd4', query: qd })), noteD = await yes.page.innerText('#note'), p2 = await link(yes.page);
+  check('allowed, the window says what is sent once ticked, before linking', !p2.before && ['•••• 9876', 'dos libros', 'Librería Ficticia', '9,99'].every((x) => p2.said.replace('9.99', '9,99').includes(x)) && noteD === await msg('query_details_note'), p2.said);
+  check('and that is what arrives', JSON.stringify(p2.sent.entry) === JSON.stringify({ title: 'Pago con •••• 9876 de dos libros', counterparty: 'Librería Ficticia', amount: -9.99, currency: 'EUR', date: '2026-05-04' }), JSON.stringify(p2.sent.entry));
+  check('never the articles nor the card', !/secreto|4444/.test(p2.body));
+  const sinkKept = await seed.evaluate(async () => { const s = (await chrome.storage.local.get('habeas:config'))['habeas:config'].sinks.find((x) => x.id === 'ext-127-0-0-1'); return s.name.startsWith('Sitio Nuevo') && !!s.headersRef; });
+  check('the destination keeps its name and its credential', sinkKept);
   await site2.close();
 
   const asks = await opened(() => ask('list-sources', {}));
@@ -237,7 +265,7 @@ try {
   if (asks.page) await asks.page.close();
   await seed.evaluate(async (origin) => { const c = globalThis.browser ?? globalThis.chrome; const { addGrant } = await import(c.runtime.getURL('src/lib/grants.js')); await addGrant({ kind: 'list-sources', origin }); }, origin);
   const caps = await ask('list-sources', {});
-  check('and then come with the sources', caps.status === 'ok' && caps.sources.length > 0 && JSON.stringify(caps.queryFeatures) === '["sources","rates"]' && !JSON.stringify(caps).includes('0.11.'), JSON.stringify(caps.queryFeatures));
+  check('and then come with the sources', caps.status === 'ok' && caps.sources.length > 0 && JSON.stringify(caps.queryFeatures) === '["sources","rates","details"]' && !JSON.stringify(caps).includes('0.11.'), JSON.stringify(caps.queryFeatures));
 
   wait.bank = 4000; const t0 = Date.now(); let took;
   const v = await opened(async () => { const x = await ask('show-document', { source: 'bank:', internalId: 'b1' }); took = Date.now() - t0; return x; });
@@ -252,4 +280,4 @@ try {
 } finally { await close(); server.close(); }
 
 console.log(`\nentry-card: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 47 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 54 && results.every(Boolean) ? 0 : 1);

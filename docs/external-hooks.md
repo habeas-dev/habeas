@@ -257,7 +257,7 @@ Full spec (schema, status semantics, polling helper, security model): [`list-sou
 Ask Habeas to **search** the user's own documents (any schema — receipts, invoices, transactions,
 investments) for ones matching a filter. The matches are shown in **Habeas's own window**; for the ones
 the user picks, you receive **only a pointer** — enough to remember the document exists and to re-open it
-later, **never its contents**. There is no channel out to your page: it only ever learns
+later — and, if you ask for them and the user allows it, a few facts about it (`details`, below). There is no channel out to your page: it only ever learns
 `{ status:'shown' }` (identical whether zero or many matched, so it can't probe what a user owns), and the
 document itself stays in Habeas.
 
@@ -276,6 +276,7 @@ let res = await habeas('query', {
     amountTolerance: 0.02,        //            (so your signed charge matches a positive receipt total)
     text: 'amazon',               // optional — free text over counterparty / description / number
     currency: 'EUR',              // the currency of `amount`
+    details: true,                // optional, from 0.11.5 — also the basic facts of what is linked, see below
     rates: {                      // optional, since 0.11.2 — to match purchases in other currencies
       base: 'EUR',                //   must be `currency`, or the rates are ignored
       days: { '2026-08-14': { USD: 0.9235 } }, // units of `base` for 1 of the other currency
@@ -299,8 +300,8 @@ an entry may match a euro amount it should not. Habeas asks no third party for r
 them the rates are ignored and the search goes on without them. Codes are
 three capital letters and values positive numbers.
 
-Earlier versions ignore both fields without saying so. Once the user has allowed `list-sources`, its `ok` answer
-carries `queryFeatures: ['sources', 'rates']` with those this version takes; absent means neither.
+Earlier versions ignore these fields without saying so. Once the user has allowed `list-sources`, its `ok` answer
+carries `queryFeatures: ['sources', 'rates', 'details']` with those this version takes; absent means none.
 
 For each document the user ticks, Habeas POSTs a **pointer** to your origin-bound destination (server to
 server, same auth as a collection), shaped:
@@ -311,12 +312,31 @@ server, same auth as a collection), shaped:
   "sourceUrl": "https://…", "date": "2026-08-14", "docType": "order" }
 ```
 
-No amount, no line items, no counterparty beyond the merchant name. Match it to your own context by
+Without `details` there is no amount, no line items and no counterparty beyond the merchant name. Match it to your own context by
 `ref`. **To re-open the document later**, call `show-document` with its `{ source, internalId }` — Habeas
 displays it in its **own** viewer (the contents never cross to you). `shown` means the user is looking at the
 entry in Habeas, not that it had a file: with no document, or none that can be read back, Habeas shows the stored
 facts and a link to the source. Habeas answers without reading the archive, which can be slow in the cloud; if the
 entry turns out to have left it, the viewer says so itself. On `denied`, fall back to opening `sourceUrl`.
+
+**The facts of the entry** (`details: true`, from 0.11.5, not released yet): the pointer also carries `entry`:
+
+```json
+"entry": { "title": "Two used books", "counterparty": "Example Bookshop", "amount": -9.99, "currency": "EUR",
+           "date": "2026-08-14", "number": "P-77", "type": "PAYMENT" }
+```
+
+- Every field is optional and is left out when the source did not state it; `entry` itself is absent when nothing is
+  left, or when the user did not allow it. `currency` is never assumed, and `number` is omitted when it equals `internalId`.
+- Texts are plain, up to 255 characters. Bank accounts, cards and email addresses are covered (`•••• 9876`). A title
+  can still name a person, and the permission tells the user so.
+- Do not rely on the sign of `amount`: a movement is signed as its source reports it, and a receipt is positive.
+- `merchantName` stays what it was, the name of the source; the shop is `counterparty`.
+- Never included: the document, the articles, tax ids, addresses, means of payment, or the source's raw fields.
+- It needs a permission that says so. One given without `details` does not cover it: the first request with `details`
+  opens Habeas's consent screen and answers `pending`; retry as with the first one. The user is asked **once**. If they
+  refuse, later requests work as before and pointers come without `entry`; revoking the permission starts over.
+- The user sees the exact text of each entry they tick before linking it.
 
 The picker lists purchases first and bank or card movements last, since those are usually the very charge you are
 asking about, and marks the entries known to have no document. Your `query` is only its starting point: the user sees

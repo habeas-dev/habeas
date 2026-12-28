@@ -4555,5 +4555,10 @@
   },
   "archive_items_more": {"message": "$NAME$ y $N$ más", "placeholders": {"name": {"content": "$1"}, "n": {"content": "$2"}}},
   "archive_items_kept": {"message": "Recuperando los artículos de tus pedidos guardados… $N$ de $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
-  "archive_items_site": {"message": "Leyendo los artículos de cada pedido… $N$ de $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}}
+  "archive_items_site": {"message": "Leyendo los artículos de cada pedido… $N$ de $TOTAL$", "placeholders": {"n": {"content": "$1"}, "total": {"content": "$2"}}},
+  "authz_query_details_intro": {"message": "Una web quiere BUSCAR en tus documentos de Habeas. Las coincidencias se muestran en la propia ventana de Habeas; de las que vincules recibe una referencia para reabrirlas aquí y estos datos: descripción, comercio, importe, moneda, fecha, número y tipo."},
+  "authz_query_details_note": {"message": "La descripción puede incluir nombres de personas. Las cuentas, las tarjetas y los correos se tapan. No se envían ni el documento ni los artículos. Antes de vincular verás lo que se envía, que va al propio dominio del sitio. Revócalo cuando quieras en Ajustes, Integraciones de sitios."},
+  "query_details_note": {"message": "De lo que marques se envían una referencia y los datos que aparecen al marcarlo, al destino del propio sitio. Los documentos y los artículos se quedan en Habeas."},
+  "query_sent": {"message": "Se enviará: $TEXT$", "placeholders": {"text": {"content": "$1"}}},
+  "query_details_intro": {"message": "$DEST$ pidió buscar documentos que encajen. Elige los que vincular: recibe una referencia para reabrirlos aquí y los datos que verás al marcarlos.", "placeholders": {"dest": {"content": "$1"}}}
 }

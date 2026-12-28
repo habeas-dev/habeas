@@ -70,7 +70,7 @@ test('several sources may be asked for: text only, capped, no repeats; unknown o
 
 test('what list-sources declares about `query` is what this version really takes', async () => {
   const { QUERY_FEATURES } = await import('../src/lib/exthooks.js');
-  assert.deepEqual(QUERY_FEATURES, ['sources', 'rates']);
-  const kept = sanitizeQuery({ currency: 'EUR', rates, sources: ['a'] });
+  assert.deepEqual(QUERY_FEATURES, ['sources', 'rates', 'details']);
+  const kept = sanitizeQuery({ currency: 'EUR', rates, sources: ['a'], details: true });
   for (const f of QUERY_FEATURES) assert.ok(kept[f], f);
 });

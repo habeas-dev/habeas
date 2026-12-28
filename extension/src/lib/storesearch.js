@@ -12,6 +12,7 @@ import { hasNoDocument, isOwnCharge, rankCandidates } from './entrycard.js';
 import { tellApart } from './derived.js';
 import { withDeadline } from './timeout.js';
 import { itemNames } from './orderitems.js';
+import { entryDetails } from './pointerdetails.js';
 
 export const CANDIDATE_CAP = 60;
 const SOURCE_TIMEOUT_MS = 30000;
@@ -58,7 +59,7 @@ function candidatesOf(unit, stream, data, query) {
     if (!queryAccepts(r, { ...query, amount: undefined }, c.counterparty)) continue; // dates and text; the amount, across currencies, below
     const m = matchAmount(r, query);
     if (!m) continue;
-    out.push({ match: m.kind, off: m.off, ...(m.kind === 'converted' ? { converted: Math.round(m.value * 100) / 100, convertedCurrency: m.currency } : {}), source: unit.source, sourceName: unit.name, stream, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description || itemNames(r), noDocument: hasNoDocument(unit.adapter, stream, r), ownCharge });
+    out.push({ match: m.kind, off: m.off, ...(m.kind === 'converted' ? { converted: Math.round(m.value * 100) / 100, convertedCurrency: m.currency } : {}), source: unit.source, sourceName: unit.name, stream, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description || itemNames(r), noDocument: hasNoDocument(unit.adapter, stream, r), ownCharge, ...(query.details ? { entry: entryDetails(r) } : {}) });
   }
   return out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 }

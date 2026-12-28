@@ -32,6 +32,8 @@
     #failed { font-size: 13px; margin-top: 4px; }
     #list { margin: 12px 0; display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
     .cand { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--border, #0002); border-radius: 8px; }
+    .cand .sent { display: none; grid-column: 2 / -1; font-size: 12px; overflow-wrap: anywhere; }
+    .cand:has(input:checked) .sent { display: block; }
     .cand:hover { background: #00000008; }
     .cand .cp { font-weight: 600; }
     .cand .meta { font-size: 12px; }

@@ -84,7 +84,10 @@ export function enabledSources(cfg, adapters, byEmail) {
 // page controls these strings, so cap their length and drop anything unexpected.
 // The optional `query` fields this version takes, told to a site only with the list of sources the user allowed it to
 // see, so it does not offer something an older Habeas would ignore. Declare one only when it works.
-export const QUERY_FEATURES = ['sources', 'rates'];
+export const QUERY_FEATURES = ['sources', 'rates', 'details'];
+// The facts of a linked entry (lib/pointerdetails.js) need a permission that says so. One given before they existed, or
+// without them, does not cover them: the user is asked once, and if they refuse the app gets the reference alone.
+export const needsDetailsConsent = (grant, query) => !!(query && query.details === true && grant && !grant.details && !grant.detailsAsked);
 export function sanitizeQuery(q) {
   q = (q && typeof q === 'object') ? q : {};
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
@@ -108,6 +111,7 @@ export function sanitizeQuery(q) {
     amount: numOr(q.amount),
     amountTolerance: numOr(q.amountTolerance),
     currency: str(q.currency, 8),
+    details: q.details === true ? true : undefined, // also the facts of what the user links, if allowed
     rates: sanitizeRates(q.rates, q.currency), // exchange rates for the dates searched (lib/fxmatch.js)
   };
 }

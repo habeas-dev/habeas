@@ -32,6 +32,9 @@ export async function addGrant(grant) {
 export async function revokeGrant(id) {
   await setGrants((await getGrants()).filter((g) => g.id !== id));
 }
+export async function updateGrant(id, patch) {
+  await setGrants((await getGrants()).map((g) => (g.id === id ? { ...g, ...patch } : g)));
+}
 export async function touchGrant(id, when) {
   const list = await getGrants();
   const g = list.find((x) => x.id === id);
