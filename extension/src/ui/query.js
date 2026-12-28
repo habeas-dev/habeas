@@ -200,7 +200,7 @@ async function init() {
   const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
   const wanted = asked.sources || (asked.source ? [asked.source] : []), delivered = {};
   for (const s of sinksOfHost(cfg, site)) for (const ds of cfg.datasources || []) if (Object.keys(await deliveredSet(ds.id, s.id).catch(() => ({}))).length) delivered[ds.id] = true;
-  units = searchUnits(cfg, adapters, { host: site, delivered, accepts: sinkAcceptsSource, wanted });
+  units = searchUnits(cfg, adapters, { host: site, delivered, accepts: sinkAcceptsSource, wanted, byEmail: (n) => t('source_by_email', [n]) });
   fillSources(wanted);
   for (const id of ['#f-from', '#f-to']) $(id).addEventListener('input', () => $('#f-to').setCustomValidity($('#f-from').value && $('#f-to').value && $('#f-from').value > $('#f-to').value ? t('query_dates_order') : ''));
   $('#filters').addEventListener('submit', (e) => { e.preventDefault(); search(); });

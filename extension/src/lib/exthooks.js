@@ -6,6 +6,7 @@
 //   2. Consent — every new scope needs the user's explicit Allow (handled by the consent page).
 import { sanitizeRates } from './fxmatch.js';
 import { hostOf } from '../adapters/validate.js';
+import { tellApart } from './derived.js';
 
 export const originHost = (origin) => hostOf(origin);
 
@@ -64,21 +65,16 @@ export function sinkIdForOrigin(origin) {
 // PUBLIC metadata of the user's currently-enabled sources — the payload of the `list-sources` hook. Only
 // non-sensitive descriptive fields (id, name, service, categories, trust label); never accounts, routes,
 // sinks, credentials or the user's data. Pure so it's trivially testable.
-export function enabledSources(cfg, adapters) {
-  const out = [];
-  for (const d of ((cfg && cfg.datasources) || [])) {
-    if (!d || !d.enabled) continue;
-    const a = adapters && adapters[d.adapter];
-    if (!a) continue;
-    out.push({
-      source: a.id,
-      name: a.name || a.id,
-      service: a.service || a.id,
-      categories: Array.isArray(a.categories) ? a.categories.slice() : [],
-      trust: a.trust || 'community',
-    });
-  }
-  return out;
+export function enabledSources(cfg, adapters, byEmail) {
+  const list = ((cfg && cfg.datasources) || []).map((d) => d && d.enabled && adapters && adapters[d.adapter]).filter(Boolean);
+  const names = tellApart(list.map((a) => ({ name: a.name || a.id, adapter: a })), byEmail);
+  return list.map((a, i) => ({
+    source: a.id,
+    name: names[i],
+    service: a.service || a.id,
+    categories: Array.isArray(a.categories) ? a.categories.slice() : [],
+    trust: a.trust || 'community',
+  }));
 }
 
 // ── query hook (read vein) — pure helpers, kept here so they can be unit-tested apart from the

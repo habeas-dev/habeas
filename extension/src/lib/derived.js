@@ -25,6 +25,14 @@ export function derivedSource({ id, name, service, rule, grouped = true, groupNo
 
 export const isDerived = (adapter) => !!adapter && adapter.via === 'collection';
 
+// Which of these names need saying that the source is the email one: a shop and its invoices by email are often both
+// called just like the shop. rows: [{ name, adapter }] → the names, in order, `mark(name)` where they would be confused.
+export function tellApart(rows, mark = (n) => n) {
+  const key = (r) => String(r.name).trim().toLowerCase(), times = new Map();
+  for (const r of rows) times.set(key(r), (times.get(key(r)) || 0) + 1);
+  return rows.map((r) => (isDerived(r.adapter) && times.get(key(r)) > 1 ? mark(r.name) : r.name));
+}
+
 // A derived source's contracts as the account allow-list every grouped source keeps: `groups` (ids) and
 // `groupLabels` (their names) are PARALLEL LISTS, which the lister and the Archive read as such.
 export function contractSelection(contracts) {

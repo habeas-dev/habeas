@@ -51,7 +51,7 @@ try {
 
   const app = await ctx.newPage();
   await app.goto(origin + '/');
-  const ask = (api, payload) => app.evaluate(([api, payload]) => new Promise((res) => {
+  const ask = (api, payload, from = app) => from.evaluate(([api, payload]) => new Promise((res) => {
     const id = 'r' + Math.random();
     const on = (e) => { if (e.data && e.data.__habeasExt === 'res' && e.data.id === id) { removeEventListener('message', on); res(e.data.response); } };
     addEventListener('message', on); setTimeout(() => res('no answer'), 8000);
@@ -197,6 +197,28 @@ try {
   await none.page.close();
   store.bank = items({ internalId: 'b1', date: '2026-05-05', amount: -9.99, currency: 'EUR', description: 'COMPRA TARJETA' });
 
+  // A site Habeas has never seen (another host, so another destination) asks to search for the first time.
+  const newcomer = origin.replace('localhost', '127.0.0.1'), site2 = await ctx.newPage(); await site2.goto(newcomer + '/');
+  const askNew = (payload) => ask('query', payload, site2), q2 = { amount: -9.99, amountTolerance: 0.01, currency: 'EUR', dateFrom: '2026-05-01', dateTo: '2026-05-31' };
+  const atRest = ctx.pages().length, bad = [];
+  for (const sink of [{ type: 'http', url: 'https://otro.example/in' }, { type: 'http', url: origin + '/in' }, { type: 'dropbox', url: newcomer + '/in' }, undefined]) bad.push(await askNew({ sink, query: q2 }));
+  await site2.waitForTimeout(400);
+  check('a destination on another host, of another kind or missing is refused, and opens nothing', bad.every((x) => x.ok === false && x.status === 'error') && ctx.pages().length === atRest, JSON.stringify(bad));
+  const first = await opened(() => askNew({ ref: 'n1', sink: { type: 'http', url: newcomer + '/in', name: '  Sitio\nNuevo ' + 'x'.repeat(60), headers: { 'X-Test': 'synthetic' } }, query: q2 }));
+  check('a first request with its own destination asks the user', JSON.stringify(first.res) === JSON.stringify({ ok: true, status: 'pending' }) && !!first.page && (await first.page.innerText('#dest')) === newcomer + '/in', JSON.stringify(first.res));
+  if (first.page) {
+    const name = await first.page.locator('#namein').inputValue();
+    check('the name the site proposes arrives cleaned and cut', name.startsWith('Sitio Nuevo x') && name.length <= 40, name);
+    await Promise.all([first.page.waitForEvent('close', { timeout: 5000 }).catch(() => {}), first.page.click('#allow')]);
+    const second = await opened(() => askNew({ ref: 'n1', query: q2 }));
+    if (second.page) await second.page.waitForSelector('#spin', { state: 'hidden' });
+    check('once allowed, the search window opens', JSON.stringify(second.res) === shown && !!second.page && await second.page.locator('.cand').count() > 0, JSON.stringify(second.res));
+    const kept = await seed.evaluate(async () => { const s = JSON.stringify((await chrome.storage.local.get('habeas:config'))['habeas:config'].sinks); return { there: s.includes('ext-127-0-0-1'), plain: s.includes('synthetic') }; });
+    check('its destination is kept, its credential not in the clear', kept.there && !kept.plain);
+    if (second.page) await second.page.close();
+  }
+  await site2.close();
+
   const asks = await opened(() => ask('list-sources', {}));
   check('capabilities are not told before the user allows it', JSON.stringify(asks.res) === JSON.stringify({ ok: true, status: 'pending' }), JSON.stringify(asks.res));
   if (asks.page) await asks.page.close();
@@ -217,4 +239,4 @@ try {
 } finally { await close(); server.close(); }
 
 console.log(`\nentry-card: ${results.filter(Boolean).length}/${results.length} passed`);
-process.exit(results.length >= 38 && results.every(Boolean) ? 0 : 1);
+process.exit(results.length >= 43 && results.every(Boolean) ? 0 : 1);

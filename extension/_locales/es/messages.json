@@ -4542,5 +4542,13 @@
         "content": "$1"
       }
     }
+  },
+  "source_by_email": {
+    "message": "$NAME$ (correo)",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

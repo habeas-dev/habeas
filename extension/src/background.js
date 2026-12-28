@@ -1652,12 +1652,13 @@ async function revokeGrantForOrigin(origin, payload) {
 // `kind:'list-sources'` grant, no route), returning PUBLIC metadata only — never accounts or data. First ask
 // opens the consent screen and returns `pending`; the site retries once approved. Re-prompts are deduped per
 // origin so polling can't spawn a stack of consent windows.
+const byEmail = (name) => t('source_by_email', [name]);
 async function listSourcesForOrigin(origin) {
   const grant = (await grantsForOrigin(origin)).find((g) => g.kind === 'list-sources');
   if (grant) {
     await touchGrant(grant.id, new Date().toISOString());
     const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
-    return { ok: true, status: 'ok', sources: enabledSources(cfg, adapters), queryFeatures: QUERY_FEATURES };
+    return { ok: true, status: 'ok', sources: enabledSources(cfg, adapters, byEmail), queryFeatures: QUERY_FEATURES };
   }
   const pendKey = 'extls:' + origin;
   const o = await chrome.storage.session.get(pendKey);
@@ -1719,9 +1720,9 @@ async function queryForGrant(origin, payload) {
   let sinkForReq = null;
   if (existing) sinkForReq = { url: existing.url };
   else if (payload && payload.sink) {
-    const v = validateSink(origin, payload.sink);
+    const v = validateSink(origin, payload); // takes the whole message, as in registerSink
     if (!v.ok) return { ok: false, status: 'error', error: v.error };
-    sinkForReq = { url: payload.sink.url, ...(payload.sink.name ? { name: payload.sink.name } : {}), ...(payload.sink.headers ? { headers: payload.sink.headers } : {}) };
+    sinkForReq = v.sink;
   } else {
     return { ok: false, status: 'error', error: 'no destination: register one first or include a sink' };
   }

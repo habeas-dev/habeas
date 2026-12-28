@@ -33,6 +33,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 - **Habeas waits when Dropbox asks it to slow down** while reading an archive kept there, and tries again, instead of
   taking those files for unreadable.
 - Entries are noted as linked only once the app has really received them.
+- **An app you had never connected can ask what a charge was.** Its first request was always refused unless you had
+  already added it as a destination; now Habeas asks you, as it should.
+- A shop and its invoices by email are no longer listed under the same name when both are enabled.
 
 ## [0.11.1] — 2026-12-28
 

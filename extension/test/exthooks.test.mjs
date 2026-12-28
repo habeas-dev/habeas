@@ -127,3 +127,14 @@ test('queryAccepts: date range, absolute-amount tolerance, free text', async () 
   assert.ok(queryAccepts(rec, {}, ''));
   assert.ok(!queryAccepts(null, { amount: 1 }, ''));
 });
+
+test('a shop and its invoices by email do not reach the site under the same name', () => {
+  const adapters = {
+    tienda: { id: 'tienda', name: 'Tienda Inventada' }, 'mail-tienda': { id: 'mail-tienda', name: 'tienda inventada', via: 'collection' },
+    'mail-luz': { id: 'mail-luz', name: 'Luz Ficticia', via: 'collection' },
+  };
+  const cfg = (...ids) => ({ datasources: ids.map((id) => ({ id, adapter: id, enabled: true })) });
+  const names = (c) => enabledSources(c, adapters, (n) => `${n} (correo)`).map((s) => s.name);
+  assert.deepEqual(names(cfg('tienda', 'mail-tienda', 'mail-luz')), ['Tienda Inventada', 'tienda inventada (correo)', 'Luz Ficticia']);
+  assert.deepEqual(names(cfg('mail-tienda')), ['tienda inventada'], 'nothing to confuse it with');
+});

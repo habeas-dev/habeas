@@ -9,6 +9,7 @@ import { queryAccepts } from './exthooks.js';
 import { hostOf } from '../adapters/validate.js';
 import { matchAmount } from './fxmatch.js';
 import { hasNoDocument, isOwnCharge, rankCandidates } from './entrycard.js';
+import { tellApart } from './derived.js';
 import { withDeadline } from './timeout.js';
 
 export const CANDIDATE_CAP = 60;
@@ -20,20 +21,21 @@ const SOURCE_TIMEOUT_MS = 30000;
 //   host       the site asking; its destinations are the sinks on that host
 //   delivered  { datasourceId: true } where something was ever delivered to one of them, route or not
 //   accepts    (sink, effective adapter) → bool: which streams that destination takes
+//   byEmail    how to name an email source called like another one
 //   wanted     ids the site asked for; one that matches nothing becomes an empty, `unknown` unit
 const sameId = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 export const sinksOfHost = (cfg, host) => ((cfg && cfg.sinks) || []).filter((s) => host && s.type === 'http' && hostOf(s.url || '') === host);
-export function searchUnits(cfg, adapters, { host = '', delivered = {}, accepts, wanted = [] } = {}) {
+export function searchUnits(cfg, adapters, { host = '', delivered = {}, accepts, wanted = [], byEmail } = {}) {
   const sinks = sinksOfHost(cfg, host), sinkIds = new Set(sinks.map((s) => s.id)), units = [];
-  for (const ds of (cfg && cfg.datasources) || []) {
-    const adapter = ds && ds.enabled && adapters[ds.adapter];
-    if (!adapter) continue;
+  const list = ((cfg && cfg.datasources) || []).map((ds) => ({ ds, adapter: ds && ds.enabled && adapters[ds.adapter] })).filter((x) => x.adapter);
+  const names = tellApart(list.map(({ ds, adapter }) => ({ name: ds.name || adapter.name || ds.id, adapter })), byEmail);
+  for (const [i, { ds, adapter }] of list.entries()) {
     const goes = delivered[ds.id] || ((cfg && cfg.routes) || []).some((r) => r && r.datasource === ds.id && sinkIds.has(r.sink));
     const taken = new Set(goes ? sinks.flatMap((s) => outputsForSink(adapter, s, accepts).map((o) => o.stream)) : []);
     const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))].map((stream) => ({ stream, key: storeKeyOf(storeIdOf(ds, adapter), stream) }));
     const isIn = (s) => taken.has(s.stream) && isOwnCharge(adapter, s.stream);
     const kept = streams.filter((s) => !isIn(s)), imported = streams.filter(isIn);
-    const unit = { id: ds.id, source: ds.id, name: ds.name || adapter.name || ds.id, adapter };
+    const unit = { id: ds.id, source: ds.id, name: names[i], adapter };
     if (kept.length) units.push({ ...unit, streams: kept });
     if (imported.length) units.push({ ...unit, id: kept.length ? ds.id + '#' + imported.map((s) => s.stream).join('+') : ds.id, streams: imported, imported: true, part: kept.length > 0 });
   }

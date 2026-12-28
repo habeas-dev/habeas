@@ -169,3 +169,10 @@ test('fifty sources with slow answers: a fraction of the requests and of the wai
   console.log(`requests ${before.ops.length} → ${after.ops.length}; wait ${Math.round(msBefore)} → ${Math.round(msAfter)} ms at 3 ms each`);
   assert.equal(r.candidates.length, 50); assert.ok(after.ops.length <= 150, String(after.ops.length)); assert.ok(msAfter < msBefore / 5);
 });
+
+test('the window tells a shop from its invoices by email', () => {
+  const a = (id, o = {}) => ({ id, name: 'Tienda Inventada', schema: 'receipt@1', ...o });
+  const cfg = { datasources: ['tienda', 'mail-tienda'].map((id) => ({ id, adapter: id, enabled: true })) };
+  const units = searchUnits(cfg, { tienda: a('tienda'), 'mail-tienda': a('mail-tienda', { via: 'collection' }) }, { byEmail: (n) => `${n} (correo)` });
+  assert.deepEqual(units.map((u) => u.name), ['Tienda Inventada', 'Tienda Inventada (correo)']);
+});
