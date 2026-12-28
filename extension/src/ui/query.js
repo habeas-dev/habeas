@@ -40,7 +40,10 @@ function render(dest) {
     const cp = document.createElement('div'); cp.className = 'cp'; cp.textContent = c.counterparty || c.sourceName || c.source || '—';
     const meta = document.createElement('div'); meta.className = 'meta muted';
     meta.textContent = [String(c.date || '').slice(0, 10), c.sourceName || c.source, c.number].filter(Boolean).join(' · ');
-    mid.appendChild(cp); mid.appendChild(meta);
+    if (c.noDocument) { const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = t('entry_tag_no_document'); cp.append(' ', tag); }
+    mid.appendChild(cp);
+    if (c.description && c.description !== c.counterparty) { const d = document.createElement('div'); d.className = 'desc'; d.textContent = c.description; mid.appendChild(d); }
+    mid.appendChild(meta);
     const amt = document.createElement('div'); amt.className = 'amt'; amt.textContent = fmtAmount(c.amount, c.currency);
     row.appendChild(cb); row.appendChild(mid); row.appendChild(amt);
     list.appendChild(row);

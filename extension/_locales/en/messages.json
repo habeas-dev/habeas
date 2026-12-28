@@ -3924,6 +3924,60 @@
       }
     }
   },
+  "entry_no_document": {
+    "message": "This entry has no document. This is what Habeas has stored."
+  },
+  "entry_unreadable": {
+    "message": "The document could not be retrieved. This is what Habeas has stored."
+  },
+  "entry_tag_no_document": {
+    "message": "No document"
+  },
+  "entry_not_found": {
+    "message": "This entry is not in the archive, or the archive could not be read."
+  },
+  "entry_no_destination": {
+    "message": "There is no destination Habeas can read documents back from."
+  },
+  "entry_not_in_mailbox": {
+    "message": "This document is not in a mailbox."
+  },
+  "entry_only_data": {
+    "message": "Only the data file was found."
+  },
+  "entry_loading": {
+    "message": "loading…"
+  },
+  "entry_why": {
+    "message": "Details"
+  },
+  "entry_items": {
+    "message": "Items"
+  },
+  "entry_open_source": {
+    "message": "Open at the source"
+  },
+  "entry_f_merchant": {
+    "message": "Merchant"
+  },
+  "entry_f_date": {
+    "message": "Date"
+  },
+  "entry_f_amount": {
+    "message": "Amount"
+  },
+  "entry_f_description": {
+    "message": "Description"
+  },
+  "entry_f_number": {
+    "message": "Number"
+  },
+  "entry_f_account": {
+    "message": "Account"
+  },
+  "entry_f_type": {
+    "message": "Type"
+  },
   "query_empty": {
     "message": "No matching documents found."
   },

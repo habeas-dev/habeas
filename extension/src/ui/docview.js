@@ -10,6 +10,9 @@ import { getDocMeta } from '../lib/state.js';
 import { retrieveDelivered } from '../lib/retrieve.js';
 import { isMailRecord, fetchFromMailbox } from '../lib/mailfetch.js';
 import { mailDeps } from '../lib/mailfetchdeps.js';
+import { t } from '../lib/i18n.js';
+import { storeIdOf } from '../lib/instances.js';
+import { cardModel, findEntry, hasNoDocument } from '../lib/entrycard.js';
 
 const qs = new URLSearchParams(location.search);
 const sinkId = qs.get('sink'), base = qs.get('src'), id = qs.get('id'), preferExt = qs.get('ext') || undefined;
@@ -17,24 +20,43 @@ const bar = document.getElementById('bar');
 const mount = document.getElementById('mount');
 const fail = (m) => { mount.innerHTML = ''; const p = document.createElement('p'); p.className = 'msg'; p.textContent = m; mount.appendChild(p); };
 
+const el = (tag, txt, cls) => { const n = document.createElement(tag); if (txt != null) n.textContent = txt; if (cls) n.className = cls; return n; };
+function money(v, currency) {
+  const n = Number(v);
+  if (typeof v !== 'number' && !(String(v).trim() && isFinite(n))) return String(v); // "4,50 €": as the source wrote it
+  try { return new Intl.NumberFormat(chrome.i18n.getUILanguage(), currency ? { style: 'currency', currency } : {}).format(n); }
+  catch (e) { return n + ' ' + currency; }
+}
+const FIELD_LABEL = { merchant: 'entry_f_merchant', date: 'entry_f_date', amount: 'entry_f_amount', description: 'entry_f_description', number: 'entry_f_number', account: 'entry_f_account', type: 'entry_f_type' };
+// The entry itself, when there is no file to show. Every value is written as TEXT: a record is third-party content.
+function showEntry(record, title, note, detail) {
+  const m = cardModel(record), box = el('div', null, 'entry');
+  box.append(el('h1', title), el('p', note, 'note'));
+  const dl = el('dl');
+  for (const [k, v] of m.fields) dl.append(el('dt', t(FIELD_LABEL[k])), el('dd', k === 'amount' ? money(v, m.currency) : v));
+  box.append(dl);
+  if (m.items.length) {
+    const tb = el('table');
+    for (const it of m.items) { const tr = el('tr'); tr.append(el('td', (it.quantity != null ? it.quantity + ' × ' : '') + (it.name || '—')), el('td', it.price != null ? money(it.price, m.currency) : '')); tb.append(tr); }
+    box.append(el('h2', t('entry_items')), tb);
+  }
+  if (m.url) { const a = el('a', t('entry_open_source')); a.href = m.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; const p = el('p'); p.append(a); box.append(p); }
+  if (detail) { const d = el('details'); d.append(el('summary', t('entry_why')), el('pre', detail)); box.append(d); }
+  mount.replaceChildren(box);
+}
+
 (async () => {
   try {
     const cfg = await getConfig();
     const sink = (cfg.sinks || []).find((s) => s.id === sinkId);
     const ADAPTERS = await getAdapters();
-    const ds = cfg.datasources.find((d) => d.adapter === base) || cfg.datasources.find((d) => d.id === base);
+    const ds = cfg.datasources.find((d) => d.id === base) || cfg.datasources.find((d) => d.adapter === base);
     const adapter = (ds && ADAPTERS[ds.adapter]) || ADAPTERS[base] || null;
     const fromMail = sinkId === 'mailbox'; // a document that lives in the user's mailbox (EMAIL-SOURCE.md §6)
-    if ((!sink && !fromMail) || !adapter) return fail('No se encontró el destino o la fuente en la configuración.');
 
-    // Find the store key (base or base:stream) that holds this internalId, and take its record.
-    let record = null;
-    for (const key of await listSources()) {
-      if (String(key).split(':')[0] !== base) continue;
-      const src = await getSource(key).catch(() => null);
-      if (src && src.items && src.items[id]) { record = src.items[id].record || {}; break; }
-    }
-    if (!record) return fail('No se encontró el registro en el archivo.');
+    const entry = await findEntry([...new Set([base, storeIdOf(ds, adapter)])], id, { listSources, getSource });
+    if (!entry) return fail(t('entry_not_found'));
+    let record = entry.record;
 
     // Overlay the real date/amount learned at download time (docMeta), same as the popup.
     const known = (await getDocMeta(base).catch(() => ({})))[id];
@@ -43,20 +65,29 @@ const fail = (m) => { mount.innerHTML = ''; const p = document.createElement('p'
       if (typeof known.total === 'number' && record.total == null) record = { ...record, total: known.total };
     }
 
-    const label = `${base} · ${(record.date || '').slice(0, 10)} · ${fromMail ? 'mail' : sink.id}`;
-    bar.textContent = label + ' — cargando…';
-    document.title = `${base} ${(record.date || '').slice(0, 10)}`;
+    const name = (adapter && adapter.name) || base;
+    const label = [name, (record.date || '').slice(0, 10), fromMail ? 'mail' : sink && sink.id].filter(Boolean).join(' · ');
+    bar.textContent = label + ' — ' + t('entry_loading');
+    document.title = `${name} ${(record.date || '').slice(0, 10)}`;
+    // No file to show → the entry's own data. "It has none" is said only when that is known (lib/entrycard.js).
+    const none = hasNoDocument(adapter, entry.stream, record);
+    const card = (detail) => { bar.textContent = label; showEntry(record, name, t(none ? 'entry_no_document' : 'entry_unreadable'), none ? '' : detail); };
+    if (none && !preferExt) return card();
+    if (!adapter || (!sink && !fromMail)) return card(t('entry_no_destination'));
 
     let res;
     if (fromMail) {
-      if (!isMailRecord(record)) return fail('Este documento no está en un buzón.');
+      if (!isMailRecord(record)) return card(t('entry_not_in_mailbox'));
       try { res = await fetchFromMailbox(record, mailDeps()); }
-      catch (e) { return fail(chrome.i18n.getMessage('mail_open_' + ((e && e.code) || 'download')) || String(e && e.message || e)); }
-    } else res = await retrieveDelivered(sink, adapter, record, preferExt);
+      catch (e) { return card(chrome.i18n.getMessage('mail_open_' + ((e && e.code) || 'download')) || String(e && e.message || e)); }
+    } else {
+      try { res = await retrieveDelivered(sink, adapter, record, preferExt); }
+      catch (e) { return card(String((e && e.message) || e)); }
+    }
+    // Only the JSON detail was found, and nobody asked for it: the card reads better than raw data.
+    if (res && res.blob && res.ext === 'json' && !preferExt) return card(t('entry_only_data'));
     if (!res || !res.blob) {
-      const tried = (res && res.tried && res.tried.length) ? '\n\nRutas probadas:\n' + res.tried.join('\n') : '';
-      const hint = (res && res.reason) ? ' (' + res.reason + ')' : ' — si fue entregado por una versión antigua, prueba a re-descargarlo (toggle «Re-descargar del sitio») para regenerar la ruta.';
-      return fail('No se pudo recuperar el fichero de este destino' + hint + tried);
+      return card([res && res.reason, ...((res && res.tried) || [])].filter(Boolean).join('\n'));
     }
     // Re-wrap with the MIME the extension implies (a sink hands blobs back as octet-stream) so the browser
     // renders instead of downloading. A blob PDF inside an <iframe> on an MV3 extension page is DOWNLOADED, not

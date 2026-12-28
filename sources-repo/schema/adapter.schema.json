@@ -139,6 +139,10 @@
       "type": "string",
       "description": "Registrable domain (eTLD+1) all hosts share, e.g. carrefour.es. If omitted it is derived from api.host."
     },
+    "explainsCharges": {
+      "type": "boolean",
+      "description": "For a source of movements in a financial category: its movements name who was really paid (PayPal, where the bank only sees 'PAYPAL *…'). When an app asks Habeas what a charge was, they are listed before bank and card movements, which are usually the charge itself."
+    },
     "openUrl": {
       "type": "string",
       "description": "Exact https page to open in the tab to establish the in-session context — ideally the user's 'my purchases/account' page (loads the SPA whose CSP allows the API host). Must stay within the source's registrable domain (enforced). Falls back to auth.loginUrl, then the site root."

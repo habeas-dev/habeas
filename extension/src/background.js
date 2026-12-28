@@ -19,11 +19,12 @@ import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
 import { makeDocGuard, notArchived } from './lib/docguard.js';
+import { findEntry, hasNoDocument, isOwnCharge, rankCandidates, sourceUrlOf } from './lib/entrycard.js';
 import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
 import { markPointed, pointedSet, forgetPointedForSink } from './lib/state.js';
 import { renderPage, isChallenged, challengeUrlOf } from './lib/render.js';
 import { writeToSink, readSinkRecords, postRecordsToHttpSink } from './sinks/sinks.js';
-import { recordDelivered, putItems, getRecords, archivedIds } from './lib/store.js';
+import { recordDelivered, putItems, getRecords, archivedIds, listSources, getSource } from './lib/store.js';
 import { getHandle } from './lib/fs.js';
 import { nextOccurrence } from './lib/schedule.js';
 import { adoptForDelivery, naturalKeyFields } from './lib/identity.js';
@@ -592,7 +593,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               internalId: r.internalId,       // what show-document keys on to re-open it in Habeas
               // A mail invoice (derived source): its link is the message in the webmail, and it is an invoice,
               // not an order — Cuéntamo labels the chip from docType ("Documento de …" rather than "Pedido de …").
-              sourceUrl: r.sourceUrl || r.url || (isMailRecord(r) ? r.extra.messageUrl || null : null),
+              sourceUrl: sourceUrlOf(r),
               date: r.date || null,
               docType: r.type || (isMailRecord(r) ? 'invoice' : null),
             });
@@ -1588,15 +1589,19 @@ async function showDocumentForOrigin(origin, payload) {
   ]);
   if (!delivered[internalId] && !pointed[internalId]) return denied;
 
+  // Nothing to show if the archive no longer holds it — the consumer falls back to the shop's own page. An entry
+  // that IS there is always shown: its file when it can be read, otherwise the stored facts (ui/docview.js).
+  const adapters = await getAdapters();
+  const storeId = storeIdOf(ds, adapters[ds.adapter]);
+  if (!(await findEntry([storeId, base], internalId, { listSources, getSource }))) return denied;
+
   // Rendered from a destination that can actually be read back — never the consumer's own, which is
   // typically an HTTP endpoint and holds nothing retrievable.
   // A document that lives in a mailbox (a derived source) opens from the mail itself; nothing else holds it.
-  const adapters = await getAdapters();
   const fromMail = isDerived(adapters[ds.adapter]);
   const from = fromMail ? { id: 'mailbox' } : (cfg.sinks || []).find((s) => s.id !== sinkId && isRetrievable(s));
-  if (!from) return denied;
   const url = chrome.runtime.getURL('src/ui/docview.html')
-    + `?sink=${encodeURIComponent(from.id)}&src=${encodeURIComponent(base)}&id=${encodeURIComponent(String(internalId))}`
+    + `?sink=${encodeURIComponent(from ? from.id : '')}&src=${encodeURIComponent(storeId)}&id=${encodeURIComponent(String(internalId))}`
     + (payload && payload.ext ? `&ext=${encodeURIComponent(String(payload.ext))}` : '');
   await chrome.tabs.create({ url, active: true });
   await appendLog({ kind: 'ext-show', datasource: ds.id, sink: sinkId, status: 'ok', count: 1 });
@@ -1691,16 +1696,16 @@ async function searchStoreCandidates(query) {
     const streams = [...new Set(outputsOf(adapter).map((o) => o.stream))];
     for (const sid of streams) {
       const sk = storeKeyOf(storeIdOf(ds, adapter), sid);
+      const ownCharge = isOwnCharge(adapter, sid);
       let recs; try { recs = await getRecords(sk, { accepts }); } catch (e) { continue; }
       for (const r of recs || []) {
         if (r.internalId == null) continue;
         const c = canonicalize(r);
-        out.push({ source: ds.id, sourceName: adapter.name || ds.id, stream: sid, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type });
-        if (out.length >= CAP) return out;
+        out.push({ source: ds.id, sourceName: adapter.name || ds.id, stream: sid, internalId: r.internalId, date: c.date, amount: c.amount, currency: c.currency, counterparty: c.counterparty, category: c.category, number: c.number, type: c.type, description: c.description, noDocument: hasNoDocument(adapter, sid, r), ownCharge });
       }
     }
   }
-  return out;
+  return rankCandidates(out, CAP); // ordered BEFORE the cut: a busy bank must not push the shops off the list
 }
 
 // A consumer asks Habeas to SEARCH the user's canonical store and route the records the user picks back to

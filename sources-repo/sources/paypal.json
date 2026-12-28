@@ -14,7 +14,7 @@
       "url": "https://davefx.com"
     }
   },
-  "version": "2026-12-28",
+  "version": "2026-12-28.1",
   "minVersion": "0.7.0.10",
   "domain": "paypal.com",
   "match": [
@@ -25,6 +25,7 @@
     "banking"
   ],
   "schema": "transaction@1",
+  "explainsCharges": true,
   "timeoutMs": 30000,
   "auth": {
     "mode": "cookie",
@@ -126,6 +127,13 @@
   },
   "brand": "PayPal",
   "changelog": [
+    {
+      "version": "2026-12-28.1",
+      "changes": {
+        "en": "When an app asks Habeas what a charge was, PayPal movements are listed with the shops instead of last with the bank movements: they say who was really paid.",
+        "es": "Cuando una aplicación pregunta a Habeas qué era un cargo, los movimientos de PayPal salen junto a las tiendas y no al final con los del banco: dicen a quién se pagó de verdad."
+      }
+    },
     {
       "version": "2026-12-28",
       "changes": {

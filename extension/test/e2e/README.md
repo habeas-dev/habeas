@@ -85,3 +85,10 @@ The API speaks its own field names, like any bank; `fakeBankSource()` maps them 
 does (three outputs: `movements`, transaction@1, grouped by account; `statements`, invoice@1 with a PDF;
 `portfolio`, investment@2). Everything is
 fictional and in English. The source is never shipped in the extension nor published to the registry.
+
+## Without xvfb
+
+`E2E_HEADLESS=1` runs the suites built on `setup.mjs` in Chrome's own headless mode (no windows, no display), and
+`E2E_CHROMIUM=/path/to/chrome` uses a Chromium already on the machine:
+
+    E2E_HEADLESS=1 E2E_CHROMIUM=/path/to/chrome node extension/test/e2e/entry-card.e2e.mjs

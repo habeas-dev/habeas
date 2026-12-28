@@ -15,7 +15,9 @@ export async function launchExtension() {
   const extDir = buildTestExtension();
   const context = await chromium.launchPersistentContext('', {
     headless: false,
-    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, '--no-sandbox'],
+    ...(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}), // a Chromium already on the machine
+    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, '--no-sandbox',
+      ...(process.env.E2E_HEADLESS ? ['--headless=new'] : [])], // no display and no xvfb: Chrome's own headless, which does load extensions
   });
   // Poll rather than only wait for the event: the worker may have started before we listen.
   let sw = context.serviceWorkers()[0];

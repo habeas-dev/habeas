@@ -13,6 +13,13 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 ### Added
 - The localhost testbench (development builds only) can show what a source is doing and run it on the spot.
 
+- **Entries without a document can now be opened.** When an app you connected (such as Cuéntamo) asks to see an entry
+  that has no file, or whose file cannot be read back, Habeas shows what it has stored: merchant, date, amount,
+  description, items and a link to the shop. It tells «this entry has no document» from «the document could not be
+  retrieved». Before, you got an error.
+- **Finding what a charge was is easier.** The list to choose from now shows each entry's description, marks those
+  with no document, and puts bank and card movements last, since they are usually the charge itself.
+
 ### Fixed
 - **A service that stops answering no longer holds up a whole sync.** When a site listed your entries but never
   answered for their details (seen with PayPal), Habeas waited a minute and a half for each one, for hours, and

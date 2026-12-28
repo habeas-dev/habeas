@@ -3924,6 +3924,60 @@
       }
     }
   },
+  "entry_no_document": {
+    "message": "Esta entrada no tiene documento. Esto es lo que Habeas tiene guardado."
+  },
+  "entry_unreadable": {
+    "message": "No se ha podido recuperar el documento. Esto es lo que Habeas tiene guardado."
+  },
+  "entry_tag_no_document": {
+    "message": "Sin documento"
+  },
+  "entry_not_found": {
+    "message": "Esta entrada no está en el archivo, o no se ha podido leer el archivo."
+  },
+  "entry_no_destination": {
+    "message": "No hay ningún destino del que Habeas pueda recuperar documentos."
+  },
+  "entry_not_in_mailbox": {
+    "message": "Este documento no está en un buzón."
+  },
+  "entry_only_data": {
+    "message": "Solo se ha encontrado el fichero de datos."
+  },
+  "entry_loading": {
+    "message": "cargando…"
+  },
+  "entry_why": {
+    "message": "Detalles"
+  },
+  "entry_items": {
+    "message": "Artículos"
+  },
+  "entry_open_source": {
+    "message": "Abrir en el sitio de origen"
+  },
+  "entry_f_merchant": {
+    "message": "Comercio"
+  },
+  "entry_f_date": {
+    "message": "Fecha"
+  },
+  "entry_f_amount": {
+    "message": "Importe"
+  },
+  "entry_f_description": {
+    "message": "Descripción"
+  },
+  "entry_f_number": {
+    "message": "Número"
+  },
+  "entry_f_account": {
+    "message": "Cuenta"
+  },
+  "entry_f_type": {
+    "message": "Tipo"
+  },
   "query_empty": {
     "message": "No se encontraron documentos que encajen."
   },
