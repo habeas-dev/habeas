@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.3] — 2026-12-28
+
 ### Fixed
 - **Entries of one source no longer end up in another.** If you changed source in the Archive while the previous one was
   still loading, its entries could show up in the new one, and sending them from there filed them under the wrong
