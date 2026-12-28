@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.2] — 2026-12-28
+
 ### Added
 - **The search window says what it is looking for and where, and lets you change it.** When an app you connected asks
   what a charge was, the amount, dates, text and source are shown at the top. Edit or clear any of them and search
