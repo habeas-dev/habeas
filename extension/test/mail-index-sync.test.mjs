@@ -13,6 +13,7 @@ const { setBackend } = await import('../src/lib/store.js');
 const { makeShardedStore, pathPrim } = await import('../src/lib/store/sharded.js');
 const { getIndex, mergeIndex } = await import('../src/lib/collection.js');
 const { assignEntry } = await import('../src/lib/contracts.js');
+const { derivedSource } = await import('../src/lib/derived.js');
 const { scanWindow } = await import('../src/lib/mailbox.js');
 
 let disk, writes, broken;
@@ -25,7 +26,8 @@ beforeEach(() => {
     async listDir(d, strict) { if (broken === 'list') { if (strict) throw new Error('503'); return []; } return Object.keys(disk).filter((p) => p.startsWith(d + '/')).map((p) => ({ name: p.slice(d.length + 1), isDir: false })); },
   })));
 });
-const e = (id, over = {}) => ({ id, subject: 'Factura ' + id, from: 'f@luz.example', date: '2026-01-05', ...over });
+const e = (id, over = {}) => ({ id, subject: 'Factura ' + id, from: 'f@luz.example', date: '2026-01-05', attachment: { position: 1, name: 'f.pdf' }, ...over });
+const plain = (id, over = {}) => e(id, { attachment: null, from: 'boletin@otra.example', subject: 'Noticias', ...over });
 const col = (over = {}) => ({ id: 'gmail-a', def: 'gmail', account: 'ana@example.test', enabled: true, ...over });
 const setup = (c, idx) => ({ 'habeas:config': { datasources: [], sinks: [], routes: [], collections: [c] }, 'habeas:collection:gmail-a': idx });
 const mine = () => mem['habeas:config'].collections[0];
@@ -115,4 +117,43 @@ test('a search finishing while the shared index is being read is not lost', asyn
   mem['habeas:collection:gmail-a'] = { m5: e('m5') };
   await p;
   assert.deepEqual(Object.keys(await getIndex('gmail-a')).sort(), ['m1', 'm5']);
+});
+
+// What is shared: only what the Mailboxes screen needs elsewhere. A real index was mostly mail that is not an invoice.
+const LUZ = derivedSource({ id: 'mail-luz', name: 'Luz', service: 'f@luz.example', rule: { senders: ['f@luz.example'], subjects: ['^tu recibo$'] } });
+const withSource = (m) => { m['habeas:sources'] = [LUZ]; m['habeas:config'].datasources = [{ id: 'mail-luz', adapter: 'mail-luz', enabled: true }]; return m; };
+const receipt = () => plain('r1', { from: 'f@luz.example', subject: 'Tu recibo' });
+
+test('only messages with a file, of the user’s sources or filed by hand are shared; this device keeps all', async () => {
+  mem = withSource(setup(col({ lastScan: D1 }), { m1: e('m1'), r1: receipt(), n1: plain('n1'), h1: plain('h1', { contract: 'C1', contractBy: 'user' }) }));
+  await sync();
+  assert.deepEqual(Object.keys(file().index).sort(), ['h1', 'm1', 'r1']);
+  assert.equal(Object.keys(await getIndex('gmail-a')).length, 4);
+});
+
+test('a complete index shared by the previous version is cut down, and nothing is lost here', async () => {
+  mem = withSource(setup(col({ lastScan: D1 }), { m1: e('m1'), n1: plain('n1') })); await sync();
+  const [path] = Object.keys(disk);
+  disk[path] = { ...file(), v: 1, index: { m1: e('m1'), n1: plain('n1'), r1: receipt() } };
+  await sync({ pull: true });
+  assert.deepEqual(Object.keys(file().index).sort(), ['m1', 'r1']);
+  assert.ok((await getIndex('gmail-a')).n1);
+});
+
+test('a computer that does not know a source yet leaves what the other shared of it', async () => {
+  mem = withSource(setup(col({ lastScan: D1 }), { r1: receipt() })); await sync();
+  mem = setup(col({ lastScan: D2 }), { m2: e('m2') });
+  await sync({ pull: true });
+  assert.deepEqual(Object.keys(file().index).sort(), ['m2', 'r1']);
+  const w = writes; await sync(); await sync({ pull: true });
+  assert.equal(writes, w);
+});
+
+test('creating a source shares its messages; finding mail that is not shared writes nothing', async () => {
+  mem = setup(col({ lastScan: D1 }), { m1: e('m1'), r1: receipt() }); await sync();
+  assert.deepEqual(Object.keys(file().index), ['m1']);
+  mem['habeas:collection:gmail-a'].n7 = plain('n7'); const w = writes; await sync();
+  assert.equal(writes, w);
+  withSource(mem); await sync();
+  assert.deepEqual(Object.keys(file().index).sort(), ['m1', 'r1']);
 });

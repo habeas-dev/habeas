@@ -159,7 +159,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'local' && ch['habeas:config']) { syncSchedules().catch(() => {}); scheduleConfigSnapshot(); } // push the change to the store for other devices (debounced; writeSnapshotIfChanged skips the apply echo)
   else if (area === 'local' && ch['habeas:sources']) scheduleConfigSnapshot(); // a mail source's rule changed: it travels too (skipped when nothing shared did)
   if (area === 'local' && ch['habeas:secrets']) scheduleVaultSync();
-  if (area === 'local' && Object.keys(ch).some((k) => k.startsWith('habeas:collection:'))) scheduleMailSync();
+  if (area === 'local' && Object.keys(ch).some((k) => k === 'habeas:sources' || k.startsWith('habeas:collection:'))) scheduleMailSync(); // a new source's messages are shared too
   if (area === 'local' && ch['habeas:learn']) { syncLearnAssetCapture().catch(() => {}); syncLearnBadge().catch(() => {}); }
 });
 // The download planner: chrome.alarms wakes the SW at each schedule's fire time (a browser that was closed

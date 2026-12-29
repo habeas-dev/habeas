@@ -1,12 +1,18 @@
 // A mailbox's index shared between the user's computers: one file per account in the canonical store (`_mail/…`),
 // next to the documents, with the date of the last search. They travel TOGETHER on purpose: the date says how far back
 // the next search may skip, which is only true for whoever also has what the earlier searches found.
+// Only part of it is shared: an index holds every message a search looked at, most of them not invoices, and the archive
+// is a plain file in the user's cloud. What goes there is what has a file, belongs to one of their sources or was filed
+// by hand. The price, accepted: another computer may not propose a provider whose invoices are the message itself.
 // The store's rule holds here too: read, merge, write — and a shared index that cannot be read is never written over.
 import { chrome } from './ext.js';
 import { getConfig, saveConfig } from './config.js';
-import { getIndex, saveIndex } from './collection.js';
+import { getIndex, saveIndex, ruleMatches } from './collection.js';
+import { derivedSources } from './mailbox.js';
+import { getAdapters } from '../adapters/index.js';
 import { getMailIndex, putMailIndex, getStoreConfig } from './store.js';
 
+const FORMAT = 2; // 1 (0.11.5.1–.2, never released) shared the whole index
 const STATE_KEY = 'habeas:mail-index-synced'; // { [collection id]: what this device and the store last agreed on }
 
 // Content as text regardless of key order, and a short fingerprint of it.
@@ -24,6 +30,11 @@ function hash(s) { // cyrb53
 }
 const same = (x, y) => canon(x) === canon(y);
 const nameOf = (col) => col.def + '-' + hash(String(col.account).toLowerCase());
+
+// The entries worth sharing, given the rules of the user's sources.
+export function shareable(index, rules) {
+  return Object.fromEntries(Object.entries(index || {}).filter(([, e]) => e && (e.attachment || e.contractBy === 'user' || rules.some((r) => ruleMatches(r, e)))));
+}
 
 // Two copies → one. Each entry as the copy with the later search has it (`first` on a tie), except for what the
 // later search cannot know: a choice the user made by hand (the latest one), and a message found deleted since it was
@@ -55,7 +66,8 @@ export async function syncMailIndex(id, { pull = false } = {}) {
   if (!col || !col.account) return { status: 'none', changed: false };
   const where = JSON.stringify(await getStoreConfig()) + nameOf(col);
   const agreed = async () => ((await chrome.storage.local.get(STATE_KEY))[STATE_KEY] || {});
-  const sig = (c) => hash(where + canon([c.index, c.lastScan || null]));
+  const rules = derivedSources(await getConfig(), await getAdapters()).map((d) => d.adapter.rule);
+  const sig = (c) => hash(where + FORMAT + canon([shareable(c.index, rules), c.lastScan || null])); // of what this device shares
   const last = (await agreed())[id];
   if (!pull && last && last === sig({ index: await getIndex(id), lastScan: col.lastScan })) return { status: 'same', changed: false };
 
@@ -80,7 +92,11 @@ export async function syncMailIndex(id, { pull = false } = {}) {
     await saveConfig(cfg);
   }
   if (!Object.keys(merged.index).length && !merged.lastScan) return { status: 'none', changed };
-  if (!theirs || !same(merged, theirs)) await putMailIndex(nameOf(col), { v: 1, def: col.def, account: col.account, ...merged });
+  // Added to what is shared already, which stays: the other computer may know a source this one has not received yet.
+  const kept = theirs && shared.v >= FORMAT ? Object.keys(theirs.index) : [];
+  const share = { ...shareable(merged.index, rules), ...Object.fromEntries(kept.map((k) => [k, merged.index[k]])) };
+  const out = { index: share, lastScan: merged.lastScan };
+  if (!theirs || !same(out, theirs)) await putMailIndex(nameOf(col), { v: FORMAT, def: col.def, account: col.account, ...out });
   await chrome.storage.local.set({ [STATE_KEY]: { ...(await agreed()), [id]: sig(merged) } });
   return { status: 'ok', changed };
 }

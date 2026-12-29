@@ -16,8 +16,10 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   connected with their address (Gmail, Outlook.com, Yahoo Mail and iCloud Mail), the senders you ignored, the sources
   you created, and what was already found with the date of the last search, so it carries on from there. You only have
   to activate each mailbox once per browser, to give it permission. All your computers need this version.
-- For that, the index of each mailbox (sender, subject, date, attachment name, amounts and numbers) is now also kept in
-  your archive, only if you host it in a destination of yours. The text of your messages is still never stored.
+- For that, part of the index of each mailbox (sender, subject, date, attachment name, amounts and numbers) is now also
+  kept in your archive, only if you host it in a destination of yours: the messages with a file, those of the sources you
+  created and those you filed yourself. The rest stays on each computer, so another one may not suggest a provider that
+  sends its invoices without a file. The text of your messages is still never stored.
 - Creating again a source from your mail that already existed on another computer no longer replaces the names you gave
   to its contracts.
 

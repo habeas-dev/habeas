@@ -36,6 +36,7 @@ try {
     const idx = {};
     for (const n of [1, 2, 3]) idx['m' + n] = entry('m' + n, 'facturas@luz.example', 'Tu factura de la luz', { contract: 'C1' });
     for (const n of [4, 5, 6]) idx['m' + n] = entry('m' + n, 'facturas@gas.example', 'Tu factura del gas');
+    idx.n7 = entry('n7', 'boletin@otra.example', 'ASUNTO AJENO', { attachment: null });
     await chrome.storage.local.set({
       'habeas:store': { backend: 'webdav', sinkId: 'nube' },
       'habeas:sources': [derivedSource({ id: 'mail-luz', name: 'Luz Inventada', service: 'facturas@luz.example', rule: { senders: ['facturas@luz.example'], subjects: ['^tu factura de la luz$'] } })],
@@ -53,6 +54,7 @@ try {
   await A.page.evaluate(() => { chrome.runtime.sendMessage({ type: 'habeas:wake-up' }).catch(() => {}); }); // any message starts it again
   check('an index found before this version is shared on start-up, without searching again', await until(mailFile));
 
+  check('mail that is not an invoice does not go to the archive', !JSON.stringify(disk).includes('ASUNTO AJENO') && Object.keys(JSON.parse(mailFile()[1]).index).length === 6);
   await B.page.evaluate((sink) => chrome.storage.local.set({ 'habeas:store': { backend: 'webdav', sinkId: 'nube' }, 'habeas:config': { version: 1, datasources: [], sinks: [sink], routes: [] } }), sink);
   const p = B.page; p.setDefaultTimeout(10000);
   await p.reload(); await p.click('.onav [data-nav="mail"]');
@@ -76,7 +78,7 @@ try {
   check('a sender ignored on the second is ignored on the first', (dis.mailDismissed || []).join() === 'gas.example', JSON.stringify(dis.mailDismissed));
 
   const before = mailFile()[1]; down = true;
-  await p.evaluate(async () => { const k = 'habeas:collection:' + (await chrome.storage.local.get('habeas:config'))['habeas:config'].collections[0].id; await chrome.storage.local.set({ [k]: { z9: { id: 'z9', subject: 'Nueva', from: 'x@y.example', date: '2026-01-09' } } }); });
+  await p.evaluate(async () => { const k = 'habeas:collection:' + (await chrome.storage.local.get('habeas:config'))['habeas:config'].collections[0].id; await chrome.storage.local.set({ [k]: { z9: { id: 'z9', subject: 'Nueva', from: 'x@y.example', date: '2026-01-09', attachment: { position: 1, name: 'z.pdf' } } } }); });
   await p.waitForTimeout(6500); down = false;
   check('with the archive unreachable nothing in it is lost', mailFile()[1] === before);
   await p.reload(); await p.click('.onav [data-nav="mail"]');
