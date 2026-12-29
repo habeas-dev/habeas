@@ -33,9 +33,17 @@ export function scanWindow(col, def, now = Date.now()) {
   return Math.max(8, days) + 'd';
 }
 
+// How long each phase of a search takes: lap(name) charges to it the time since the previous lap.
+export function phaseClock(now = Date.now) {
+  const ms = {}; let at = now();
+  return { ms, now, lap(name) { const t = now(); ms[name] = (ms[name] || 0) + t - at; at = t; } };
+}
+
 // deps: { cfg, adapters, resolveNet(def), getTab(tabId), loadAuth(def), listInto(adapter, opts), saveCollection(col),
 //         readPdf?(net) → (url) → pdfInfo, getIdx?, saveIdx?, now? }
 export async function runCollection(col, deps) {
+  const clock = deps.clock || phaseClock();
+  deps = { ...deps, clock };
   const def = collectionDef(col.def);
   if (!def) return { status: 'unknown' };
   const net = await deps.resolveNet(def);
@@ -49,6 +57,7 @@ export async function runCollection(col, deps) {
     if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
     return { status: 'nosession' };
   }
+  clock.lap('session');
   const acct = await resolveAccount(def, tab || {}, net, auth);
   if (!acct) return { status: 'noaccount' };
   if (col.account && col.account !== acct.account) return { status: 'otheraccount' };
@@ -63,16 +72,20 @@ export async function runCollection(col, deps) {
     });
   } catch (e) {
     // The webmail refusing a request (400/401/403) means the captured session went stale: refresh once, retry.
+    clock.lap('mail');
     if (!/\b(400|401|403)\b/.test(String((e && e.message) || ''))) throw e;
     if (deps.refreshSession && !deps.sessionRefreshed) report({ phase: 'session' });
     if (deps.refreshSession && !deps.sessionRefreshed && (await deps.refreshSession(def))) return runCollection(col, { ...deps, sessionRefreshed: true });
     return { status: 'nosession' };
   }
+  clock.lap('mail');
   report({ phase: 'sort' });
   await deps.saveCollection({ ...col, account: acct.account, lastScan: new Date(deps.now || Date.now()).toISOString(), entries: res.total });
   await updateContracts(deps);
+  clock.lap('contracts');
   const refreshed = await refreshDerived(deps);
-  return { status: 'ok', ...res, derived: refreshed };
+  clock.lap('sources');
+  return { status: 'ok', ...res, derived: refreshed, ms: clock.ms };
 }
 
 // The enabled datasources whose adapter is a derived source.
@@ -86,11 +99,12 @@ export async function refreshDerived(deps) {
   const derived = derivedSources(deps.cfg, deps.adapters);
   if (!derived.length) return [];
   const idx = await unionIndex(deps.cfg.collections, deps.getIdx || getIndex);
-  const out = [];
+  const out = [], now = (deps.clock || {}).now || Date.now;
   for (const { ds, adapter } of derived) {
+    const t0 = now();
     try {
       const r = await deps.listInto(adapter, { ds, auth: {}, net: collectionNet(idx, adapter.rule, ds.contracts || []) });
-      out.push({ ds: ds.id, listed: r.listed, new: r.new, accounts: r.accounts });
+      out.push({ ds: ds.id, listed: r.listed, new: r.new, accounts: r.accounts, ms: now() - t0 });
     } catch (e) { out.push({ ds: ds.id, error: (e && e.message) || String(e) }); }
   }
   return out;

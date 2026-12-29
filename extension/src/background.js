@@ -45,7 +45,7 @@ import { badgeWorking, badgeCount, badgeError, badgeClear, badgeRecording, setSt
 import { t } from './lib/i18n.js';
 import { getSubmitter } from './lib/submitter.js';
 import { getMyHandoffs } from './registry/client.js';
-import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig, COLLECTION_DEFS } from './lib/mailbox.js';
+import { collectionDef, runCollection, refreshDerived, unionIndex, mailCaptureConfig, COLLECTION_DEFS, phaseClock } from './lib/mailbox.js';
 import { collectionNet, hasSession, orphanIndexKeys } from './lib/collection.js';
 import { browserRefreshSession, mailDeps } from './lib/mailfetchdeps.js';
 import { TESTBENCH_KEY, testbenchAllowed, makeTestbench } from './lib/testbench.js';
@@ -815,7 +815,9 @@ function collectionDeps(cfg, adapters, extra = {}) {
 async function indexCollectionNow(id, { user = false } = {}) {
   if (collectionRuns.has(id)) return collectionRuns.get(id);
   const job = (async () => {
+    const clock = phaseClock();
     await syncMailIndex(id, { pull: true }).catch(() => {}); // what the user's other computers already found, first
+    clock.lap('receive');
     const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
     const col = (cfg.collections || []).find((c) => c.id === id);
     if (!col) return { status: 'unknown' };
@@ -828,13 +830,14 @@ async function indexCollectionNow(id, { user = false } = {}) {
       chrome.storage.local.set({ [PROGRESS_KEY]: { id, ...p, at: now } }).catch(() => {});
     };
     let res;
-    try { res = await runCollection(col, collectionDeps(cfg, adapters, { onProgress })); }
+    try { res = await runCollection(col, collectionDeps(cfg, adapters, { onProgress, clock })); }
     catch (e) { // never silent: the activity log and the screen both say why
       await appendLog({ kind: 'collection', datasource: id, status: 'error', ok: false, msg: String((e && e.message) || e), user }).catch(() => {});
       throw e;
     }
     finally { await chrome.storage.local.remove(PROGRESS_KEY).catch(() => {}); }
     await syncMailIndex(id).catch(() => {}); // and now what this search found, to them
+    clock.lap('share');
     await logDerivedErrors(res.derived);
     const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);
     await appendLog({ kind: 'collection', datasource: id, status: res.status === 'ok' ? 'ok' : res.status, count: res.added || 0, derivedNew: added, user });

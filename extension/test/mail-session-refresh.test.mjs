@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { refreshMailSession } from '../src/lib/sessionrefresh.js';
 import { fetchFromMailbox } from '../src/lib/mailfetch.js';
-import { runCollection } from '../src/lib/mailbox.js';
+import { runCollection, phaseClock } from '../src/lib/mailbox.js';
 import { collectionDef } from '../src/lib/mailbox.js';
 
 const gmail = collectionDef('gmail');
@@ -96,6 +96,22 @@ test('runCollection: a stale session (the webmail answers 400) → refresh once 
   });
   assert.equal(refreshed, 1);
   assert.equal(res.status, 'nosession');
+});
+
+test('runCollection says how long each phase took, a renewed session apart from the reading', async () => {
+  let auth = NONE, at = 1000;
+  const net = Object.assign(async () => { at += 5; return { ok: true, status: 200, json: async () => [], text: async () => '[]' }; }, { tabId: 3 });
+  const adapter = { id: 'energy-mail', via: 'collection', rule: { senders: ['energy.example'] } };
+  const res = await runCollection({ id: 'g', def: 'gmail' }, {
+    cfg: { collections: [{ id: 'g', def: 'gmail' }], datasources: [{ id: 'e', adapter: 'energy-mail', enabled: true }] }, adapters: { 'energy-mail': adapter },
+    resolveNet: async () => net, getTab: tab, loadAuth: async () => auth, clock: phaseClock(() => at),
+    refreshSession: async () => { at += 700; auth = S('new'); return true; },
+    getIdx: async () => ({}), saveIdx: async () => { at += 30; }, saveCollection: async () => {}, listInto: async () => { at += 2000; return { listed: 0, new: 0 }; },
+  });
+  assert.equal(res.ms.session, 700);
+  assert.ok(res.ms.mail > 0 && res.ms.mail < 700, 'the reading alone');
+  assert.equal(res.ms.sources, 2000);
+  assert.equal(res.derived[0].ms, 2000, 'and each source on its own');
 });
 
 import { mailCaptureConfig } from '../src/lib/mailbox.js';
