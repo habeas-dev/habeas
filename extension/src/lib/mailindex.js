@@ -38,8 +38,9 @@ export function shareable(index, rules) {
 
 // Two copies → one. Each entry as the copy with the later search has it (`first` on a tie), except for what the
 // later search cannot know: a choice the user made by hand (the latest one), and a message found deleted since it was
-// last seen.
-export function mergeIndexes(first, second) {
+// last seen, and the contract worked out for it: a computer without the source searches without filing anything.
+// `drops(entry, contract)`: whether this device knows the entry's source and no longer has that contract in it.
+export function mergeIndexes(first, second, drops = () => false) {
   const [a, b] = String(second.lastScan || '') > String(first.lastScan || '') ? [second, first] : [first, second];
   const index = { ...(b.index || {}) };
   for (const [id, x] of Object.entries(a.index || {})) {
@@ -49,6 +50,7 @@ export function mergeIndexes(first, second) {
     if (y.contractBy === 'user' && (x.contractBy !== 'user' || String(y.contractAt || '') > String(x.contractAt || ''))) {
       m.contract = y.contract; m.contractBy = 'user'; if (y.contractAt) m.contractAt = y.contractAt; else delete m.contractAt;
     }
+    else if (y.contract && !x.contract && !drops(y, y.contract)) m.contract = y.contract;
     if (y.dismissed !== undefined && x.dismissed === undefined) m.dismissed = y.dismissed;
     if (x.gone && !y.gone && String(y.seenAt || '') > String(x.goneAt || '')) { delete m.gone; delete m.goneAt; m.seenAt = y.seenAt; }
     if (y.gone && !x.gone && String(y.goneAt || '') >= String(x.seenAt || '')) { m.gone = true; m.goneAt = y.goneAt; }
@@ -66,7 +68,9 @@ export async function syncMailIndex(id, { pull = false } = {}) {
   if (!col || !col.account) return { status: 'none', changed: false };
   const where = JSON.stringify(await getStoreConfig()) + nameOf(col);
   const agreed = async () => ((await chrome.storage.local.get(STATE_KEY))[STATE_KEY] || {});
-  const rules = derivedSources(await getConfig(), await getAdapters()).map((d) => d.adapter.rule);
+  const sources = derivedSources(await getConfig(), await getAdapters());
+  const rules = sources.map((d) => d.adapter.rule);
+  const drops = (e, contract) => sources.some((d) => ruleMatches(d.adapter.rule, e) && !(d.ds.contracts || []).some((c) => c.id === contract));
   const sig = (c) => hash(where + FORMAT + canon([shareable(c.index, rules), c.lastScan || null])); // of what this device shares
   const last = (await agreed())[id];
   if (!pull && last && last === sig({ index: await getIndex(id), lastScan: col.lastScan })) return { status: 'same', changed: false };
@@ -83,7 +87,7 @@ export async function syncMailIndex(id, { pull = false } = {}) {
   const local = { lastScan: now.lastScan || null, index: await getIndex(id) };
   const theirs = shared ? { index: shared.index, lastScan: shared.lastScan || null } : null;
   const untouched = last && last === sig(local);
-  const merged = !theirs ? local : untouched ? mergeIndexes(theirs, local) : mergeIndexes(local, theirs);
+  const merged = !theirs ? local : untouched ? mergeIndexes(theirs, local, drops) : mergeIndexes(local, theirs, drops);
   const changed = !same(merged, local);
   if (changed) {
     if (!same(merged.index, local.index)) await saveIndex(id, merged.index);

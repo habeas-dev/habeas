@@ -157,3 +157,23 @@ test('creating a source shares its messages; finding mail that is not shared wri
   withSource(mem); await sync();
   assert.deepEqual(Object.keys(file().index).sort(), ['m1', 'r1']);
 });
+
+const luz = (over) => e('m1', { subject: 'Tu recibo', ...over });
+test('a later search by a computer without the sources does not undo the contracts already worked out', async () => {
+  const contracts = [{ id: 'C1', label: 'Casa', aliases: [] }];
+  mem = withSource(setup(col({ lastScan: D1 }), { m1: luz({ contract: 'C1' }), m2: e('m2') }));
+  mem['habeas:config'].datasources[0].contracts = contracts; const a = mem; await sync();
+  mem = setup(col({ lastScan: D2 }), { m1: luz(), m2: e('m2') });
+  await sync();                                 // it does not know the source: it must not decide
+  assert.equal(file().index.m1.contract, 'C1', 'in the shared copy');
+  mem = a; await sync({ pull: true });
+  assert.equal((await getIndex('gmail-a')).m1.contract, 'C1', 'nor in the computer that worked it out');
+});
+
+test('a contract the later search dropped, knowing the source, stays dropped', async () => {
+  mem = withSource(setup(col({ lastScan: D1 }), { m1: luz({ contract: 'VIEJO' }) }));
+  mem['habeas:config'].datasources[0].contracts = [{ id: 'C1' }]; await sync();
+  mem = withSource(setup(col({ lastScan: D2 }), { m1: luz() }));
+  mem['habeas:config'].datasources[0].contracts = [{ id: 'C1' }]; await sync();
+  assert.equal(file().index.m1.contract, undefined);
+});
