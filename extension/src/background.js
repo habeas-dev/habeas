@@ -104,7 +104,7 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
   // Cross-device config: adopt a NEWER config snapshot from the (cloud-backed) canonical store, so this machine
   // picks up the account/output/schedule settings + destinations configured elsewhere. Best-effort; the cascade
   // below (capture/schedule re-arm on the resulting config change) applies the merged config.
-  applyStoredConfigIfNewer().then(() => pullNewMailIndexes()).catch(() => {});
+  applyStoredConfigIfNewer().then(() => startMailIndexes()).catch(() => {});
   // One-time: encrypt any pairing-token headers left plaintext in config by older versions.
   migrateSinkHeaders().catch(() => {});
   // A run marked in-flight that nobody closed means the background was taken away underneath it — Firefox
@@ -140,11 +140,13 @@ function syncMailIndexes({ pull = false, only = null } = {}) {
   });
   return mailSync;
 }
-// Mailboxes just received from another computer: fetch what was already found there.
-async function pullNewMailIndexes() {
+// On start-up: fetch what other computers already found in the mailboxes just received from them, and share what this
+// one had found (also by a version that did not share it yet; nothing to do once agreed).
+async function startMailIndexes() {
   const only = [];
   for (const c of (await getConfig()).collections || []) if (c && c.account && !c.lastScan) only.push(c.id);
   if (only.length) await syncMailIndexes({ pull: true, only });
+  await syncMailIndexes();
 }
 let __mailTimer = 0;
 function scheduleMailSync() { try { clearTimeout(__mailTimer); } catch (e) {} __mailTimer = setTimeout(() => { syncMailIndexes().catch(() => {}); }, 5000); }

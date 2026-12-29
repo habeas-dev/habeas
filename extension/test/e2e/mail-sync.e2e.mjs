@@ -46,6 +46,13 @@ try {
   }, [sink, D1]);
   check('the first computer leaves its mail setup and its index in the archive on its own', await until(() => mailFile() && Object.entries(disk).some(([p, v]) => p.includes('/_config/') && v.includes('ana@example.test'))), Object.keys(disk).join());
 
+  // Updating to the version that shares the index: it is already there and nothing changes it, only the start-up.
+  await new Promise((r) => setTimeout(r, 1500));
+  await A.page.evaluate(() => chrome.storage.local.remove('habeas:mail-index-synced')); delete disk[mailFile()[0]];
+  const cdp = await A.context.newCDPSession(A.page); await cdp.send('ServiceWorker.enable'); await cdp.send('ServiceWorker.stopAllWorkers');
+  await A.page.evaluate(() => { chrome.runtime.sendMessage({ type: 'habeas:wake-up' }).catch(() => {}); }); // any message starts it again
+  check('an index found before this version is shared on start-up, without searching again', await until(mailFile));
+
   await B.page.evaluate((sink) => chrome.storage.local.set({ 'habeas:store': { backend: 'webdav', sinkId: 'nube' }, 'habeas:config': { version: 1, datasources: [], sinks: [sink], routes: [] } }), sink);
   const p = B.page; p.setDefaultTimeout(10000);
   await p.reload(); await p.click('.onav [data-nav="mail"]');
