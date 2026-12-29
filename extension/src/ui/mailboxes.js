@@ -1,16 +1,17 @@
 // Settings → Mailboxes (EMAIL-SOURCE.md): connect a webmail as a COLLECTION, find invoices in it, confirm the
 // providers detection proposes (sender + subject templates), name their contracts, and assign the invoices
-// whose contract is unclear. Everything here is local: the index never leaves the browser, and the mail itself
-// is never copied — only read in the user's own Gmail tab.
+// whose contract is unclear. The setup (mailboxes, ignored senders, sources) and the index
+// travel only through the user's own archive to their other computers (lib/mailsync.js, lib/mailindex.js). The mail itself is never copied — only read in the user's own Gmail tab.
 import { chrome } from '../lib/ext.js';
 import { getConfig, saveConfig, upsert } from '../lib/config.js';
 import { getAdapters, saveSource } from '../adapters/index.js';
 import { requestCapturePermissions, registerCapture, unregisterCapture } from '../lib/capture.js';
-import { collectionDef, COLLECTION_DEFS, unionIndex } from '../lib/mailbox.js';
+import { collectionDef, COLLECTION_DEFS, unionIndex, mergeDerivedDs } from '../lib/mailbox.js';
+import { activateBox, removeBox } from '../lib/mailsync.js';
 import { getIndex, saveIndex, ruleMatches } from '../lib/collection.js';
 import { proposals, ruleFromChoice, driftTemplates, nativeDomains } from '../lib/mailrules.js';
 import { discoverContracts, applyContracts, assignEntry } from '../lib/contracts.js';
-import { derivedSource, isDerived, contractSelection } from '../lib/derived.js';
+import { derivedSource, isDerived } from '../lib/derived.js';
 import { t } from '../lib/i18n.js';
 import { PROGRESS_KEY, progressMessage, searchOutcome } from '../lib/mailprogress.js';
 import { esc } from '../lib/esc.js';
@@ -22,6 +23,12 @@ const CATS = ['utility', 'energy', 'water', 'telecom', 'insurance', 'subscriptio
 const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'provider';
 const fmtDate = (iso) => { try { return new Date(iso).toLocaleString(); } catch (e) { return iso; } };
 
+// Opening the screen: what this browser has, at once; then again if the user's other computers have something newer.
+export async function openMailboxes(root) {
+  await renderMailboxes(root);
+  const r = await chrome.runtime.sendMessage({ type: 'habeas:mail-pull' }).catch(() => null);
+  if (r && r.changed && !root.contains(document.activeElement)) await renderMailboxes(root);
+}
 export async function renderMailboxes(root) {
   if (!root) return;
   watchMailProgress(root);
@@ -34,9 +41,10 @@ export async function renderMailboxes(root) {
   const boxes = cols.map((c) => {
     const def = collectionDef(c.def);
     const who = c.account ? esc(c.account) : `<span class="muted">${esc(t('mail_waiting_tab', [def ? def.name : c.def]))}</span>`;
-    const stat = c.lastScan ? esc(t('mail_box_status', [String(c.entries || 0), fmtDate(c.lastScan)])) : esc(t('mail_box_never'));
+    const waits = c.enabled === false; // came from another computer: this browser has not given its permission yet
+    const stat = waits ? esc(t('mail_box_elsewhere')) : c.lastScan ? esc(t('mail_box_status', [String(c.entries || 0), fmtDate(c.lastScan)])) : esc(t('mail_box_never'));
     return `<div class="mbox" data-col="${esc(c.id)}"><div><b>${esc(def ? def.name : c.def)}</b> · ${who}<div class="muted">${stat}</div><div class="mprog" data-mprog="${esc(c.id)}" aria-live="polite"></div></div>
-      <div class="dest-actions"><button class="primary" data-mail-index="${esc(c.id)}">${esc(t('mail_find_invoices'))}</button><button data-mail-remove="${esc(c.id)}">${esc(t('remove'))}</button></div></div>`;
+      <div class="dest-actions">${waits ? `<button class="primary" data-mail-activate="${esc(c.id)}">${esc(t('mail_activate'))}</button>` : `<button class="primary" data-mail-index="${esc(c.id)}">${esc(t('mail_find_invoices'))}</button>`}<button data-mail-remove="${esc(c.id)}">${esc(t('remove'))}</button></div></div>`;
   }).join('');
   const connect = Object.values(COLLECTION_DEFS).filter((d) => !cols.some((c) => c.def === d.id))
     .map((d) => `<button class="primary" data-mail-connect="${esc(d.id)}">${esc(t('mail_connect', [d.name]))}</button>`).join(' ');
@@ -78,21 +86,20 @@ export async function renderMailboxes(root) {
 
   const rerender = () => renderMailboxes(root);
   const all = root.querySelector('[data-prop-all]'); if (all) all.onclick = () => { SHOW_ALL = true; rerender(); };
-  root.querySelectorAll('[data-mail-connect]').forEach((b) => { b.onclick = async () => {
-    const def = collectionDef(b.dataset.mailConnect);
+  const turnOn = async (def, id) => {
     if (!(await requestCapturePermissions(def))) return; // user gesture: the host permission for the webmail
     await registerCapture(def);
-    const c2 = await getConfig();
-    c2.collections = [...(c2.collections || []), { id: def.id + '-' + Math.random().toString(36).slice(2, 7), def: def.id, enabled: true }];
-    await saveConfig(c2);
+    await saveConfig(activateBox(await getConfig(), { id, def: def.id }));
     rerender();
-  }; });
+  };
+  root.querySelectorAll('[data-mail-connect]').forEach((b) => { b.onclick = () => turnOn(collectionDef(b.dataset.mailConnect)); });
+  root.querySelectorAll('[data-mail-activate]').forEach((b) => { b.onclick = () => turnOn(collectionDef(cols.find((c) => c.id === b.dataset.mailActivate).def), b.dataset.mailActivate); });
   root.querySelectorAll('[data-mail-remove]').forEach((b) => { b.onclick = async () => {
-    const c2 = await getConfig();
-    const col = (c2.collections || []).find((c) => c.id === b.dataset.mailRemove);
-    c2.collections = (c2.collections || []).filter((c) => c.id !== b.dataset.mailRemove);
+    const before = await getConfig();
+    const col = (before.collections || []).find((c) => c.id === b.dataset.mailRemove);
+    const c2 = removeBox(before, b.dataset.mailRemove);
     await saveConfig(c2);
-    if (col && !c2.collections.some((c) => c.def === col.def)) await unregisterCapture(col.def);
+    if (col && !c2.collections.some((c) => c.def === col.def && c.enabled !== false)) await unregisterCapture(col.def);
     await chrome.storage.local.remove('habeas:collection:' + b.dataset.mailRemove); // the local index only; the mail is untouched
     rerender();
   }; });
@@ -167,12 +174,9 @@ async function createDerivedDs(adapter) {
   const idxs = {}; const mine = [];
   for (const c of cols) { idxs[c.id] = await getIndex(c.id); for (const e of Object.values(idxs[c.id])) if (e && !e.gone && ruleMatches(adapter.rule, e)) mine.push(e); }
   const found = discoverContracts(mine);
-  for (const c of cols) await saveIndex(c.id, applyContracts(idxs[c.id], found));
-  const contracts = found.contracts.map((c) => ({ id: c.id, label: c.label, aliases: c.aliases, ...(c.lineage ? { lineage: c.lineage } : {}) }));
-  await upsert('datasources', {
-    id: adapter.id, adapter: adapter.id, enabled: true, contracts,
-    ...contractSelection(contracts),
-  });
+  const { ds, assign } = mergeDerivedDs((cfg.datasources || []).find((d) => d.id === adapter.id), adapter, found);
+  for (const c of cols) await saveIndex(c.id, applyContracts(idxs[c.id], { assign }));
+  await upsert('datasources', ds);
   await chrome.runtime.sendMessage({ type: 'habeas:derived-refresh' }).catch(() => null);
 }
 

@@ -32,6 +32,7 @@
     "e2e:fakestripe": "xvfb-run -a node extension/test/e2e/fakestripe.e2e.mjs",
     "e2e:entrycard": "xvfb-run -a node extension/test/e2e/entry-card.e2e.mjs",
     "e2e:archive": "xvfb-run -a node extension/test/e2e/archive-switch.e2e.mjs",
+    "e2e:mailsync": "xvfb-run -a node extension/test/e2e/mail-sync.e2e.mjs",
     "e2e:firefox": "node extension/test/e2e/firefox-query.e2e.mjs",
     "e2e": "xvfb-run -a bash -c 'node extension/test/e2e/e2e.test.mjs && node extension/test/e2e/author-flow.mjs && node extension/test/e2e/author-flow-complex.mjs && node extension/test/e2e/mixed-auth.mjs && node extension/test/e2e/marketplace-live.mjs'",
     "lint": "web-ext lint --source-dir extension",

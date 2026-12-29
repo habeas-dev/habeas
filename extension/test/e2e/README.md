@@ -99,3 +99,6 @@ extension page, so the test copy of the extension opens the one used for seeding
 
 `npm run e2e:archive` changes source in the Archive while another one is still loading: nothing may be shown, sent or
 filed under the wrong source. `E2E_HEADLESS` and `E2E_CHROMIUM` work as above.
+
+`npm run e2e:mailsync` runs two browsers over one shared archive: the mailboxes, sources, ignored senders and index set
+up in the first must be there in the second. `E2E_HEADLESS` and `E2E_CHROMIUM` work as above.

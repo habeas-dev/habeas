@@ -118,7 +118,7 @@ export function applyContracts(index, discovery) {
 
 // A manual assignment from the "to assign" tray: it sticks (contractBy: 'user'), and the contract learns the
 // tokens of that invoice no other contract has, so the next similar invoice is assigned by itself.
-export function assignEntry(index, contracts, entryId, contractId) {
+export function assignEntry(index, contracts, entryId, contractId, at = new Date().toISOString()) {
   const e = index[entryId];
   if (!e) return { index, contracts };
   const others = new Set();
@@ -126,7 +126,7 @@ export function assignEntry(index, contracts, entryId, contractId) {
   for (const c of contracts) if (c.id !== contractId) for (const a of c.aliases || []) others.add(a);
   const learned = [...tokensOf(e)].filter((t) => !others.has(t));
   const cs = contracts.map((c) => (c.id === contractId ? { ...c, aliases: [...new Set([...(c.aliases || []), ...learned])] } : c));
-  return { index: { ...index, [entryId]: { ...e, contract: contractId, contractBy: 'user' } }, contracts: cs };
+  return { index: { ...index, [entryId]: { ...e, contract: contractId, contractBy: 'user', contractAt: at } }, contracts: cs };
 }
 
 // Assign by learned aliases: an unassigned entry carrying exactly one contract's alias goes to that contract.

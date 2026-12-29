@@ -4288,6 +4288,12 @@
   "mail_box_never": {
     "message": "Aún sin buscar."
   },
+  "mail_box_elsewhere": {
+    "message": "Conectado en otro ordenador. Actívalo aquí para buscar desde este navegador."
+  },
+  "mail_activate": {
+    "message": "Activar en este ordenador"
+  },
   "mail_find_invoices": {
     "message": "Buscar facturas en el correo"
   },

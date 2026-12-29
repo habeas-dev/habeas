@@ -9,6 +9,7 @@ import { loadAuth, hasAuth, capturePathAllowed, mergeCapture } from './lib/auths
 import { pushDiag, recordingNet, pushReqCtx, redactReqVal as rcRedactVal } from './lib/diag.js';
 import { deliveredSet, markDelivered, appendLog, rememberDocMeta, getLog } from './lib/state.js';
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
+import { syncMailIndex } from './lib/mailindex.js';
 import { syncVaultIfUnlocked } from './lib/secretsync.js';
 import { listInventory, listGroups, artifactKinds, fetchArtifact, documentExt } from './runtime/inventory.js';
 import { resolveSiteFetch, ensureSiteFetch, recoverSession, clearSiteCookies, siteOrigins, withBrandHost, findSiteTab, siteTabs, foregroundTab } from './lib/pagefetch.js';
@@ -103,7 +104,7 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
   // Cross-device config: adopt a NEWER config snapshot from the (cloud-backed) canonical store, so this machine
   // picks up the account/output/schedule settings + destinations configured elsewhere. Best-effort; the cascade
   // below (capture/schedule re-arm on the resulting config change) applies the merged config.
-  applyStoredConfigIfNewer().catch(() => {});
+  applyStoredConfigIfNewer().then(() => pullNewMailIndexes()).catch(() => {});
   // One-time: encrypt any pairing-token headers left plaintext in config by older versions.
   migrateSinkHeaders().catch(() => {});
   // A run marked in-flight that nobody closed means the background was taken away underneath it — Firefox
@@ -124,6 +125,29 @@ import { serialized, readyGateBlocks, autoDebounced, retainAutoDebounce, autoBac
 // Re-sync the webRequest capture filter + the schedule alarms when the config changes.
 let __snapTimer = 0;
 function scheduleConfigSnapshot() { try { clearTimeout(__snapTimer); } catch (e) {} __snapTimer = setTimeout(() => { writeSnapshotIfChanged().catch(() => {}); }, 3000); }
+// The mailboxes' indexes travel the same way (lib/mailindex.js), one after another. A mailbox being searched is left
+// alone: its search shares the result when it ends.
+let mailSync = Promise.resolve(false);
+function syncMailIndexes({ pull = false, only = null } = {}) {
+  mailSync = mailSync.catch(() => false).then(async () => {
+    let changed = false;
+    for (const c of (await getConfig()).collections || []) {
+      if (!c || (only && !only.includes(c.id)) || collectionRuns.has(c.id)) continue;
+      const r = await syncMailIndex(c.id, { pull }).catch(() => null);
+      if (r && r.changed) changed = true;
+    }
+    return changed;
+  });
+  return mailSync;
+}
+// Mailboxes just received from another computer: fetch what was already found there.
+async function pullNewMailIndexes() {
+  const only = [];
+  for (const c of (await getConfig()).collections || []) if (c && c.account && !c.lastScan) only.push(c.id);
+  if (only.length) await syncMailIndexes({ pull: true, only });
+}
+let __mailTimer = 0;
+function scheduleMailSync() { try { clearTimeout(__mailTimer); } catch (e) {} __mailTimer = setTimeout(() => { syncMailIndexes().catch(() => {}); }, 5000); }
 let __vaultTimer = 0;
 // A local secret changed → if the portable vault is unlocked this session, re-encrypt + re-upload it (debounced),
 // so a credential added/updated on this device reaches the others. No-op when the vault is locked/disabled.
@@ -131,7 +155,9 @@ function scheduleVaultSync() { try { clearTimeout(__vaultTimer); } catch (e) {} 
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'local' && (ch['habeas:config'] || ch['habeas:sources'])) { syncWebRequestCapture(); syncLoginErrorWatch(); }
   if (area === 'local' && ch['habeas:config']) { syncSchedules().catch(() => {}); scheduleConfigSnapshot(); } // push the change to the store for other devices (debounced; writeSnapshotIfChanged skips the apply echo)
+  else if (area === 'local' && ch['habeas:sources']) scheduleConfigSnapshot(); // a mail source's rule changed: it travels too (skipped when nothing shared did)
   if (area === 'local' && ch['habeas:secrets']) scheduleVaultSync();
+  if (area === 'local' && Object.keys(ch).some((k) => k.startsWith('habeas:collection:'))) scheduleMailSync();
   if (area === 'local' && ch['habeas:learn']) { syncLearnAssetCapture().catch(() => {}); syncLearnBadge().catch(() => {}); }
 });
 // The download planner: chrome.alarms wakes the SW at each schedule's fire time (a browser that was closed
@@ -638,6 +664,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (def ? syncWebRequestCapture().then(() => browserRefreshSession(def, { trace: logSessionTrace(def) })) : Promise.resolve(false)).then((ok) => sendResponse({ ok: !!ok }), () => sendResponse({ ok: false }));
     return true;
   }
+  if (msg.type === 'habeas:mail-pull') { // the Mailboxes screen opened: is there news from the user's other computers?
+    (async () => { const c = await applyStoredConfigIfNewer().catch(() => false); return (await syncMailIndexes({ pull: true })) || c; })().then((changed) => sendResponse({ ok: true, changed }), () => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg.type === 'habeas:derived-refresh') { // a derived source was created/changed: list it from the index now
     refreshDerivedNow().then((r) => sendResponse({ ok: true, derived: r }), (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true;
@@ -783,6 +813,7 @@ function collectionDeps(cfg, adapters, extra = {}) {
 async function indexCollectionNow(id, { user = false } = {}) {
   if (collectionRuns.has(id)) return collectionRuns.get(id);
   const job = (async () => {
+    await syncMailIndex(id, { pull: true }).catch(() => {}); // what the user's other computers already found, first
     const [cfg, adapters] = await Promise.all([getConfig(), getAdapters()]);
     const col = (cfg.collections || []).find((c) => c.id === id);
     if (!col) return { status: 'unknown' };
@@ -801,6 +832,7 @@ async function indexCollectionNow(id, { user = false } = {}) {
       throw e;
     }
     finally { await chrome.storage.local.remove(PROGRESS_KEY).catch(() => {}); }
+    await syncMailIndex(id).catch(() => {}); // and now what this search found, to them
     await logDerivedErrors(res.derived);
     const added = (res.derived || []).reduce((n, d) => n + (d.new || 0), 0);
     await appendLog({ kind: 'collection', datasource: id, status: res.status === 'ok' ? 'ok' : res.status, count: res.added || 0, derivedNew: added, user });

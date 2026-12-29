@@ -165,6 +165,18 @@ export function makeShardedStore(prim) {
   async function getSecrets() { try { return await prim.readShard(SECRETS_ID, SECRETS_SHARD); } catch (e) { return null; } }
   async function putSecrets(blob) { try { await prim.writeShard(SECRETS_ID, SECRETS_SHARD, blob); return true; } catch (e) { return false; } }
 
+  // The index of each of the user's mailboxes (lib/mailindex.js), a reserved blob per account. Unlike the two above, a
+  // failure is not passed off as "nothing there": whoever reads it writes it back, and would lose the other devices'
+  // share. null = not there; throws = cannot tell.
+  const MAIL_ID = '_mail';
+  async function getMail(name) {
+    if (!(await prim.listShardNames(MAIL_ID, true)).includes(name)) return null;
+    const j = await prim.readShard(MAIL_ID, name);
+    if (!j) throw new Error('the shared mail index is there but could not be read');
+    return j;
+  }
+  const putMail = (name, obj) => prim.writeShard(MAIL_ID, name, obj);
+
   async function clearSource(id) { await prim.removeSource(id).catch(() => {}); await prim.removeLegacy(id).catch(() => {}); }
 
   // Cheap presence hint for the "Load from store" badge — an existence probe, never a stored count: any shard
@@ -176,7 +188,7 @@ export function makeShardedStore(prim) {
     return !!(legacy && legacy.items && Object.keys(legacy.items).length);
   }
 
-  return { loadSource, loadRange, saveSource, appendItems, listSources, clearSource, hasItems, getConfig, putConfig, getSecrets, putSecrets };
+  return { loadSource, loadRange, saveSource, appendItems, listSources, clearSource, hasItems, getConfig, putConfig, getSecrets, putSecrets, getMail, putMail };
 }
 
 // Adapt a PATH-based backend (folder/dropbox/webdav/s3) to the semantic shard ops. The backend supplies plain

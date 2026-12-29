@@ -8,7 +8,7 @@ import yahoo from '../adapters/collections/yahoo.js';
 import icloud from '../adapters/collections/icloud.js';
 import { checkHosts } from '../adapters/validate.js';
 import { indexCollection, resolveAccount, collectionNet, getIndex, saveIndex, hasSession } from './collection.js';
-import { isDerived, healDerivedLabels } from './derived.js';
+import { isDerived, healDerivedLabels, contractSelection } from './derived.js';
 import { ruleMatches } from './collection.js';
 import { discoverContracts, applyContracts, assignByAliases } from './contracts.js';
 import { isDateLike } from './extract.js';
@@ -113,6 +113,14 @@ export function mergeContracts(known, found) {
   return { contracts: out, idMap };
 }
 
+// The datasource of a source confirmed from the mail. One that already exists under that id (made on another computer)
+// keeps the contracts the user named there. Returns { ds, assign } — the assignments, by the ids that stay.
+export function mergeDerivedDs(existing, adapter, found) {
+  const { contracts, idMap } = mergeContracts((existing && existing.contracts) || [], found.contracts);
+  const assign = {}; for (const [id, c] of Object.entries(found.assign || {})) assign[id] = idMap[c] || c;
+  return { ds: { ...(existing || {}), id: adapter.id, adapter: adapter.id, enabled: true, contracts, ...contractSelection(contracts) }, assign };
+}
+
 // Contracts that carry the same name are one contract: the user naming several alike is how they say so (an
 // earlier build made one contract per invoice of a single account). The first keeps its id — it is the one in the
 // account selection — and learns the others' aliases. Returns { contracts, moved: { goneId: keptId } }.
@@ -125,6 +133,7 @@ export function collapseSameName(contracts) {
     moved[c.id] = kept.id;
     kept.aliases = [...new Set([...(kept.aliases || []), c.id, ...(c.aliases || [])])];
     if (c.lineage) kept.lineage = [...new Set([...(kept.lineage || []), ...c.lineage])];
+    if (c.kept) kept.kept = true;
   }
   return { contracts: out, moved };
 }
@@ -149,8 +158,10 @@ export async function updateContracts(deps) {
     const supported = (k) => found.contracts.some((f) => f.id === k.id || (f.aliases || []).includes(k.id) || (f.lineage || []).includes(k.id));
     const named = (k) => k.label && k.label !== k.id && !String(k.label).endsWith(' ' + k.id);
     const userFiled = new Set(mine.filter((e) => e.contractBy === 'user' && e.contract).map((e) => e.contract));
-    const stale = (k) => isDateLike(k.id) || (!supported(k) && !named(k) && !userFiled.has(k.id));
-    const known = (ds.contracts || []).filter((k) => !stale(k));
+    const stale = (k) => isDateLike(k.id) || (!k.kept && !supported(k) && !named(k) && !userFiled.has(k.id));
+    // `kept`: the user filed an invoice under it. Written on the contract, which travels to their other computers —
+    // the filing itself stays in this one's index, and there the contract would look unsupported and be dropped.
+    const known = (ds.contracts || []).filter((k) => !stale(k)).map((k) => (userFiled.has(k.id) && !k.kept ? { ...k, kept: true } : k));
     const dropped = new Set((ds.contracts || []).filter(stale).map((k) => k.id));
     if (dropped.size) for (const c of cols) for (const [id, e] of Object.entries(idxs[c.id])) if (e && dropped.has(e.contract) && e.contractBy !== 'user') { const { contract, ...rest } = e; idxs[c.id] = { ...idxs[c.id], [id]: rest }; }
     const merged = mergeContracts(known, found.contracts);

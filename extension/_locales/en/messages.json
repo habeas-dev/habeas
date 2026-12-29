@@ -4288,6 +4288,12 @@
   "mail_box_never": {
     "message": "Not searched yet."
   },
+  "mail_box_elsewhere": {
+    "message": "Connected on another computer. Activate it here to search it from this browser."
+  },
+  "mail_activate": {
+    "message": "Activate on this computer"
+  },
   "mail_find_invoices": {
     "message": "Find invoices in my email"
   },

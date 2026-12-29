@@ -262,6 +262,15 @@ case, that is one record per message.
 - **Queries the index must answer without opening the mailbox.** For example: "how many invoices
   from provider X in the last year, and their amounts", or "what did contract Y cost".
 
+### 4.1 Between the user's computers (2026-12-29)
+
+With the archive in a shared destination, the mail setup travels with it: the connected mailboxes with their address,
+the ignored senders and the derived sources (`lib/mailsync.js`, inside the config snapshot), and each mailbox's index
+together with the date of its last search (`lib/mailindex.js`, one file per account under `_mail/`). The date never
+travels without the index: it says how far back a search may skip. Merges only add; a shared index that cannot be read
+is never written over. The session and the browser permission stay on each device, so a mailbox arrives waiting to be
+activated. Removing a mailbox removes it from that device only.
+
 ## 5. Message identity
 
 **Primary.** The `Message-ID` header, normalized: angle brackets kept, surrounding whitespace trimmed.

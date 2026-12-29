@@ -44,7 +44,7 @@ export function entriesFromMessages(messages, mailbox, opts = {}) {
 const prune = (o) => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
 
 // Fields that record a USER decision about an entry; a rescan never overwrites them.
-const USER_KEYS = ['contract', 'contractBy', 'dismissed'];
+const USER_KEYS = ['contract', 'contractBy', 'contractAt', 'dismissed'];
 
 // Merge a scan into the index. Adopt, never clobber (the store's rule): entries are added or updated, never
 // removed. An entry the scan did not see is marked `gone` ONLY when the scan was complete and its window
@@ -59,6 +59,7 @@ export function mergeIndex(index, fresh, scan = {}) {
     if (!old) { out[e.id] = { ...e }; added++; continue; }
     const m = { ...old, ...e };
     for (const k of USER_KEYS) if (old[k] !== undefined) m[k] = old[k];
+    if (old.gone) m.seenAt = scan.at || new Date().toISOString(); // back after being gone: newer than another device's `gone`
     delete m.gone; delete m.goneAt;
     out[e.id] = m; updated++;
   }
@@ -356,7 +357,7 @@ export function withSessionHost(def, ctx) {
 }
 function windowDays(w) { const m = /^(\d+)\s*([dmy])$/.exec(String(w).trim()); if (!m) return 1095; return +m[1] * (m[2] === 'd' ? 1 : m[2] === 'm' ? 30 : 365); }
 
-// ── Storage: one index per collection in storage.local (local to this browser; never synced, never sent).
+// ── Storage: one index per collection in storage.local. Its copy in the user's shared archive: lib/mailindex.js.
 const KEY = (id) => 'habeas:collection:' + id;
 // The stored indexes of mailboxes no longer in the config (removed, or lost): dead weight against the quota.
 export function orphanIndexKeys(keys, collections) {

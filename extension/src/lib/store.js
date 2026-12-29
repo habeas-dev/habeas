@@ -87,6 +87,10 @@ export async function listSources() { try { return await (await backendFor()).li
 // setup — datasources' account/output/schedule settings, sinks WITHOUT secrets, routes — to another machine). Not
 // every backend implements it (best-effort); secrets never go here (they live in the encrypted, device-local store).
 export async function putConfigSnapshot(snapshot) { try { const b = await backendFor(); return typeof b.putConfig === 'function' ? await b.putConfig(snapshot) : false; } catch (e) { return false; } }
+// The shared index of one of the user's mailboxes. undefined: this archive is not shared (local, or a backend that cannot
+// hold it); null: nothing there yet. Throws when it cannot tell — see sharded.js#getMail.
+export async function getMailIndex(name) { const b = await backendFor(); return typeof b.getMail === 'function' ? b.getMail(name) : undefined; }
+export async function putMailIndex(name, obj) { const b = await backendFor(); await b.putMail(name, obj); }
 export async function getConfigSnapshot() { try { const b = await backendFor(); return typeof b.getConfig === 'function' ? await b.getConfig() : null; } catch (e) { return null; } }
 // The portable, passphrase-ENCRYPTED secrets vault (secretsync.js) — a reserved blob beside the config snapshot.
 // Only ciphertext is ever stored; safe even on a cloud backend (useless without the user's passphrase).
