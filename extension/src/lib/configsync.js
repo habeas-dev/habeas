@@ -14,7 +14,7 @@
 // remote in before writing). Deletions are therefore intentionally NOT propagated by sync — losing another
 // device's data is never an accident; removing something is always an explicit, device-local action.
 import { chrome } from './ext.js';
-import { getConfig, saveConfig } from './config.js';
+import { getConfig, saveConfig, isRemoved } from './config.js';
 import { getConfigSnapshot, putConfigSnapshot } from './store.js';
 import { getAdapters, getStoredSources, saveSource } from '../adapters/index.js';
 import { mailPart, mergeMail, sameMail, adoptMail } from './mailsync.js';
@@ -58,6 +58,12 @@ function addMissingById(localArr, snapArr) {
 }
 export function unionSnapshot(local, snap) {
   return { ...local, datasources: addMissingById(local.datasources, snap.datasources), sinks: addMissingById(local.sinks, snap.sinks), routes: addMissingById(local.routes, snap.routes) };
+}
+
+// The shared copy without what the user removed from this device: it stays there for their other computers.
+function notRemoved(local, snap) {
+  const left = (k) => (snap[k] || []).filter((x) => !isRemoved(local, k, x.id));
+  return { ...snap, datasources: left('datasources'), sinks: left('sinks'), routes: left('routes') };
 }
 
 export function mergeSnapshot(local, snap) {
@@ -111,14 +117,14 @@ async function applySnapshot(snap) {
   // snapshot, which used to strand it from its peers permanently.
   const before = await sigOf(local), boxes = JSON.stringify(local.collections || []);
   if (snap.savedAt <= (st.at || 0)) {
-    const grown = await takeMail(unionSnapshot(local, snap), snap.mail);
+    const grown = await takeMail(unionSnapshot(local, notRemoved(local, snap)), snap.mail);
     if ((await sigOf(grown)) === before && JSON.stringify(grown.collections || []) === boxes) return false;
     await saveConfig(grown);
     await setSyncState({ sig: await sigOf(grown) }); // keep `at`: we did NOT adopt the snapshot wholesale
     installMissingSources(grown).catch(() => {});
     return true;
   }
-  const merged = await takeMail(mergeSnapshot(local, snap), snap.mail);
+  const merged = await takeMail(mergeSnapshot(local, notRemoved(local, snap)), snap.mail);
   await saveConfig(merged);
   // Record what we applied AND its signature, so the saveConfig above (its own storage change) isn't mistaken for a
   // user edit and echoed straight back to the store (which would ping-pong savedAt between devices).
@@ -143,7 +149,7 @@ export async function writeSnapshotIfChanged(cfg, nowMs) {
   // Only the three synced lists come from the merge (and the mail setup, by its own rules); everything else
   // (schedules, each mailbox's state…) is this device's own and stays as it is. Spreading the REMOTE snapshot as the base dropped all of it on the next save.
   let remote = null;
-  const adopt = (base) => { if (!remote) return base; const m = mergeSnapshot(remote, base); return { ...base, datasources: m.datasources, sinks: m.sinks, routes: m.routes }; };
+  const adopt = (base, shared = remote && notRemoved(base, remote)) => { if (!remote) return base; const m = mergeSnapshot(shared, base); return { ...base, datasources: m.datasources, sinks: m.sinks, routes: m.routes }; };
   try {
     const r = await getConfigSnapshot(); // adopt what's already there so a smaller local view can't clobber it
     if (r && (r.datasources || r.sinks || r.routes)) remote = r;
@@ -151,8 +157,9 @@ export async function writeSnapshotIfChanged(cfg, nowMs) {
   let toWrite = adopt(c);
   if (remote) toWrite = await takeMail(toWrite, remote.mail);
   const mail = mergeMail(remote && remote.mail, await mailOf(toWrite));
-  const pushedSig = await sigOf(toWrite); // what the store now holds
-  const ok = await putConfigSnapshot(buildSnapshot(toWrite, at, mail));
+  const shared = adopt(c, remote); // the store keeps what was only removed from this device
+  const pushedSig = await sigOf(shared); // what the store now holds
+  const ok = await putConfigSnapshot(buildSnapshot(shared, at, mail));
   if (!ok) return false;
   // The store calls above take seconds. Anything saved locally meanwhile (a search storing each source's contracts)
   // is newer than `c`: adopt the remote into THAT, never save `c`'s stale copy back over it. The newer save has

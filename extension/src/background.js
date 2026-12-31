@@ -53,7 +53,7 @@ import { PROGRESS_KEY } from './lib/mailprogress.js';
 import { registrableDomain } from './adapters/validate.js';
 import { isDerived, healDerivedLabels, upgradeDerived } from './lib/derived.js';
 import { isMailRecord, fetchFromMailbox } from './lib/mailfetch.js';
-import { listSourceInto } from './runtime/lister.js';
+import { listSourceInto, storedOf } from './runtime/lister.js';
 import { pdfInfo } from './lib/extract.js';
 import { validateProposal, validateSink, originHost, enabledSources, sinkIdForOrigin, sanitizeQuery, QUERY_FEATURES, needsDetailsConsent } from './lib/exthooks.js';
 import { getGrant, grantsForOrigin, grantUsableBy, touchGrant, revokeGrant, updateGrant } from './lib/grants.js';
@@ -807,6 +807,7 @@ function collectionDeps(cfg, adapters, extra = {}) {
     refreshSession: (def) => browserRefreshSession(def, { trace: logSessionTrace(def) }), // stale/missing webmail headers → a background tab gets new ones
     readPdf: (bytes) => pdfInfo(bytes), // the file is fetched by the collection layer, read here in memory, then dropped
     listInto: (adapter, opts) => listSourceInto(adapter, opts),
+    readStored: (ds, adapter) => storedOf(ds, adapter),
     saveDs: (dsId, patch) => persistDsPatch(dsId, patch),
     saveCollection: async (col) => { const c2 = await getConfig(); c2.collections = (c2.collections || []).map((x) => (x.id === col.id ? { ...x, ...col } : x)); await saveConfig(c2); },
     ...extra,

@@ -93,17 +93,29 @@ export function derivedSources(cfg, adapters) {
   return ((cfg && cfg.datasources) || []).filter((d) => d && d.enabled && isDerived(adapters[d.adapter])).map((ds) => ({ ds, adapter: adapters[ds.adapter] }));
 }
 
-// List every enabled derived source from the union of the indexes into the canonical store.
+// Up to `cap` of `fn(item)` at once, begun now; → one promise per item, in order, that never rejects (null instead).
+function readAhead(items, cap, fn) {
+  let free = cap; const waiting = [];
+  const turn = () => (free > 0 ? (free--, Promise.resolve()) : new Promise((go) => waiting.push(go)));
+  const done = () => { const next = waiting.shift(); if (next) next(); else free++; };
+  return items.map((x) => turn().then(() => fn(x)).catch(() => null).finally(done));
+}
+
+// List every enabled derived source from the union of the indexes into the canonical store. What the archive already
+// has of each (deps.readStored) is read ahead, several at once: in a cloud that wait was most of a search. They are
+// still listed and written one at a time, since both the archive and the config are read, merged and written.
 export async function refreshDerived(deps) {
   healDerivedLabels(deps.cfg); // in memory: a source saved by a broken build still lists (startup persists the repair)
   const derived = derivedSources(deps.cfg, deps.adapters);
   if (!derived.length) return [];
   const idx = await unionIndex(deps.cfg.collections, deps.getIdx || getIndex);
   const out = [], now = (deps.clock || {}).now || Date.now;
-  for (const { ds, adapter } of derived) {
+  const ahead = deps.readStored ? readAhead(derived, 4, ({ ds, adapter }) => deps.readStored(ds, adapter)) : [];
+  for (const [i, { ds, adapter }] of derived.entries()) {
     const t0 = now();
     try {
-      const r = await deps.listInto(adapter, { ds, auth: {}, net: collectionNet(idx, adapter.rule, ds.contracts || []) });
+      const stored = await ahead[i];
+      const r = await deps.listInto(adapter, { ds, auth: {}, net: collectionNet(idx, adapter.rule, ds.contracts || []), ...(stored ? { stored } : {}) });
       out.push({ ds: ds.id, listed: r.listed, new: r.new, accounts: r.accounts, ms: now() - t0 });
     } catch (e) { out.push({ ds: ds.id, error: (e && e.message) || String(e) }); }
   }
@@ -153,15 +165,15 @@ export function collapseSameName(contracts) {
 }
 
 // For every enabled derived source: rediscover its contracts over the union of the indexes, keep what the user
-// named or assigned, write the assignments back into each collection index, and persist the contract list on
-// the datasource. deps: cfg, adapters, getIdx, saveIdx, saveDs(dsId, patch).
+// named or assigned, write the assignments back into each collection index (once, and only if one changed: it is
+// large), and then persist the contract list on the datasource. deps: cfg, adapters, getIdx, saveIdx, saveDs(dsId, patch).
 export async function updateContracts(deps) {
   const derived = derivedSources(deps.cfg, deps.adapters);
   if (!derived.length) return [];
   const get = deps.getIdx || getIndex, save = deps.saveIdx || saveIndex;
   const cols = deps.cfg.collections || [];
-  const idxs = {}; for (const c of cols) idxs[c.id] = await get(c.id);
-  const out = [];
+  const idxs = {}, was = {}; for (const c of cols) was[c.id] = idxs[c.id] = await get(c.id);
+  const out = [], patches = [];
   for (const { ds, adapter } of derived) {
     const mine = []; for (const c of cols) for (const e of Object.values(idxs[c.id])) if (e && !e.gone && ruleMatches(adapter.rule, e)) mine.push(e);
     const found = discoverContracts(mine);
@@ -188,13 +200,14 @@ export async function updateContracts(deps) {
       let next = applyContracts(idxs[c.id], { assign });
       next = assignByAliases(next, contracts, (e) => ruleMatches(adapter.rule, e));
       idxs[c.id] = next;
-      await save(c.id, next);
     }
     const added = contracts.filter((k) => !(ds.contracts || []).some((o) => o.id === k.id));
-    if (deps.saveDs && (added.length || JSON.stringify(contracts) !== JSON.stringify(ds.contracts || []))) await deps.saveDs(ds.id, { contracts });
+    if (deps.saveDs && (added.length || JSON.stringify(contracts) !== JSON.stringify(ds.contracts || []))) patches.push([ds.id, { contracts }]);
     ds.contracts = contracts;
     out.push({ ds: ds.id, contracts: contracts.length, added: added.map((k) => k.id), ambiguous: found.ambiguous.length });
   }
+  for (const c of cols) if (Object.entries(idxs[c.id]).some(([id, e]) => e && e.contract !== (was[c.id][id] || {}).contract)) await save(c.id, idxs[c.id]);
+  for (const [id, patch] of patches) await deps.saveDs(id, patch);
   return out;
 }
 

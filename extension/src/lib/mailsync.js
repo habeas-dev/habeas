@@ -4,6 +4,7 @@
 // the session and the browser's permission — so a mailbox that arrives from another computer waits (`enabled: false`) for the user to activate it.
 // Everything here is pure, and only adds: nothing a device has is ever dropped because another one lacks it.
 import { isDerived, COLLECTION_HOST } from './derived.js';
+import { isRemoved } from './config.js';
 
 const boxKey = (c) => c.def + '|' + String(c.account || '').toLowerCase();
 const by = (f) => (a, b) => (f(a) < f(b) ? -1 : f(a) > f(b) ? 1 : 0);
@@ -59,7 +60,7 @@ export function adoptMail(cfg, stored, shared) {
   if (boxes.length || cfg.collections) out.collections = boxes;
   const dismissed = [...new Set([...(cfg.mailDismissed || []), ...m.dismissed])];
   if (dismissed.length || cfg.mailDismissed) out.mailDismissed = dismissed;
-  const sources = m.sources.filter((s) => { const had = mine.get(s.id); return !had || (isDerived(had) && String(s.version) > String(had.version)); });
+  const sources = m.sources.filter((s) => { if (isRemoved(cfg, 'datasources', s.id)) return false; const had = mine.get(s.id); return !had || (isDerived(had) && String(s.version) > String(had.version)); });
   return { cfg: out, sources };
 }
 

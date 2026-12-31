@@ -199,3 +199,47 @@ test('a save made during the wait still reaches the store on the next write', as
     setBackend({ async getConfig() { return SNAP; }, async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} });
   }
 });
+
+// What the user takes out of THIS device stays out of it, although the shared copy keeps it for the others.
+const { remove, upsert, noteRemoved } = await import('../src/lib/config.js');
+const full = () => ({ datasources: [{ id: 'a', enabled: true }, { id: 'b', enabled: true }], sinks: [{ id: 's', type: 'http' }], routes: [{ id: 'a->s', datasource: 'a', sink: 's', mode: 'auto' }] });
+const ids = (c) => [c.datasources, c.sinks, c.routes].map((l) => l.map((x) => x.id).join());
+test('an automatic delivery turned off, a source and a destination removed do not come back from the shared copy', async () => {
+  reset(); mem['habeas:config'] = full();
+  await writeSnapshotIfChanged(null, 1000);
+  await remove('routes', 'a->s'); await remove('datasources', 'b'); await remove('sinks', 's');
+  await writeSnapshotIfChanged(null, 2000);
+  assert.deepEqual(ids(cfgOf()), ['a', '', ''], 'after pushing');
+  assert.deepEqual(ids(SNAP), ['a,b', 's', 'a->s'], 'the other computers keep theirs');
+  await applyStoredConfigIfNewer();
+  assert.deepEqual(ids(cfgOf()), ['a', '', ''], 'after pulling the same copy');
+  SNAP = { ...SNAP, savedAt: 9000, datasources: [...SNAP.datasources, { id: 'c', enabled: true }] };
+  await applyStoredConfigIfNewer();
+  assert.deepEqual(ids(cfgOf()), ['a,c', '', ''], 'nor from a newer one, which still brings what is new');
+  assert.equal(await writeSnapshotIfChanged(null, 9500), false, 'and nothing is left to push');
+});
+test('adding again what was removed works, and it syncs as before', async () => {
+  reset(); mem['habeas:config'] = full();
+  await writeSnapshotIfChanged(null, 1000);
+  await remove('routes', 'a->s'); await writeSnapshotIfChanged(null, 2000);
+  await upsert('routes', { id: 'a->s', datasource: 'a', sink: 's', mode: 'auto' }); await writeSnapshotIfChanged(null, 3000);
+  assert.equal(ids(cfgOf())[2], 'a->s');
+  SNAP = { ...SNAP, savedAt: 9000, routes: [{ id: 'a->s', datasource: 'a', sink: 's', mode: 'manual' }] };
+  await applyStoredConfigIfNewer();
+  assert.equal(cfgOf().routes[0].mode, 'manual', 'an edit made elsewhere arrives');
+});
+test('removed while the shared copy is being written: it stays removed', async () => {
+  reset(); mem['habeas:config'] = full();
+  await writeSnapshotIfChanged(null, 1000);
+  mem['habeas:config'] = { ...full(), datasources: [{ id: 'a', enabled: true, groups: ['x'] }, { id: 'b', enabled: true }] };
+  setBackend({ async getConfig() { return SNAP; }, async putConfig(s) { SNAP = s; mem['habeas:config'] = structuredClone(mem['habeas:config']); await remove('datasources', 'b'); return true; } });
+  await writeSnapshotIfChanged(null, 2000);
+  setBackend({ async getConfig() { return SNAP; }, async putConfig(s) { SNAP = s; return true; }, async listSources() { return []; }, async loadSource() { return null; }, async saveSource() {} });
+  assert.deepEqual(ids(cfgOf())[0], 'a');
+  await writeSnapshotIfChanged(null, 3000);
+  assert.deepEqual(ids(cfgOf())[0], 'a');
+});
+test('noteRemoved: what went missing between two lists, forgetting what is back', () => {
+  const cfg = { datasources: [{ id: 'z' }, { id: 'amz@de' }], removed: { datasources: ['amz@de', 'old'] } };
+  assert.deepEqual(noteRemoved(cfg, 'datasources', [{ id: 'z' }, { id: 'amz@fr' }]).removed, { datasources: ['old', 'amz@fr'] });
+});

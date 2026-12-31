@@ -22,6 +22,12 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   sends its invoices without a file. The text of your messages is still never stored.
 - Creating again a source from your mail that already existed on another computer no longer replaces the names you gave
   to its contracts.
+- **What you turn off or remove stays that way.** With your archive in a shared destination, an automatic delivery you
+  turned off, or a source or destination you removed, came back by itself a few seconds later. Now it stays out of that
+  computer. Your other computers keep theirs until you remove it there too. If something came back, remove it again.
+
+### Changed
+- Searching a mailbox takes less time when you have several sources made from your mail and your archive is in the cloud.
 
 ## [0.11.5] — 2026-12-28
 

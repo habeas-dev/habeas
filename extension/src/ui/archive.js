@@ -9,7 +9,7 @@ import { accNoticeHtml, accountNoticeText } from './accnotice.js';
 import { isGroupVisible, applyPick, decidePending, accountOfRecord, accountName } from '../lib/accountlineage.js';
 import { chrome } from '../lib/ext.js';
 import { sinkLabel } from '../lib/sinklabel.js';
-import { getConfig, saveConfig } from '../lib/config.js';
+import { getConfig, saveConfig, noteRemoved } from '../lib/config.js';
 import { getAdapters } from '../adapters/index.js';
 import { listSources, getSource, getSourceCached, getStoreConfig } from '../lib/store.js';
 import { instrumentLabel, displayName, displayAmount, SIDE_DIR, sideKey, isInvestmentRec } from '../lib/recdisplay.js';
@@ -1157,7 +1157,9 @@ async function onPickCountry() {
   const current = instancesOf(cfg.datasources, entry.adapter.id).map((d) => d.brandDomain).filter(Boolean);
   const chosen = await pickCountry(entry.adapter.domains, current);
   if (chosen == null) return; // cancelled
-  cfg.datasources = reconcileInstances(cfg.datasources, entry.adapter, chosen);
+  const before = cfg.datasources;
+  cfg.datasources = reconcileInstances(before, entry.adapter, chosen);
+  noteRemoved(cfg, 'datasources', before);
   await saveConfig(cfg); CFG = cfg;
   await buildIndex();
   if (!INDEX.find((x) => x.base === CUR)) { CUR = null; renderIndex(); } // this instance's country was un-chosen

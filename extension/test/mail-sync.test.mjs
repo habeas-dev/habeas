@@ -13,7 +13,7 @@ globalThis.fetch = async () => { throw new Error('offline'); };
 const { applyStoredConfigIfNewer, writeSnapshotIfChanged } = await import('../src/lib/configsync.js');
 const { setBackend } = await import('../src/lib/store.js');
 const { derivedSource } = await import('../src/lib/derived.js');
-const { adoptBoxes, activateBox, removeBox } = await import('../src/lib/mailsync.js');
+const { adoptBoxes, adoptMail, activateBox, removeBox } = await import('../src/lib/mailsync.js');
 const { mergeDerivedDs, updateContracts } = await import('../src/lib/mailbox.js');
 
 let SNAP, writes;
@@ -153,4 +153,12 @@ test('a contract the user filed an invoice under on another computer is not drop
   assert.equal(there.length, 1);
   const here = await run(there, { m1: entry }); // this computer's index does not know who filed it
   assert.deepEqual(here.map((c) => c.id), ['C7']);
+});
+
+test('a mail source removed here is not installed again from the shared copy', () => {
+  const shared = { collections: [], dismissed: [], sources: [src()] };
+  const cfg = { datasources: [], removed: { datasources: ['mail-luz'] } };
+  assert.deepEqual(adoptMail(cfg, [], shared).sources, []);
+  assert.deepEqual(adoptMail({ datasources: [] }, [], shared).sources.map((s) => s.id), ['mail-luz']);
+  assert.deepEqual(adoptMail({ ...cfg, datasources: [{ id: 'mail-luz', adapter: 'mail-luz' }] }, [], shared).sources.map((s) => s.id), ['mail-luz'], 'unless it was created again');
 });

@@ -72,8 +72,9 @@ export async function launchHabeasWithFakeBank({ headless = false, bankPort = 0,
   const sources = stripeSource ? [source, stripeSource] : [source];
   const extDir = buildTestExtension();
   const context = await browserType.launchPersistentContext('', {
+    ...(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}), // a Chromium already on the machine
     ...contextOptions,
-    headless,
+    headless: headless || process.env.E2E_HEADLESS === '1',
     args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, '--no-sandbox'],
   });
   const close = async () => {

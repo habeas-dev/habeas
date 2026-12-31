@@ -26,6 +26,13 @@ import { familyFn, supersededAcrossLineage } from '../lib/accountlineage.js';
 //   onFresh(sid,eff,sk,freshDocs)                — the stream's freshly-listed docs (for the caller's display)
 //   persistDs(patch)    — saves what account continuity learned onto the datasource (default: the stored config)
 // Returns { listed, new, accounts: { successors, newGroups } }.
+// What the archive holds of a source, by store id: `opts.stored` of listSourceInto, for a caller that reads it ahead.
+export async function storedOf(ds, adapter) {
+  const out = {};
+  for (const sid of new Set(outputsOf(adapter).map((o) => o.stream))) { const sk = storeKeyOf(storeIdOf(ds, adapter), sid); out[sk] = await getRecords(sk); }
+  return out;
+}
+
 export async function listSourceInto(adapter, opts = {}) {
   const ds = opts.ds || {};
   // INVARIANT: the datasource's declared adapter MUST match the adapter being listed. A UI race (two sources'
@@ -53,7 +60,7 @@ export async function listSourceInto(adapter, opts = {}) {
     const prog = opts.onProgress ? (p) => opts.onProgress(sid, eff, sk, p) : undefined;
     if (prog) prog({ phase: 'list' }); // so the UI shows "listing…" immediately, before the (possibly slow) call
     const groupId = filter ? undefined : (opts.pickGroup ? await opts.pickGroup(eff, auth, net) : undefined);
-    const stored = await getRecords(sk).catch(() => []);
+    const stored = (opts.stored && opts.stored[sk]) || await getRecords(sk).catch(() => []);
     const known = stored.map((r) => r.internalId).filter((x) => x != null);
     const knownSet = new Set(known.map(String));
     const grouped = !!(eff.api && eff.api.groups);
