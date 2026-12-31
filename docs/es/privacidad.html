@@ -87,7 +87,7 @@
       </nav>
       <!-- toc:end -->
       <div class="doccol">
-<p class="updated">Última actualización: 28 de diciembre de 2026</p>
+<p class="updated">Última actualización: 31 de diciembre de 2026</p>
       <p><strong>Habeas</strong> es una extensión de navegador libre y de código abierto (AGPL-3.0) que te ayuda a
         extraer <em>tus propios</em> datos —tickets, facturas, movimientos de tarjeta e inversiones— de servicios
         sin API ni exportación, íntegramente dentro de tu propia sesión ya autenticada. Habeas no es una empresa y
@@ -104,8 +104,11 @@
           del propio servicio con tu sesión.</li>
         <li><strong>Tokens/cabeceras de sesión</strong> para esas peticiones: viven solo en memoria, nunca en disco,
           y se borran al cerrar el navegador.</li>
-        <li><strong>Ajustes</strong>, registro de entregas y log de actividad, guardados en tu dispositivo y que
-          Habeas no envía a ningún sitio.</li>
+        <li><strong>Ajustes</strong>, registro de entregas y log de actividad, guardados en tu dispositivo.
+          Si eliges alojar tu archivo en un destino tuyo (Dropbox, Google Drive, una carpeta…), Habeas guarda allí
+          también una copia de tus fuentes, destinos y envíos automáticos, para que tus otros ordenadores la reciban.
+          Las claves de tus destinos solo se guardan ahí si tú lo activas, cifradas con una contraseña que eliges y
+          que Habeas no guarda en ese destino.</li>
         <li><strong>Tu correo, solo si conectas un buzón</strong> (Gmail, Outlook.com, Yahoo Mail o iCloud Mail).
           Está desactivado hasta que lo conectas en Ajustes → Buzones y das acceso a ese sitio. Habeas busca
           entonces en tu buzón, con tu propia sesión abierta, los mensajes que llevan un PDF o parecen una factura,
@@ -116,6 +119,12 @@
           mensajes. Una vez conectado un buzón, Habeas vuelve a buscar en él cuando lo abres, y puede abrirlo un
           momento en una pestaña en segundo plano para renovar la sesión. Si quitas el buzón en Ajustes, deja de
           hacerlo.</li>
+        <li><strong>Tu correo entre tus ordenadores, solo si alojas tu archivo en un destino tuyo.</strong> Habeas
+          guarda entonces en ese destino, y en ningún otro sitio, la dirección de tus buzones, los remitentes que
+          has ignorado, las fuentes que has creado desde tu correo, la fecha de la última búsqueda y una parte del
+          índice: los mensajes con un archivo adjunto, los de esas fuentes y los que has clasificado a mano. El resto
+          del índice sigue solo en cada ordenador. Quitar un buzón en Ajustes no borra esa copia: está en las
+          carpetas <code>_mail</code> y <code>_config</code> de tu archivo, donde puedes borrarla tú.</li>
       </ul>
       <p><strong>Habeas nunca lee, guarda, transmite ni autocompleta las credenciales con las que inicias
         sesión.</strong> Inicias sesión tú mismo (MFA incluido). No hay scraping en segundo plano mientras no estás.</p>
@@ -173,7 +182,7 @@
         perfiles. Si lo bloqueas, la web funciona exactamente igual.</p>
 
       <h2 id="8-conservacion-y-control">8. Conservación y control</h2>
-      <p>Todo lo que Habeas guarda vive en tu dispositivo. Puedes borrar ajustes, registro y log cuando quieras, o
+      <p>Todo lo que Habeas guarda vive en tu dispositivo y en los destinos que tú eliges. Puedes borrar ajustes, registro y log cuando quieras, o
         eliminar la extensión. Los datos de sesión son solo de memoria.</p>
 
       <h2 id="9-base-legal">9. Base legal</h2>

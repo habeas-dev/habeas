@@ -87,7 +87,7 @@
       </nav>
       <!-- toc:end -->
       <div class="doccol">
-<p class="updated">Last updated: 28 December 2026</p>
+<p class="updated">Last updated: 31 December 2026</p>
 
     <p><strong>Habeas</strong> is a free, open-source (AGPL-3.0) browser extension that helps you extract
       <em>your own</em> personal data — receipts, invoices, card and investment records — from services that
@@ -108,7 +108,11 @@
         (<code>storage.session</code>), are never written to disk, and are cleared when the browser closes.</li>
       <li><strong>Extension settings</strong> you create (which sources/destinations are enabled), a delivery
         ledger (to avoid re-downloading), and a local activity log — stored on your device
-        (<code>storage.local</code>) and never sent anywhere by Habeas.</li>
+        (<code>storage.local</code>). If you choose to host your archive in a destination of yours (Dropbox, Google
+        Drive, a folder…), Habeas also keeps there a copy of your sources, destinations and automatic deliveries, so
+        that your other computers receive it. The keys of your
+        destinations are kept there only if you turn that on, encrypted with a passphrase you choose, which Habeas does
+        not keep in that destination.</li>
       <li><strong>Your email, only if you connect a mailbox</strong> (Gmail, Outlook.com, Yahoo Mail or iCloud
         Mail). It is off until you turn it on in Settings → Mailboxes and grant access to that site. Habeas then
         searches your mailbox, through your own open session, for messages that carry a PDF or look like an
@@ -118,6 +122,12 @@
         in your mailbox until you open one or send it to a destination. Habeas only reads: it never sends, deletes
         or changes any message. After you connect a mailbox, Habeas searches it again when you open it, and may
         briefly open it in a background tab to renew the session. Removing the mailbox in Settings stops this.</li>
+      <li><strong>Your email across your computers, only if you host your archive in a destination of yours.</strong>
+        Habeas then keeps in that destination, and nowhere else, the address of your mailboxes, the senders you
+        ignored, the sources you created from your email, the date of the last search and part of the index: the
+        messages with an attachment, those of these sources and those you filed by hand. The rest of the index stays
+        on each computer. Removing a mailbox in Settings does not delete that copy: it is in the <code>_mail</code>
+        and <code>_config</code> folders of your archive, where you can delete it yourself.</li>
     </ul>
     <p><strong>Habeas never reads, stores, transmits, or autofills the credentials you log in with.</strong> You
       log in yourself, including any MFA. There is no background scraping while you are away.</p>
@@ -187,7 +197,7 @@
       profiling. Blocking it changes nothing about how the site works.</p>
 
     <h2 id="8-data-retention-amp-your-control">8. Data retention &amp; your control</h2>
-    <p>Everything Habeas keeps lives on your own device. Remove documents from a destination as you would any file;
+    <p>Everything Habeas keeps lives on your own device and in the destinations you choose. Remove documents from a destination as you would any file;
       clear the extension's settings, ledger, and activity log at any time from its options or by removing the
       extension. Session data is memory-only and gone when you close the browser.</p>
 

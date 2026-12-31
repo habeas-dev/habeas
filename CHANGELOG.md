@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.6] — 2026-12-31
+
 ### Fixed
 - **Your mailboxes reach your other computers.** With your archive in a shared destination, a second computer started
   Mailboxes from scratch and offered again every provider you had already set up. Now it receives the mailboxes you
