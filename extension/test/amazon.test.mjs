@@ -8,7 +8,7 @@ import { listInventory, fetchDetail, fetchPdf, extractDetailFields } from '../sr
 // The REAL shipped adapter (sources-repo/sources/amazon-es.json) is exercised here against SYNTHETIC
 // HTML fixtures (small, invented — they mirror the real Amazon structures but carry NO real user data).
 const here = dirname(fileURLToPath(import.meta.url));
-const AMAZON = JSON.parse(readFileSync(join(here, '../../sources-repo/sources/amazon.json'), 'utf8'));
+const AMAZON = { ...JSON.parse(readFileSync(join(here, '../../sources-repo/sources/amazon.json'), 'utf8')), throttle: undefined }; // without its pauses, which only slow the suite (tested in brand-documents)
 const AUTH = { byPath: {}, merged: {} }; // cookie auth → no replay headers
 
 const YEAR = new Date().getFullYear();

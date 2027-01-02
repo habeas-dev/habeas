@@ -10,7 +10,8 @@ import { withBrandHost } from '../src/lib/pagefetch.js';
 import { toRecords } from '../src/sinks/format.js';
 import { documentFailed } from '../src/lib/docguard.js';
 
-const AMAZON = JSON.parse(readFileSync(new URL('../../sources-repo/sources/amazon.json', import.meta.url), 'utf8'));
+const PACED = JSON.parse(readFileSync(new URL('../../sources-repo/sources/amazon.json', import.meta.url), 'utf8'));
+const AMAZON = { ...PACED, throttle: undefined }; // its pauses have their own test; elsewhere they only slow the suite
 const AUTH = { merged: {}, byPath: {} };
 const DOC = { internalId: '111-2222222-3333333' };
 const LINK = '/documents/download/aaaa1111-bbbb-2222-cccc-333344445555/invoice.pdf';
@@ -95,4 +96,12 @@ test('the classic window also sends from the country in use', () => {
   const pop = readFileSync(new URL('../src/ui/popup.js', import.meta.url), 'utf8');
   const send = pop.slice(pop.indexOf('async function onSend()'));
   assert.match(send, /adapter = withBrandHost\(adapter, net, ds\)/);
+});
+
+test('Amazon is asked with a pause between requests, documents included', async () => {
+  const at = [];
+  const { net } = site();
+  await fetchPdf(withBrandHost(PACED, null, { brandDomain: 'amazon.es' }), AUTH, DOC, async (u, i) => { at.push(Date.now()); return net(u, i); });
+  assert.equal(at.length, 2);
+  assert.ok(at[1] - at[0] >= 750, `the invoice waited ${at[1] - at[0]} ms after its page`);
 });
