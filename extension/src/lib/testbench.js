@@ -27,6 +27,16 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 // fetchFromMailbox(record, {refreshSession}), refreshSession(def, trace) → bool, reload(), later(fn).
 // Kinds of failure and how many: the messages themselves may carry a path of the archive.
 const reasonsOf = (why) => (why || []).reduce((o, m) => { const k = (/timed out/.test(m) && 'timeout') || (/\b([45]\d\d)\b/.exec(m) || [])[1] || (/came back empty/.test(m) && 'empty') || 'other'; o[k] = (o[k] || 0) + 1; return o; }, {});
+// Newest first. No ids, no query strings, nothing of what the page answered.
+const maskIds = (v) => String(v || '').replace(/[0-9a-f]{8}-[0-9a-f-]{13,}|\d[\d-]{6,}/gi, '[id]').replace(/\S+@\S+/g, '[id]');
+export function failuresOf(diag) {
+  return ((diag && diag.entries) || []).map((e) => {
+    let where = ''; try { const u = new URL(e.url); where = u.host + maskIds(u.pathname); } catch (x) {}
+    const msg = String(e.message || ''), http = /^[a-z ]+ \d{3}\b/i.exec(msg);
+    return { at: String(e.at || '').slice(0, 19), phase: e.phase || '', method: e.method || '', where, status: e.status ?? null, error: http ? http[0] : maskIds(msg.split(/[<?]/)[0]).trim().slice(0, 120) };
+  }).reverse();
+}
+
 export function makeTestbench(deps) {
   const fail = (error, extra) => ({ ok: false, error, ...extra });
 
@@ -159,6 +169,12 @@ export function makeTestbench(deps) {
       const t0 = Date.now(); let firstResultMs = null;
       const r = await deps.search(query, (u) => { if (firstResultMs == null && u.candidates.length) firstResultMs = Date.now() - t0; });
       return { ok: true, ms: Date.now() - t0, firstResultMs, sources: r.total, found: r.candidates.length, failed: r.failed.length, reasons: reasonsOf(r.why) };
+    },
+
+    // The requests of a source that failed lately: which step, which status, where.
+    failures: async ({ datasource } = {}) => {
+      if (!datasource) return fail('datasource required');
+      return { ok: true, failures: failuresOf(await deps.readDiag(datasource)) };
     },
 
     runs: async ({ datasource } = {}) => {

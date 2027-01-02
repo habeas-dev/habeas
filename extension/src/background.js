@@ -6,7 +6,7 @@ import { chrome } from './lib/ext.js';
 import { getConfig, saveConfig } from './lib/config.js';
 import { registerCapture, hasCapturePermissions } from './lib/capture.js';
 import { loadAuth, hasAuth, capturePathAllowed, mergeCapture } from './lib/authstore.js';
-import { pushDiag, recordingNet, pushReqCtx, redactReqVal as rcRedactVal } from './lib/diag.js';
+import { pushDiag, readDiag, recordingNet, pushReqCtx, redactReqVal as rcRedactVal } from './lib/diag.js';
 import { deliveredSet, markDelivered, appendLog, rememberDocMeta, getLog } from './lib/state.js';
 import { applyStoredConfigIfNewer, writeSnapshotIfChanged } from './lib/configsync.js';
 import { syncMailIndex } from './lib/mailindex.js';
@@ -880,6 +880,7 @@ async function testbenchCall(cmd, args, origin) {
     fetchFromMailbox: (rec, extra) => fetchFromMailbox(rec, { ...mailDeps(), ...extra }),
     refreshSession,
     runMarker: async () => currentRun(),
+    readDiag: async (dsId) => { const f = await testbenchSource(dsId); return f.adapter ? readDiag(f.adapter.id) : null; },
     runningRoutes: () => [...running],
     siteTabs: async (dsId) => { const f = await testbenchSource(dsId); return f.adapter ? siteTabs(f.adapter, f.ds) : []; },
     syncSource: async (dsId) => {

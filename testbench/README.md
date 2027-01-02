@@ -38,6 +38,7 @@ prefix, the activity log.
 | `open-mail-pdf` | `datasource`, `id` | opens the record's PDF from the mailbox like the Archive does: size, `%PDF` check, hash, any session renewals with their trace |
 | `mail-session` | `collection` | runs a session renewal and returns its trace |
 | `runs` | `datasource` | the run in flight and its phase, each route's waits, the tabs its requests could go through (host and path only) |
+| `failures` | `datasource` | the source's requests that failed lately: step, status, host and path with ids masked |
 | `search` | `dateFrom?`, `dateTo?`, `amount?`, `text?`, `source?` | how long the archive search takes, to the first result and in all; sources read and failed; how many entries matched (never which) |
 | `sync` | `datasource` | runs the source now to its automatic route's destination — it really delivers; how it ended |
 | `recover` | `datasource` | "Recover data from destination": completes the archive from the files already delivered, without the site; how many entries and how long |
