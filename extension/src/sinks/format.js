@@ -377,11 +377,14 @@ export function acceptsDoc(sink, doc) {
   if (!a || !(a.categories && a.categories.length)) return true;
   return a.categories.includes(doc.category);
 }
+// A document (PDF, Excel, printed page) as opposed to the structured data saved next to it. A file read back from a
+// destination carries no kind, only its extension.
+const isDocument = (a) => !!a && (a.kind ? a.kind === 'document' : a.ext !== 'json');
 export function toRecords(docs, files, opts) {
   const norm = opts && opts.normalize; // sink opted into the uniform canonical shape (consumers)
   return docs.map((d) => {
     const rec = toRecord(d);
-    const has = files.has(d.internalId);
+    const has = files.has(d.internalId) && [...(files.get(d.internalId) || [])].some(isDocument);
     return norm ? { ...canonicalize(rec), pdf: has } : { ...rec, pdf: has };
   });
 }

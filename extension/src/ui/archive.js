@@ -903,7 +903,8 @@ async function deliver(sinkId, opts = {}) {
   try {
     // opts.force → "Re-download from site": re-fetch + re-deliver even already-delivered docs (bypass the ledger skip).
     const r = await sendOp({ type: 'habeas:deliver', datasource: entry.ds.id, sink: sinkId, force: !!opts.force }, { onRetry: (n, m) => { $('#astatus').textContent = t('op_retrying', [String(n), String(m + 1)]); } });
-    if (r && r.ok && r.status === 'done') $('#astatus').textContent = r.new ? t('archive_saved_ok', [String(r.new), sinkLabel(sink)]) : t('archive_save_none');
+    if (r && r.ok && r.warning) $('#astatus').textContent = r.warning; // saved, but some documents did not come
+    else if (r && r.ok && r.status === 'done') $('#astatus').textContent = r.new ? t('archive_saved_ok', [String(r.new), sinkLabel(sink)]) : t('archive_save_none');
     else if (r && r.status === 'nosession') $('#astatus').textContent = t('archive_save_nosession', [entry.name]);
     else $('#astatus').textContent = t('archive_save_err', [(r && r.error) || 'error']);
   } catch (e) { $('#astatus').textContent = t('archive_save_err', [(e && e.message) || String(e)]); }
@@ -1241,7 +1242,8 @@ async function sendDocs(sinkId, rows, opts = {}) {
     // opts.force → "Re-download from site": re-fetch the selected docs' files + details fresh (opens the site tab).
     const r = await sendOp({ type: 'habeas:send', datasource: entry.ds.id, sink: sinkId, docs, force: !!opts.force }, { onRetry: (n, m) => { $('#astatus').textContent = t('op_retrying', [String(n), String(m + 1)]); } });
     if (r && r.ok && r.status === 'done') {
-      if (r.sent) $('#astatus').textContent = t('archive_sent_ok', [String(r.sent), sinkLabel(sink)]);
+      if (r.warning) $('#astatus').textContent = r.warning; // sent, but some documents did not come
+      else if (r.sent) $('#astatus').textContent = t('archive_sent_ok', [String(r.sent), sinkLabel(sink)]);
       else if (!r.found) $('#astatus').textContent = t('archive_send_notfound') + (r.debug ? ' · ' + r.debug : '');   // none passed (unexpected)
       else $('#astatus').textContent = t('archive_send_incompat', [sinkLabel(sink)]);   // found but the sink's filter rejected them
     }

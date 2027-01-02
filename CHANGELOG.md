@@ -10,6 +10,14 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Fixed
+- **Amazon invoices download again outside amazon.com.** Since July the orders of amazon.es and the other countries
+  arrived without their invoice. To get the ones you are missing, select those orders in the archive and choose
+  "Re-download from site".
+- **You are told when a document could not be downloaded.** Until now a collection ended as if everything had arrived,
+  even when the files had failed. The notice says how many are missing and how to ask for them again.
+- **The `pdf` mark of each entry is true only when its document was saved.** It was also set when only its data was.
+
 ## [0.11.6] — 2026-12-31
 
 ### Fixed

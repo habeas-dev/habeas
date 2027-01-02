@@ -990,6 +990,17 @@
       }
     }
   },
+  "err_docs_failed": {
+    "message": "$NAME$: no se pudieron descargar $N$ documentos. Sus datos sí están en tu archivo; para volver a pedirlos, selecciónalos allí y elige «Re-descargar del sitio».",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Error de auto-sync: $MSG$",
     "placeholders": {

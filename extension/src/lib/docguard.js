@@ -20,3 +20,11 @@ export function makeDocGuard({ max = 2 } = {}) {
 export function notArchived(owed, ids, hasDelivered = false) {
   return ids && (ids.size || !hasDelivered) ? owed.filter((d) => !ids.has(String(d.internalId))) : [];
 }
+
+// A document that should have come and did not, as opposed to one the item does not have or the site no longer keeps.
+// Timeouts are left out: those documents stay owed and are reported on their own.
+export function documentFailed(e) {
+  if (e && e.timeout) return false;
+  const msg = (e && e.message) || String(e);
+  return !/no document for this (item|source)|no PDF for this source|no longer available from the site|^[a-z ]+ (404|406|410)\b/i.test(msg);
+}

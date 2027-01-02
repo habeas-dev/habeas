@@ -990,6 +990,17 @@
       }
     }
   },
+  "err_docs_failed": {
+    "message": "$NAME$: $N$ documents could not be downloaded. Their data is in your archive; to ask for them again, select them there and choose “Re-download from site”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "n": {
+        "content": "$2"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Auto-sync error: $MSG$",
     "placeholders": {

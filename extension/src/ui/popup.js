@@ -9,7 +9,7 @@ import { manageAccounts } from './accountpicker.js';
 import { listInventory, artifactKinds, fetchArtifact, documentExt } from '../runtime/inventory.js';
 import { listSourceInto } from '../runtime/lister.js';
 import { pushDiag, recordingNet } from '../lib/diag.js';
-import { ensureSiteFetch, recoverSession, siteBaseUrl } from '../lib/pagefetch.js';
+import { ensureSiteFetch, recoverSession, siteBaseUrl, withBrandHost } from '../lib/pagefetch.js';
 import { pickGroup } from './grouppicker.js';
 import { renderPage, challengeUrlOf } from '../lib/render.js';
 import { writeToSink } from '../sinks/sinks.js';
@@ -555,7 +555,8 @@ async function onSend() {
   const cfg = await getConfig();
   const sink = cfg.sinks.find((s) => s.id === $('#sink').value);
   if (!sink) { $('#status').textContent = t('pick_sink'); return; }
-  const { ds, adapter } = adapterFor($('#ds').value, cfg);
+  const { ds, adapter: declared } = adapterFor($('#ds').value, cfg);
+  let adapter = declared;
   if (!(await hasConsent(adapter))) { $('#status').textContent = t('needs_consent'); return; }
   const auth = await getAuth(adapter);
   const chosen = [...document.querySelectorAll('#tbl input:checked')].map((c) => inventory[+c.dataset.i]);
@@ -581,6 +582,7 @@ async function onSend() {
   busy(true);
   await badgeWorking();
   const net = await ensureSiteFetch(adapter, { open: true, ds });
+  adapter = withBrandHost(adapter, net, ds); // a source of several countries: the one in use
   // A doc belongs to one stream and carries the formats the user selected (`_formats`). Each format
   // resolves to its own effective adapter (its own api.pdf/artifact) — a statement's PDF and Excel are
   // two artifacts of the SAME item. `outFor(d, fmt)` gives the effective adapter for one (stream, format).

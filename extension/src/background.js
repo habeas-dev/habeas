@@ -19,7 +19,7 @@ import { dropboxCache } from './sinks/dropbox.js';
 import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
-import { makeDocGuard, notArchived } from './lib/docguard.js';
+import { makeDocGuard, notArchived, documentFailed } from './lib/docguard.js';
 import { sourceUrlOf } from './lib/entrycard.js';
 import { readPicked, searchArchive, searchUnits } from './lib/storesearch.js';
 import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
@@ -1186,6 +1186,7 @@ async function storeRetriever(adapter, sink, opts = {}) {
 
 async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
   const name = adapter.name || ds.adapter;
+  adapter = withBrandHost(adapter, null, ds); // a pinned country holds from the first document on
   const found = (picked || []).length;
   if (!found) return { status: 'done', sent: 0, found: 0, accepted: 0 };
   await badgeWorking();
@@ -1212,7 +1213,7 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
     // so a Dropbox/folder-backed archive that the service worker can't list still works. Group by stream.
     const byStream = new Map();
     for (const dd of picked) { const s = (dd && dd.stream) || ''; (byStream.get(s) || byStream.set(s, []).get(s)).push(dd); }
-    let sent = 0, accepted = 0, rejectedCount = 0;
+    let sent = 0, accepted = 0, rejectedCount = 0, failedDocs = 0;
     for (const [sid, list] of byStream) {
       if (opts.signal && opts.signal.aborted) break; // Stop pressed
       const eff = resolveOutput(adapter, sid); const sk = storeKeyOf(storeIdOf(ds, adapter), sid);
@@ -1263,8 +1264,8 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
             if (!art) {                          // 2. not stored anywhere → fetch from the SOURCE (opens the site lazily)
               const nf = await ensureNet();
               if (nf) { const rc = recordingNet(nf);
-                try { art = await fetchArtifact(oeff, auth, d, rc.net, renderPage, k.kind); }
-                catch (e) { const msg = (e && e.message) || String(e); if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) pushDiag(adapter.id, { phase: 'document', output: sid, item: d.date || d.internalId, message: msg, method: rc.ref.last && rc.ref.last.method, url: rc.ref.last && rc.ref.last.url, status: rc.ref.last && rc.ref.last.status }); } }
+                try { art = await fetchArtifact(resolveOutput(adapter, sid + (fmt ? '/' + fmt : '')), auth, d, rc.net, renderPage, k.kind); } // resolved again: ensureNet may have just learned the country
+                catch (e) { const msg = (e && e.message) || String(e); if (k.kind === 'document' && documentFailed(e)) failedDocs++; if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) pushDiag(adapter.id, { phase: 'document', output: sid, item: d.date || d.internalId, message: msg, method: rc.ref.last && rc.ref.last.method, url: rc.ref.last && rc.ref.last.url, status: rc.ref.last && rc.ref.last.status }); } }
             }
             if (art) arts.push(art);
           }
@@ -1286,7 +1287,13 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
     await appendLog({ kind: 'manual', datasource: ds.id, sink: sink.id, status: 'ok', count: sent });
     await badgeCount(sent);
     setStatus(t('status_done', [name, String(sent)]));
-    return { status: 'done', sent, found, accepted, rejected: rejectedCount };
+    let warning;
+    if (failedDocs) { // the records went, some files did not: say so
+      warning = t('err_docs_failed', [name, String(failedDocs)]);
+      await appendLog({ kind: 'manual', datasource: ds.id, sink: sink.id, status: 'error', op: 'document', error: warning });
+      await badgeError(); setStatus(warning);
+    }
+    return { status: 'done', sent, found, accepted, rejected: rejectedCount, warning };
   } catch (e) {
     const msg = (e && e.message) || String(e);
     pushDiag(adapter.id, { phase: 'send', message: msg });
@@ -1354,7 +1361,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
     const outs = outputsForSink(adapter, sink, sinkAcceptsSource);
     const streamIds = [...new Set(outs.map((o) => o.stream))];
     const fmtsFor = (sid) => outs.filter((o) => o.stream === sid).map((o) => o.format);
-    let totalNew = 0, stalledDocs = 0;
+    let totalNew = 0, stalledDocs = 0, failedDocs = 0;
     let retrieveArt = null;
     // Account continuity (lib/accountsync.js): a re-issued card is followed to its successor, a new account is
     // announced rather than silently skipped. Not for a single-account collect (opts.groupId), which asks for one.
@@ -1424,6 +1431,7 @@ async function runRoute(ds, adapter, sink, opts = {}) {
             try { arts.push(await fetchArtifact(oeff, auth, d, rec.net, renderPage, k.kind)); guard.answered(); }
             catch (e) {
               guard.failed(e); timedOut = !!(e && e.timeout);
+              if (k.kind === 'document' && documentFailed(e)) failedDocs++;
               const msg = (e && e.message) || String(e);
               if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) { // benign skip → not a failure
                 pushDiag(adapter.id, { phase: 'document', output: sid, kind: k.kind, item: d.date || d.internalId, message: msg, method: rec.ref.last && rec.ref.last.method, url: rec.ref.last && rec.ref.last.url, status: rec.ref.last && rec.ref.last.status });
@@ -1464,7 +1472,14 @@ async function runRoute(ds, adapter, sink, opts = {}) {
     if (kind === 'auto') notify(t('notify_new', [String(totalNew), sink.id])); // external collect: the tab + activity log are the surface (no extra notification)
     await badgeCount(totalNew);
     setStatus(t('status_done', [name, String(totalNew)])); // $NAME$: $N$ (placeholders are name=$1, n=$2)
-    return { status: 'done', new: totalNew };
+    let warning;
+    if (failedDocs) { // the records arrived, some files did not: say so instead of ending as if complete
+      warning = t('err_docs_failed', [name, String(failedDocs)]);
+      await appendLog({ ...base, status: 'error', op: 'document', error: warning });
+      if (kind === 'auto') notify(t('notify_autoerr', [warning]));
+      await badgeError(); setStatus(warning);
+    }
+    return { status: 'done', new: totalNew, warning };
   } catch (e) {
     const msg = (e && e.message) || String(e);
     // An anti-bot challenge (DataDome/Cloudflare/Akamai) on the API isn't a real failure — the site needs an

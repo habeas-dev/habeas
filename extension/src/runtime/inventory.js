@@ -852,9 +852,13 @@ const absHost = (h) => (/^https?:\/\//.test(h) ? h : 'https://' + h);
 // The registrable domains a source may fetch a document from: its own domain plus any declared
 // crossDomainHosts. Guards absolute-URL documents (pdf.urlField) so an item's `Url` can only point
 // back at the same service the session was captured from — the runtime mirror of validate#checkHosts.
+// A source of several countries (`domains`) keeps that boundary at the country IN USE (api.host, set by
+// withBrandHost), not at its `domain`: an amazon.es session fetches from amazon.es and from nowhere else.
 function assertAllowedDocHost(adapter, absUrl) {
   let h; try { h = new URL(absUrl).host; } catch (e) { throw new Error('document URL invalid'); }
-  const base = registrableDomain(adapter.domain || (adapter.api && adapter.api.host) || '');
+  const inUse = registrableDomain((adapter.api && adapter.api.host) || '');
+  const brand = (adapter.domains || []).some((d) => registrableDomain(d) === inUse) ? inUse : '';
+  const base = brand || registrableDomain(adapter.domain || (adapter.api && adapter.api.host) || '');
   const allowed = new Set([base, ...(adapter.crossDomainHosts || []).map(registrableDomain)].filter(Boolean));
   if (!allowed.has(registrableDomain(h))) throw new Error('document URL host not allowed: ' + hostOf(h));
 }
