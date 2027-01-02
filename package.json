@@ -25,7 +25,7 @@
   },
   "author": "David Marín",
   "scripts": {
-    "test": "node --test extension/test/*.test.mjs",
+    "test": "node --import ./extension/test/no-pacing.mjs --test extension/test/*.test.mjs",
     "scan:pii": "node scripts/scan-pii.mjs",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "e2e:fakebank": "xvfb-run -a node extension/test/e2e/fakebank.e2e.mjs",

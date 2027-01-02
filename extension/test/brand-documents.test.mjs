@@ -11,7 +11,7 @@ import { toRecords } from '../src/sinks/format.js';
 import { documentFailed } from '../src/lib/docguard.js';
 
 const PACED = JSON.parse(readFileSync(new URL('../../sources-repo/sources/amazon.json', import.meta.url), 'utf8'));
-const AMAZON = { ...PACED, throttle: undefined }; // its pauses have their own test; elsewhere they only slow the suite
+const AMAZON = { ...PACED, throttle: { minMs: 0 } }; // its pauses have their own test; elsewhere they only slow the suite
 const AUTH = { merged: {}, byPath: {} };
 const DOC = { internalId: '111-2222222-3333333' };
 const LINK = '/documents/download/aaaa1111-bbbb-2222-cccc-333344445555/invoice.pdf';
@@ -82,7 +82,7 @@ test('a run tells the user how many documents failed', () => {
   assert.match(run, /if \(failedDocs\)[\s\S]{0,300}err_docs_failed/);
   const send = cut('async function sendStoredDocs(', 'async function runRoute(');
   assert.match(send, /documentFailed\(e\)\) failedDocs\+\+;/);
-  assert.match(send, /if \(failedDocs\)[\s\S]{0,300}err_docs_failed/);
+  assert.match(send, /if \(failedDocs \|\| unasked\)[\s\S]{0,300}err_docs_failed/);
 });
 
 test('re-downloading from the archive asks the right country from the first document on', () => {

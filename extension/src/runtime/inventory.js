@@ -13,6 +13,7 @@ import { needsPageContext } from '../lib/autosync.js';
 import { esc as escH } from '../lib/esc.js';
 import { withDebugMark } from '../lib/debugmark.js';
 import { timedFetch, DEFAULT_TIMEOUT_MS } from '../lib/timeout.js';
+import { pace, paceOf } from '../lib/pacing.js';
 
 // Every fetcher goes through the site's tab (in-session: cookies + cf_clearance + fingerprint, so anti-bot
 // lets it through). But a page-context fetch is bound by THAT page's CSP (connect-src) and can throw a
@@ -23,21 +24,10 @@ import { timedFetch, DEFAULT_TIMEOUT_MS } from '../lib/timeout.js';
 // returns a clean 4xx instead of an opaque network error. A 4xx/5xx from the tab is a real HTTP response
 // (anti-bot 403 included) → NOT retried, so Cloudflare-gated sources still rely on the tab. No tab → the
 // direct fetch is the only path anyway.
-// Declarative anti-fingerprinting throttle: a source may set `throttle: { minMs, jitterMs }` so its API
-// calls aren't fired back-to-back at machine speed (which can flag automation). Enforced per HOST here, the
-// single network choke point, so it covers listing pages, detail and document fetches uniformly. The jitter
-// (a random 0..jitterMs added to minMs each time) avoids a tell-tale exact cadence.
-const LAST_CALL = new Map(); // host → last request time (ms)
-async function throttleGate(throttle, url) {
-  if (!throttle || !(throttle.minMs > 0)) return;
-  let host = ''; try { host = new URL(url).host; } catch (e) {}
-  const target = throttle.minMs + (throttle.jitterMs > 0 ? Math.random() * throttle.jitterMs : 0);
-  const since = Date.now() - (LAST_CALL.get(host) || 0);
-  if (LAST_CALL.has(host) && since < target) await new Promise((r) => setTimeout(r, target - since));
-  LAST_CALL.set(host, Date.now());
-}
+// Every request waits its turn (lib/pacing.js). Enforced here, the single network choke point, so it covers listing
+// pages, details and documents alike.
 export function netFetch(net, adapter, opts = {}) {
-  const throttle = opts.noThrottle ? null : (adapter && adapter.throttle);
+  const throttle = opts.noThrottle ? null : paceOf(adapter);
   // A page-context source (cross-origin API behind a WAF/Akamai edge that validates Origin — e.g. ING) MUST run
   // its replay in the site's page context: a direct extension (service-worker) fetch carries the wrong Origin
   // (`chrome-extension://…`, Sec-Fetch-Site: cross-site) and the edge answers a bare "401 Authorization Required".
@@ -51,7 +41,6 @@ export function netFetch(net, adapter, opts = {}) {
         return r;
       }
     : (u, i) => fetch(u, i);
-  const attempt = (!throttle || !(throttle.minMs > 0)) ? base : async (u, i) => { await throttleGate(throttle, u); return base(u, i); };
   // Bounded retry for a service whose edge returns INTERMITTENT failures the way its own SPA silently rides out
   // (ING's "ING Webserver" gateway 401s the SAME authed request one call and 200s it the next — a load-balancer
   // pool race). Opt-in per source via `retry: {status:[…], max, delayMs, bodyMatch?}`. `bodyMatch` gates on the
@@ -64,11 +53,11 @@ export function netFetch(net, adapter, opts = {}) {
   // pages, detail and document fetches alike. A source may raise it (`timeoutMs`) for an API that genuinely
   // takes minutes to render a statement. Without this a request that never returns leaves the run on
   // "Listing…" with nothing logged — a silent stall, which is the one failure nobody notices.
-  const bound = (fn) => timedFetch(fn, (adapter && adapter.timeoutMs) || DEFAULT_TIMEOUT_MS, (adapter && adapter.id) || 'request');
+  const timed = timedFetch(base, (adapter && adapter.timeoutMs) || DEFAULT_TIMEOUT_MS, (adapter && adapter.id) || 'request');
+  const bounded = async (u, i) => { await pace(throttle, u); return timed(u, i); }; // the wait is ours: it does not count against the site's deadline. Each retry gets its own
   const retry = adapter && adapter.retry;
-  if (!retry || !Array.isArray(retry.status) || !retry.status.length) return mark(bound(attempt));
+  if (!retry || !Array.isArray(retry.status) || !retry.status.length) return mark(bounded);
   const max = Math.max(1, retry.max || 3);
-  const bounded = bound(attempt); // each try gets its own deadline; a hung try no longer stalls the run
   return mark(async (u, i) => {
     for (let n = 0; ; n++) {
       const r = await bounded(u, i);

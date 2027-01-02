@@ -20,6 +20,7 @@ import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
 import { makeDocGuard, notArchived, documentFailed } from './lib/docguard.js';
+import { documentAbsent, makeRefusalGuard, makeAbsentLog } from './lib/missingdocs.js';
 import { sourceUrlOf } from './lib/entrycard.js';
 import { readPicked, searchArchive, searchUnits } from './lib/storesearch.js';
 import { beginRun, markPhase, endRun, takeUnfinishedRun, currentRun } from './lib/runwatch.js';
@@ -573,7 +574,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Sending also files the record in this source's archive: one of another source must not get that far.
       const streams = new Set(outputsOf(adapter).map((o) => o.stream)); // '' = filed before the source had streams
       if (msg.docs.some((d) => d && ((d.ds != null && d.ds !== ds.id) || (d.stream && !streams.has(d.stream))))) return { ok: false, error: 'a document of another source' };
-      const r = await sendStoredDocs(ds, adapter, sink, msg.docs, { force: !!msg.force, signal: startOp() });
+      const r = await sendStoredDocs(ds, adapter, sink, msg.docs, { force: !!msg.force, documentsOnly: !!msg.documentsOnly, signal: startOp() });
       return { ok: true, ...r };
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: (e && e.message) || String(e) }));
     return true; // async response
@@ -1213,7 +1214,9 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
     // so a Dropbox/folder-backed archive that the service worker can't list still works. Group by stream.
     const byStream = new Map();
     for (const dd of picked) { const s = (dd && dd.stream) || ''; (byStream.get(s) || byStream.set(s, []).get(s)).push(dd); }
-    let sent = 0, accepted = 0, rejectedCount = 0, failedDocs = 0;
+    let sent = 0, accepted = 0, rejectedCount = 0, failedDocs = 0, unasked = 0;
+    // opts.documentsOnly ("Download the missing documents"): only the files, and only what really comes is written.
+    const refusal = makeRefusalGuard(), absent = makeAbsentLog(); let absentDocs = 0;
     for (const [sid, list] of byStream) {
       if (opts.signal && opts.signal.aborted) break; // Stop pressed
       const eff = resolveOutput(adapter, sid); const sk = storeKeyOf(storeIdOf(ds, adapter), sid);
@@ -1250,12 +1253,13 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
       };
       if (wantsDocs) for (const d of eligible) {
         if (opts.signal && opts.signal.aborted) break; // Stop pressed — stop before the next doc (flushed chunks are safe)
+        if (refusal.stalled) { unasked++; continue; } // the site asked for a rest: leave the others for another time
         keepAlive(); // progress renews the watchdog: a long send is held open by its own advance
         markPhase('reading back ' + name + ' ' + (n + 1) + '/' + eligible.length);
         const arts = [];
         for (const fmt of (fmts.length ? fmts : [''])) {
           const oeff = resolveOutput(adapter, sid + (fmt ? '/' + fmt : ''));
-          const kinds = artifactKinds(oeff).filter((k) => sinkAcceptsArtifact(sink, k));
+          const kinds = artifactKinds(oeff).filter((k) => sinkAcceptsArtifact(sink, k) && (!opts.documentsOnly || k.kind === 'document'));
           const avail = artifactKinds(oeff, d); // per-doc: skip a document kind this item lacks
           for (const k of kinds) {
             if (!avail.some((a) => a.kind === k.kind)) continue;
@@ -1263,13 +1267,15 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
             let art = await retrieveArt(d, ext); // 1. read the already-delivered file back from a store (Dropbox…)
             if (!art) {                          // 2. not stored anywhere → fetch from the SOURCE (opens the site lazily)
               const nf = await ensureNet();
+              if (!nf && opts.documentsOnly) { await badgeClear(); setStatus(''); return { status: 'nosession', sent, found }; } // no way to ask: say so, not "there are none"
               if (nf) { const rc = recordingNet(nf);
-                try { art = await fetchArtifact(resolveOutput(adapter, sid + (fmt ? '/' + fmt : '')), auth, d, rc.net, renderPage, k.kind); } // resolved again: ensureNet may have just learned the country
-                catch (e) { const msg = (e && e.message) || String(e); if (k.kind === 'document' && documentFailed(e)) failedDocs++; if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) pushDiag(adapter.id, { phase: 'document', output: sid, item: d.date || d.internalId, message: msg, method: rc.ref.last && rc.ref.last.method, url: rc.ref.last && rc.ref.last.url, status: rc.ref.last && rc.ref.last.status }); } }
+                try { art = await fetchArtifact(resolveOutput(adapter, sid + (fmt ? '/' + fmt : '')), auth, d, rc.net, renderPage, k.kind); refusal.answered(); if (k.kind === 'document') absent.arrived(); } // resolved again: ensureNet may have just learned the country
+                catch (e) { const msg = (e && e.message) || String(e); refusal.failed(e); if (k.kind === 'document' && documentFailed(e)) failedDocs++; if (k.kind === 'document' && documentAbsent(e)) { absentDocs++; absent.absent(d.internalId); } if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) pushDiag(adapter.id, { phase: 'document', output: sid, item: d.date || d.internalId, message: msg, method: rc.ref.last && rc.ref.last.method, url: rc.ref.last && rc.ref.last.url, status: rc.ref.last && rc.ref.last.status }); } }
             }
             if (art) arts.push(art);
           }
         }
+        if (opts.documentsOnly && !arts.length) { setStatus(t('status_downloading', [String(++n), String(eligible.length), sink.id])); continue; }
         if (net) await adoptRealDate(adapter, sid, auth, d, arts, net); // only if we actually opened the source (a retrieved file already carries the stored date)
         if (arts.length) files.set(d.internalId, arts);
         emitProgress(ds.id, [{ internalId: d.internalId, stream: sid, record: bakeLearned(d) }]); // live: the card shows the real date now
@@ -1281,19 +1287,20 @@ async function sendStoredDocs(ds, adapter, sink, picked, opts = {}) {
       }
       await flushChunk(); // final partial chunk (whole batch for record-only / the download sink)
     }
+    { const at = new Date().toISOString(), sure = absent.proven(); if (sure.length) await rememberDocMeta(storeIdOf(ds, adapter), sure.map((internalId) => ({ internalId, noDoc: at }))); }
     // A 0-sent result now means the sink's category filter rejected everything (the docs were passed in, so
     // they were definitely "found"). Log it for Report a problem.
-    if (!sent) pushDiag(adapter.id, { phase: 'send', message: `send → 0 sent · picked=${found} accepted=${accepted} sink='${sink.id}'` });
+    if (!sent && !opts.documentsOnly) pushDiag(adapter.id, { phase: 'send', message: `send → 0 sent · picked=${found} accepted=${accepted} sink='${sink.id}'` });
     await appendLog({ kind: 'manual', datasource: ds.id, sink: sink.id, status: 'ok', count: sent });
     await badgeCount(sent);
     setStatus(t('status_done', [name, String(sent)]));
     let warning;
-    if (failedDocs) { // the records went, some files did not: say so
-      warning = t('err_docs_failed', [name, String(failedDocs)]);
+    if (failedDocs || unasked) { // the records went, some files did not: say so
+      warning = refusal.stalled ? t('err_docs_cut', [name, String(failedDocs + unasked), String(sent)]) : t('err_docs_failed', [name, String(failedDocs)]);
       await appendLog({ kind: 'manual', datasource: ds.id, sink: sink.id, status: 'error', op: 'document', error: warning });
       await badgeError(); setStatus(warning);
     }
-    return { status: 'done', sent, found, accepted, rejected: rejectedCount, warning };
+    return { status: 'done', sent, found, accepted, rejected: rejectedCount, warning, absent: absentDocs };
   } catch (e) {
     const msg = (e && e.message) || String(e);
     pushDiag(adapter.id, { phase: 'send', message: msg });

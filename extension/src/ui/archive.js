@@ -17,6 +17,7 @@ import { useDriveStore, useFolderStore, useSinkStore, useHttpStore, folderStoreA
 import { mountSinkForm, connectSink, needsConnect, storeCapable } from './sinkform.js';
 import { deliveredSet, getDocMeta, rememberDocMeta } from '../lib/state.js';
 import { isRetrievable, retrieveDelivered } from '../lib/retrieve.js';
+import { missingDocs, missingByYear, owedTo, yearOf } from '../lib/missingdocs.js';
 import { isMailRecord, fetchFromMailbox, messageUrlAtClick } from '../lib/mailfetch.js';
 import { isDerived } from '../lib/derived.js';
 import { collectionNet } from '../lib/collection.js';
@@ -375,7 +376,7 @@ async function loadDocs(base, { cachedOnly = false } = {}) {
       const scanned = !!(km && Array.isArray(km.exts));
       const dfmts = scanned ? formats.filter((f) => km.exts.includes(f.ext)) : formats;
       if (delivered.length && formats.length && !scanned) pendingFmt++;
-      rows.push({ base, dsId, adapter, internalId, record, delivered, formats: dfmts, _stream: stream, _scanned: scanned });
+      rows.push({ base, dsId, adapter, internalId, record, delivered, formats: dfmts, _stream: stream, _scanned: scanned, _expects: formats.map((f) => f.ext), _noDoc: km && km.noDoc });
     }
   }
   rows.sort((a, b) => ((a.record.date || '') < (b.record.date || '') ? 1 : -1));
@@ -657,8 +658,11 @@ async function renderDocs() {
         <button data-exp="csv"><span class="ic">📊</span> ${esc(t('archive_export_csv'))}</button>
         <button data-exp="qif"><span class="ic">🏦</span> ${esc(t('archive_export_qif'))}</button>
       </div></span>`;
+  // Entries whose data is saved but whose document is not. Also offered while some are unchecked: pressing it checks them.
+  const miss = entry.ds ? missingDocs(docs) : [];
+  const missBtn = entry.ds && (miss.length || docs.some((r) => !r._scanned && owedTo(r))) ? `<span class="refwrap"><button id="missing" class="refbtn" aria-haspopup="menu" title="${esc(t('archive_missing_hint'))}"><span class="ic">📄</span> ${esc(t('archive_missing'))}</button><div id="missmenu" class="refmenu" hidden role="menu">${missingByYear(miss).map(({ year, n }) => `<button data-miss="${esc(year)}">${esc(year ? t('archive_missing_year', [year, String(n)]) : t('archive_missing_undated', [String(n)]))}</button>`).join('')}${new Set(miss.map(yearOf)).size > 1 ? `<button data-miss="*">${esc(t('archive_missing_all', [String(miss.length)]))}</button>` : ''}</div></span>` : '';
   head += `<div class="docbar"><div class="groupby">${gb('month', t('group_month'))}${gb('category', t('group_category'))}${gb('store', t('group_store'))}</div>
-    <div class="docbar-r">${countryBtn}${acctBtn}${refreshBtn}${exportBtn}${reportBtn}${saveGrp}<button id="seltoggle" class="selbtn${SELECTING ? ' on' : ''}">${esc(SELECTING ? t('archive_sel_done') : t('archive_select'))}</button></div></div>`;
+    <div class="docbar-r">${countryBtn}${acctBtn}${refreshBtn}${exportBtn}${reportBtn}${missBtn}${saveGrp}<button id="seltoggle" class="selbtn${SELECTING ? ' on' : ''}">${esc(SELECTING ? t('archive_sel_done') : t('archive_select'))}</button></div></div>`;
   // Pending maintenance: some delivered docs haven't had their file formats scanned → a format they lack (e.g. a
   // missing invoice PDF) may still offer a button. Offer to scan (the destination probe isn't auto-run).
   if (PENDING_FMT) head += `<div class="fmtnotice" style="margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap">🔎 ${esc(t('archive_scan_pending', [String(PENDING_FMT)]))} <button id="scan-pending" class="refbtn">${esc(t('archive_scan'))}</button></div>`;
@@ -1035,6 +1039,24 @@ async function scanFormats() {
     $('#astatus').textContent = t('archive_scan_ok', [String(n)]);
   }
 }
+// "Download the missing documents": check the destinations not checked yet, then offer what is missing by year.
+async function openMissing() {
+  const base = CUR;
+  if (visibleDocs().some((r) => !r._scanned && owedTo(r))) { await scanFormats(); if (CUR !== base) return; $('#astatus').textContent = ''; }
+  if (!missingDocs(visibleDocs()).length) { $('#astatus').textContent = t('archive_missing_none'); return; }
+  toggleMenu('missmenu');
+}
+async function downloadMissing(year) {
+  const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) return;
+  const picked = missingDocs(visibleDocs()).filter((r) => year === '*' || yearOf(r) === year);
+  // Another computer may have fetched them meanwhile: look at the destination again before asking the site.
+  const caches = { driveCache: driveCache(), dropboxCache: dropboxCache() };
+  const bySink = new Map();
+  for (const r of picked) { if ((await scanDocFormats(entry, r, caches)).length) continue; const s = owedTo(r); (bySink.get(s.id) || bySink.set(s.id, []).get(s.id)).push(r); }
+  if (CUR !== entry.base) return;
+  if (!bySink.size) { renderDocs(); $('#astatus').textContent = t('archive_missing_none'); return; }
+  for (const [sinkId, rows] of bySink) if (!(await sendDocs(sinkId, rows, { documentsOnly: true }))) break;
+}
 async function reconcileDates() {
   const entry = INDEX.find((x) => x.base === CUR); if (!entry || !entry.ds) { $('#astatus').textContent = t('archive_reconcile_nods'); return; }
   $('#astatus').textContent = t('archive_reconcile_running');
@@ -1231,6 +1253,7 @@ async function sendDocs(sinkId, rows, opts = {}) {
   // Pass the picked docs' RECORDS (which THIS page already read from the archive) to the background — so it
   // doesn't have to re-read the store, which the service worker can't always do (a Dropbox/folder-backed archive
   // isn't readable from the background the way it is from a page). The background just fetches files + delivers.
+  let fine = false; // → true when the site went on answering
   const reopen = $('#drawer').classList.contains('on') && rows.length === 1 ? rows[0].internalId : null;
   const docs = rows.map((r) => ({ internalId: r.internalId, record: r.record, stream: r._stream || '', ds: r.dsId }));
   if (!docs.length) { $('#astatus').textContent = t('nothing_selected'); return; }
@@ -1240,9 +1263,11 @@ async function sendDocs(sinkId, rows, opts = {}) {
   chrome.storage.onChanged.addListener(onStatus);
   try {
     // opts.force → "Re-download from site": re-fetch the selected docs' files + details fresh (opens the site tab).
-    const r = await sendOp({ type: 'habeas:send', datasource: entry.ds.id, sink: sinkId, docs, force: !!opts.force }, { onRetry: (n, m) => { $('#astatus').textContent = t('op_retrying', [String(n), String(m + 1)]); } });
+    const r = await sendOp({ type: 'habeas:send', datasource: entry.ds.id, sink: sinkId, docs, force: !!opts.force, documentsOnly: !!opts.documentsOnly }, { onRetry: (n, m) => { $('#astatus').textContent = t('op_retrying', [String(n), String(m + 1)]); } });
     if (r && r.ok && r.status === 'done') {
+      fine = !r.warning;
       if (r.warning) $('#astatus').textContent = r.warning; // sent, but some documents did not come
+      else if (opts.documentsOnly) $('#astatus').textContent = r.sent ? t('archive_missing_ok', [String(r.sent)]) + (r.absent ? ' · ' + t('archive_missing_absent', [String(r.absent)]) : '') : t('archive_missing_nothing', [entry.name]);
       else if (r.sent) $('#astatus').textContent = t('archive_sent_ok', [String(r.sent), sinkLabel(sink)]);
       else if (!r.found) $('#astatus').textContent = t('archive_send_notfound') + (r.debug ? ' · ' + r.debug : '');   // none passed (unexpected)
       else $('#astatus').textContent = t('archive_send_incompat', [sinkLabel(sink)]);   // found but the sink's filter rejected them
@@ -1260,6 +1285,7 @@ async function sendDocs(sinkId, rows, opts = {}) {
     // Resolve any still-"PDF?" cards (ledger-skipped docs got no exts this run) by probing the retrievable sink.
     if (CUR === entry.base && PENDING_FMT && isRetrievable(sink)) { try { await scanFormats(); } catch (e) {} }
   }
+  return fine;
 }
 
 // ---- selection (batch) ----
@@ -1390,6 +1416,8 @@ function wire() {
     const ai = ev.target.closest('[data-accinc],[data-accout]'); if (ai) { answerPending(ai.dataset.accinc || ai.dataset.accout, ai.dataset.accinc != null); return; }
     const rl = ev.target.closest('[data-redl]'); if (rl) { closeMenus(); deliver(rl.dataset.redl, { force: true }); return; }
     const ss = ev.target.closest('[data-sendsel]'); if (ss) { sendSelected(ss.dataset.sendsel); return; }
+    const mi = ev.target.closest('[data-miss]'); if (mi) { closeMenus(); downloadMissing(mi.dataset.miss); return; }
+    if (ev.target.closest('#missing')) { openMissing(); return; }
     const sr = ev.target.closest('[data-sendredl]'); if (sr) { closeMenus(); sendSelected(sr.dataset.sendredl, { force: true }); return; }
     if (ev.target.closest('#sel-more')) { toggleMenu('selmenu'); return; }
     const rm = ev.target.closest('[data-refmode]'); if (rm) { closeMenus(); const m = rm.dataset.refmode; if (m === 'full') refreshSource('full'); else if (m === 'reconcile') reconcileDates(); else if (m === 'scanformats') scanFormats(); else reloadFromStore(); return; }

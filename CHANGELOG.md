@@ -10,10 +10,20 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+### Added
+- **"Download the missing documents", in the archive.** For any source that gives documents: it finds the entries whose
+  data is saved but whose PDF or Excel is not, and asks the site only for those, by year. What the site does not have is
+  not asked for again for three months, and if the site stops serving the requests, Habeas stops and tells you how many
+  are left.
+
+### Changed
+- **A short pause between requests, for every source.** So that long downloads are less likely to be cut off by the
+  site. Sources with many requests may take a little longer.
+
 ### Fixed
 - **Amazon invoices download again outside amazon.com.** Since July the orders of amazon.es and the other countries
-  arrived without their invoice. To get the ones you are missing, select those orders in the archive and choose
-  "Re-download from site".
+  arrived without their invoice. To get the ones you are missing, open Amazon in the archive and press
+  "Download the missing documents".
 - **You are told when a document could not be downloaded.** Until now a collection ended as if everything had arrived,
   even when the files had failed. The notice says how many are missing and how to ask for them again.
 - **The `pdf` mark of each entry is true only when its document was saved.** It was also set when only its data was.

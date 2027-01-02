@@ -1001,6 +1001,80 @@
       }
     }
   },
+  "archive_missing": {
+    "message": "Descargar los documentos que faltan"
+  },
+  "archive_missing_hint": {
+    "message": "Busca las entradas cuyos datos están guardados pero cuyo documento (PDF, Excel…) no, y lo pide al sitio. Requiere sesión iniciada."
+  },
+  "archive_missing_year": {
+    "message": "$A$ ($B$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_missing_undated": {
+    "message": "Sin fecha ($A$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_all": {
+    "message": "Todos ($A$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_none": {
+    "message": "No falta ningún documento."
+  },
+  "archive_missing_ok": {
+    "message": "Documentos descargados: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_absent": {
+    "message": "no existen en el sitio: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_nothing": {
+    "message": "$A$ no ha dado ninguno de esos documentos. Comprueba que tienes la sesión iniciada; también puede que no existan.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "err_docs_cut": {
+    "message": "$A$ ha dejado de atender las peticiones. Descargados: $C$; pendientes: $B$. Espera un rato y vuelve a intentarlo.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Error de auto-sync: $MSG$",
     "placeholders": {

@@ -121,7 +121,7 @@ this document are the authority.**
 | `minVersion` | minimum extension version the source needs (gate features it relies on). |
 | `trust` | `first-party` (audited) or `community`; imported sources are forced to `community`. |
 | `crossDomainHosts[]` | domains other than `domain` the source may touch — forces a consent screen. |
-| `throttle` | `{ minMs, jitterMs }` — space out requests to be polite. |
+| `throttle` | `{ minMs, jitterMs }` — the pause between requests to the same site. Every source has a short one by default; declare it only if the site needs a slower rhythm (`minMs: 0` removes it). |
 
 **Security guard (enforced).** Every host the source touches — `api.host`, `api.pdf.host`, all
 `match[]`, etc. — must share ONE registrable domain (eTLD+1) with `domain`, **unless** listed in

@@ -1001,6 +1001,80 @@
       }
     }
   },
+  "archive_missing": {
+    "message": "Download the missing documents"
+  },
+  "archive_missing_hint": {
+    "message": "Finds the entries whose data is saved but whose document (PDF, Excel…) is not, and asks the site for it. Needs you to be signed in."
+  },
+  "archive_missing_year": {
+    "message": "$A$ ($B$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      }
+    }
+  },
+  "archive_missing_undated": {
+    "message": "No date ($A$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_all": {
+    "message": "All ($A$)",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_none": {
+    "message": "No documents are missing."
+  },
+  "archive_missing_ok": {
+    "message": "Documents downloaded: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_absent": {
+    "message": "not on the site: $A$",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "archive_missing_nothing": {
+    "message": "$A$ gave none of those documents. Check that you are signed in; they may also not exist.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      }
+    }
+  },
+  "err_docs_cut": {
+    "message": "$A$ stopped serving the requests. Downloaded: $C$; still missing: $B$. Wait a while and try again.",
+    "placeholders": {
+      "a": {
+        "content": "$1"
+      },
+      "b": {
+        "content": "$2"
+      },
+      "c": {
+        "content": "$3"
+      }
+    }
+  },
   "notify_autoerr": {
     "message": "Auto-sync error: $MSG$",
     "placeholders": {
