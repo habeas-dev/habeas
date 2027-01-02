@@ -10,6 +10,8 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
 
 ## [Unreleased]
 
+## [0.11.7] — 2027-01-02
+
 ### Added
 - **"Download the missing documents", in the archive.** For any source that gives documents: it finds the entries whose
   data is saved but whose PDF or Excel is not, and asks the site only for those, by year. What the site does not have is
