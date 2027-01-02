@@ -17,6 +17,9 @@ Older detail (0.1.x public beta) lives in [`docs/CHANGELOG.md`](docs/CHANGELOG.m
   are left.
 
 ### Changed
+- **A site that is busy for a moment no longer spoils the download.** When it answers that it cannot serve the request
+  (errors 503 and 429, frequent on Amazon), Habeas waits and asks again, up to four times, for every source. What
+  still does not arrive is asked for in the next run.
 - **A short pause between requests, for every source.** So that long downloads are less likely to be cut off by the
   site. Sources with many requests may take a little longer.
 

@@ -3,12 +3,14 @@
 // Every request is already bounded (lib/timeout.js), but bounded is not enough for a per-item request: a service
 // that hangs on its detail endpoint costs a full deadline PER ITEM, and a few hundred items turn into hours of a
 // run that looks busy and delivers nothing. Two unanswered requests in a row settle it. An HTTP error does not
-// count: a service that says 406 or 500 is answering.
+// count: a service that says 406 or 500 is answering. One that says it is too busy (503, 429), after the retries of
+// lib/pacing.js, counts as unanswered: its documents are asked for another time.
+export const siteBusy = (e) => /^[a-z ]+ (429|503)\b/i.test((e && e.message) || String(e));
 export function makeDocGuard({ max = 2 } = {}) {
   let silent = 0;
   return {
     answered() { silent = 0; },
-    failed(e) { silent = e && e.timeout ? silent + 1 : 0; },
+    failed(e) { silent = (e && e.timeout) || siteBusy(e) ? silent + 1 : 0; },
     get stalled() { return silent >= max; },
   };
 }

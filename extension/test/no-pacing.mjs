@@ -2,3 +2,4 @@
 // (pacing.test.mjs) set it back.
 import { pacing } from '../src/lib/pacing.js';
 pacing.default = null;
+pacing.busy = { max: 4, baseMs: 1 }; // nor wait for a busy site

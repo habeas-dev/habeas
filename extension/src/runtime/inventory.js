@@ -13,7 +13,7 @@ import { needsPageContext } from '../lib/autosync.js';
 import { esc as escH } from '../lib/esc.js';
 import { withDebugMark } from '../lib/debugmark.js';
 import { timedFetch, DEFAULT_TIMEOUT_MS } from '../lib/timeout.js';
-import { pace, paceOf } from '../lib/pacing.js';
+import { pace, paceOf, retryBusy } from '../lib/pacing.js';
 
 // Every fetcher goes through the site's tab (in-session: cookies + cf_clearance + fingerprint, so anti-bot
 // lets it through). But a page-context fetch is bound by THAT page's CSP (connect-src) and can throw a
@@ -54,7 +54,7 @@ export function netFetch(net, adapter, opts = {}) {
   // takes minutes to render a statement. Without this a request that never returns leaves the run on
   // "Listing…" with nothing logged — a silent stall, which is the one failure nobody notices.
   const timed = timedFetch(base, (adapter && adapter.timeoutMs) || DEFAULT_TIMEOUT_MS, (adapter && adapter.id) || 'request');
-  const bounded = async (u, i) => { await pace(throttle, u); return timed(u, i); }; // the wait is ours: it does not count against the site's deadline. Each retry gets its own
+  const bounded = retryBusy(async (u, i) => { await pace(throttle, u); return timed(u, i); }, adapter); // the wait is ours: it does not count against the site's deadline. Each retry gets its own
   const retry = adapter && adapter.retry;
   if (!retry || !Array.isArray(retry.status) || !retry.status.length) return mark(bounded);
   const max = Math.max(1, retry.max || 3);

@@ -23,7 +23,8 @@ const server = createServer(async (q, r) => {
   r.setHeader('content-type', 'text/html');
   if (path === '/popover') {
     const id = u.searchParams.get('id'); asked.push(id);
-    if (busy) { r.statusCode = 503; return r.end('busy'); }
+    if (busy || (id === 'o-dec' && asked.filter((x) => x === id).length === 1)) { // o-dec: busy only the first time
+ r.statusCode = 503; return r.end('busy'); }
     return r.end(id === 'o-none' ? '<p>no invoice</p>' : `<a href="/file/${id}.pdf">Invoice</a>`);
   }
   if (path.startsWith('/file/')) { r.setHeader('content-type', 'application/pdf'); return r.end('%PDF-1.4 ' + path); }
@@ -34,7 +35,7 @@ await new Promise((z) => server.listen(0, '127.0.0.1', z));
 const origin = `http://localhost:${server.address().port}`;
 const { page: p, close, context } = await launchExtension();
 try {
-  const shop = { id: 'shop', name: 'Tienda Inventada', service: 'shop', version: '2026-01-01', trust: 'community', match: [origin + '/*'], domain: 'localhost', categories: ['retail'], auth: { mode: 'cookie', replayHeaders: [] }, schema: 'receipt@1', fields: { internalId: 'id', date: 'date' },
+  const shop = { id: 'shop', name: 'Tienda Inventada', service: 'shop', version: '2026-01-01', trust: 'community', match: [origin + '/*'], domain: 'localhost', categories: ['retail'], auth: { mode: 'cookie', replayHeaders: [] }, retry: { status: [503], max: 1, delayMs: 100 }, schema: 'receipt@1', fields: { internalId: 'id', date: 'date' },
     api: { host: origin, list: { path: '/l', paging: 'none', itemsPath: 'x' }, detail: { path: '/detail/{internalId}' }, pdf: { resolve: { path: '/popover?id={internalId}', linkMatch: 'href="(/file/[^"]+)"' } } } };
   const orders = [['o-none', '2026-08-01'], ['o-aug', '2026-08-15'], ['o-has', '2026-09-01'], ['o-dec', '2026-12-20'], ['o-old', '2025-03-03']];
   store.shop = { meta: {}, items: Object.fromEntries(orders.map(([internalId, date]) => [internalId, { record: { internalId, date, total: 5, currency: 'EUR', store: { name: 'T' } }, at: '2026-12-30T00:00:00Z' }])) };
@@ -62,7 +63,7 @@ try {
   await p.click('#missmenu [data-miss="2026"]');
   for (let i = 0; i < 80 && pdfs() < 3; i++) await p.waitForTimeout(100);
   await p.waitForTimeout(1200); await settle();
-  check('the missing ones of that year arrive, and only those are asked for', pdfs() === 3 && asked.slice().sort().join() === 'o-aug,o-dec,o-none', JSON.stringify({ n: pdfs(), asked }));
+  check('the missing ones of that year arrive, and only those are asked for', pdfs() === 3 && asked.slice().sort().join() === 'o-aug,o-dec,o-dec,o-none', JSON.stringify({ n: pdfs(), asked }));
   const said = await p.innerText('#astatus');
   check('it says how many came and how many the site does not have', /2/.test(said) && /1/.test(said), said);
 
@@ -78,7 +79,7 @@ try {
   await openMenu(); await p.click('#missmenu [data-miss="2023"]');
   await p.waitForTimeout(2500);
   const cut = await p.innerText('#astatus');
-  check('a site that answers 503 twice is left alone, and the user is told how many remain', asked.length === 2 && /4/.test(cut), JSON.stringify({ asked, cut }));
+  check('a site that answers 503 twice is left alone, and the user is told how many remain', new Set(asked).size === 2 && /4/.test(cut), JSON.stringify({ asked, cut }));
 } catch (e) { check('ran to the end', false, String(e).slice(0, 400)); } finally { await close(); server.close(); server.closeAllConnections(); }
 console.log(`\nmissing-docs: ${results.filter(Boolean).length}/${results.length} passed`);
 process.exit(results.length >= 6 && results.every(Boolean) ? 0 : 1);

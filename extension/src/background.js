@@ -19,7 +19,7 @@ import { dropboxCache } from './sinks/dropbox.js';
 import { startHeartbeat, stopHeartbeat } from './lib/keepalive.js';
 import { usableSinks } from './lib/folderavail.js';
 import { claimOnce, settleOnce } from './lib/oncegate.js';
-import { makeDocGuard, notArchived, documentFailed } from './lib/docguard.js';
+import { makeDocGuard, notArchived, documentFailed, siteBusy } from './lib/docguard.js';
 import { documentAbsent, makeRefusalGuard, makeAbsentLog } from './lib/missingdocs.js';
 import { sourceUrlOf } from './lib/entrycard.js';
 import { readPicked, searchArchive, searchUnits } from './lib/storesearch.js';
@@ -1438,8 +1438,8 @@ async function runRoute(ds, adapter, sink, opts = {}) {
             const rec = recordingNet(net); // remember which request fails inside a multi-step fetch
             try { arts.push(await fetchArtifact(oeff, auth, d, rec.net, renderPage, k.kind)); guard.answered(); }
             catch (e) {
-              guard.failed(e); timedOut = !!(e && e.timeout);
-              if (k.kind === 'document' && documentFailed(e)) failedDocs++;
+              guard.failed(e); timedOut = !!(e && e.timeout) || siteBusy(e);
+              if (k.kind === 'document' && !timedOut && documentFailed(e)) failedDocs++;
               const msg = (e && e.message) || String(e);
               if (!/no document for this (item|source)|no PDF for this source/i.test(msg)) { // benign skip → not a failure
                 pushDiag(adapter.id, { phase: 'document', output: sid, kind: k.kind, item: d.date || d.internalId, message: msg, method: rec.ref.last && rec.ref.last.method, url: rec.ref.last && rec.ref.last.url, status: rec.ref.last && rec.ref.last.status });

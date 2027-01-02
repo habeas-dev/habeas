@@ -78,7 +78,7 @@ const bg = readFileSync(new URL('../src/background.js', import.meta.url), 'utf8'
 const cut = (a, b) => bg.slice(bg.indexOf(a), bg.indexOf(b));
 test('a run tells the user how many documents failed', () => {
   const run = cut('async function runRoute(', '// ---- Download planner');
-  assert.match(run, /if \(k\.kind === 'document' && documentFailed\(e\)\) failedDocs\+\+;/);
+  assert.match(run, /if \(k\.kind === 'document' && !timedOut && documentFailed\(e\)\) failedDocs\+\+;/);
   assert.match(run, /if \(failedDocs\)[\s\S]{0,300}err_docs_failed/);
   const send = cut('async function sendStoredDocs(', 'async function runRoute(');
   assert.match(send, /documentFailed\(e\)\) failedDocs\+\+;/);
